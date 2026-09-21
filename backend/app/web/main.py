@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import app.models  # noqa: F401
 from app.config import get_settings
 from app.db.redis import close_media_redis, close_redis, get_redis
+from app.web.firebase_bridge import start_firebase_bridge, stop_firebase_bridge
 from app.web.telegram import close_web_bot
 from app.db.session import get_session
 from app.web.auth import (
@@ -49,7 +50,9 @@ async def lifespan(app: FastAPI):
     from app.web.sync_listener import start_event_cache_invalidation_listener
 
     app.state.event_cache_listener_task = start_event_cache_invalidation_listener()
+    await start_firebase_bridge(get_settings())
     yield
+    await stop_firebase_bridge()
     task = getattr(app.state, "event_cache_listener_task", None)
     if task:
         task.cancel()

@@ -63,7 +63,7 @@ from app.services.cover_storage import (
     stage_cover_bytes,
     validate_cover_bytes,
 )
-from app.web.flutter_auth import require_flutter_admin, require_flutter_user
+from app.web.flutter_auth import is_admin, require_flutter_admin, require_flutter_user
 from app.web.limiter import check_rate_limit
 from app.web.schemas import (
     FlutterCategoryItem,
@@ -439,10 +439,10 @@ async def get_event(
     if event is None or event_is_deleted(event):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
 
-    is_admin = user.role == "admin"
+    user_is_admin = is_admin(user)
     is_approved = event.status == EventStatus.APPROVED.value
     is_owner = event.creator_user_id == user.id
-    if not is_admin and not is_approved and not is_owner:
+    if not user_is_admin and not is_approved and not is_owner:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
 
     return _serialize_event(event)
@@ -892,14 +892,14 @@ async def cancel_event(
     existing = await get_event_by_id(session, event_id)
     if existing is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
-    if existing.creator_user_id != user.id and user.role != "admin":
+    if existing.creator_user_id != user.id and not is_admin(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
 
     await acquire_event_lock(session, event_id)
     current = await get_event_by_id(session, event_id)
     if current is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
-    if current.creator_user_id != user.id and user.role != "admin":
+    if current.creator_user_id != user.id and not is_admin(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     if current.status == EventStatus.CANCELLED.value:
         return _serialize_event(current)
@@ -942,7 +942,7 @@ async def delete_event(
     existing = await get_event_by_id(session, event_id)
     if existing is None or event_is_deleted(existing):
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    if existing.creator_user_id != user.id and user.role != "admin":
+    if existing.creator_user_id != user.id and not is_admin(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     if existing.status not in DELETABLE_EVENT_STATUSES:
         raise HTTPException(
