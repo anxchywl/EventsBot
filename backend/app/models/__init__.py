@@ -5,6 +5,7 @@ from app.models.event import Event, EventCategory, EventDetailMessage
 from app.models.event_sync import EventSyncJob
 from app.models.favorite import Favorite
 from app.models.friend import FriendInvite, FriendRequest, Friendship, PrivacySettings
+from app.models.identity import UserIdentity
 from app.models.moderation import ModerationLog
 from app.models.reminder import Reminder
 from app.models.user import User
@@ -39,4 +40,5 @@ __all__ = (
     "Rating",
     "Reminder",
     "User",
+    "UserIdentity",
 )
