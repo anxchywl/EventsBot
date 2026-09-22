@@ -22,7 +22,7 @@ flowchart TB
 
 `web` serves the Mini App and API. `bot` runs Telegram polling, the event sync worker, dashboard sweeps, and reminder processing. Both use async SQLAlchemy against PostgreSQL and shared Redis. PostgreSQL is durable; Redis is recoverable support state.
 
-The Flutter client is built outside Docker and talks to the HTTPS API. It currently uses the standalone debug host during development. Production Compose intentionally does not set `SUPERAPP_JWT_*`; Jas Wallet is not active.
+The Flutter client is built outside Docker and talks to the HTTPS API. Inside NUmer it sends the user's Firebase ID token, which the web service verifies when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set (see [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md)). Production Compose passes both and defaults the bridge to off. The standalone debug host keeps using native tokens in development.
 
 ## Repository layout
 
@@ -80,7 +80,7 @@ Start from [`.env.example`](../.env.example). Production requires, at minimum:
 - real SMTP configuration; `EMAIL_HOST` is required by production Compose and console email is not a production delivery mode
 - `LOG_LEVEL` other than `DEBUG`, with `FLUTTER_DEV_CORS`, `FLUTTER_DEV_DOCS`, and `FLUTTER_NATIVE_AUTH_ENABLED` unset or false
 
-Do not add `SUPERAPP_JWT_*` values until the Jas Wallet cutover evidence in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md) is satisfied.
+Enable the NUmer Firebase bridge only after the cutover checklist in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md): `FIREBASE_AUTH_ENABLED=true` requires `FIREBASE_PROJECT_ID`, and the `user_identities` migration must be applied first.
 
 Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, verification codes, reset codes, or personal data in source, CI output, or issue reports.
 
