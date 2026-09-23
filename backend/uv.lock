@@ -1241,7 +1241,7 @@ wheels = [
 [[package]]
 name = "numer-identity"
 version = "0.1.0"
-source = { git = "https://github.com/anxchywl/NUmer?subdirectory=backend%2Fnumer_identity&tag=identity-v0.1.0#a2c136855589e5ba3c07b82b8bce8979d943d448" }
+source = { git = "https://github.com/anxchywl/NUmer?subdirectory=backend%2Fnumer_identity&tag=identity-v0.1.0#b59240a29461980df9c6dd85f03777ab985e28bb" }
 dependencies = [
     { name = "httpx" },
     { name = "pyjwt", extra = ["crypto"] },
