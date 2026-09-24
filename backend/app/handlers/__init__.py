@@ -7,6 +7,7 @@ from app.handlers.event_submission import router as event_submission_router
 from app.handlers.events import router as events_router
 from app.handlers.moderation import router as moderation_router
 from app.handlers.start import router as start_router
+from app.handlers.telegram_link import router as telegram_link_router
 from app.handlers.user_events import router as user_events_router
 
 # exports routers used by app startup
@@ -14,6 +15,7 @@ __all__ = (
     "admin_chat_router",
     "admin_panel_router",
     "start_router",
+    "telegram_link_router",
     "event_submission_router",
     "moderation_router",
     "events_router",
