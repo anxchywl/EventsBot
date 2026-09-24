@@ -8,7 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
-from app.web.flutter_auth import create_flutter_token, require_flutter_user
+from app.web.flutter_auth import (
+    create_flutter_token,
+    require_flutter_user,
+    role_of,
+)
 from app.web.schemas import (
     FlutterAuthResponse,
     FlutterLoginRequest,
@@ -32,11 +36,10 @@ def require_native_flutter_auth() -> None:
 
 
 def _auth_response(user: User) -> FlutterAuthResponse:
-    role = "admin" if user.role == "admin" else "user"
     return FlutterAuthResponse(
         token=create_flutter_token(user),
         user_id=user.id,
-        role=role,
+        role=role_of(user),
         first_name=user.first_name,
         is_verified=user.is_verified,
     )
@@ -45,7 +48,7 @@ def _auth_response(user: User) -> FlutterAuthResponse:
 def _session_response(user: User) -> FlutterSessionResponse:
     return FlutterSessionResponse(
         user_id=user.id,
-        role="admin" if user.role == "admin" else "user",
+        role=role_of(user),
         first_name=user.first_name,
         is_verified=user.is_verified,
     )

@@ -11,7 +11,7 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 
 Event submission and moderation bot routers exist in the source tree but are not registered by the current bot startup. Flutter is the active management surface.
 
-The Flutter feature is not integrated with Jas Wallet. Standalone developer authentication remains the current development state. The dormant host-token bridge is future-facing and must not be enabled until the Jas Wallet contract is verified.
+Inside NUmer, the university superapp, the Flutter feature signs in with the user's NUmer Firebase account. The bridge stays off until it is enabled by configuration; standalone developer authentication remains the development setup. A NUmer user whose verified `@nu.edu.kz` address matches one verified account joins that account; the Flutter role comes from the NUmer token on every request, not from the stored role.
 
 ## Roles and identity
 

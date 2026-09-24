@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
-from app.web.superapp_bridge import try_superapp_user
+from app.web.firebase_bridge import try_firebase_user
 
 FLUTTER_JWT_ALGORITHM = "HS256"
 FLUTTER_JWT_ISSUER = "nu-events-flutter"
@@ -30,7 +30,7 @@ def _flutter_jwt_secret() -> str:
 # sign a long-lived flutter session token for one user
 def create_flutter_token(user: User) -> str:
     now = datetime.now(timezone.utc)
-    role = "admin" if user.role == "admin" else "user"
+    role = role_of(user)
     payload = {
         "iss": FLUTTER_JWT_ISSUER,
         "aud": FLUTTER_JWT_AUDIENCE,
@@ -53,18 +53,12 @@ def decode_flutter_token(token: str) -> dict:
     )
 
 
-# resolve the flutter user from a bearer token.
-#
-# Identity resolution order:
-#   1. University superapp bridge — inert unless SUPERAPP_JWT_* is configured.
-#      When enabled, a valid superapp-issued JWT resolves here first, so the
-#      Flutter app can be embedded in the superapp with no per-endpoint changes.
-#   2. Native Flutter PyJWT token — available only in an explicit debug backend.
+# firebase bridge first, then native tokens only in a debug backend
 async def require_flutter_user(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> User:
-    bridged = await try_superapp_user(authorization, session)
+    bridged = await try_firebase_user(authorization, session)
     if bridged is not None:
         # persist first-sight provisioning and last_active before the endpoint runs
         await session.commit()
@@ -91,10 +85,22 @@ async def require_flutter_user(
     return user
 
 
+# firebase users carry the token role, native users the stored one
+def role_of(user: User) -> str:
+    effective_role = getattr(user, "effective_role", None)
+    if effective_role is not None:
+        return "admin" if effective_role == "admin" else "user"
+    return "admin" if user.role == "admin" else "user"
+
+
+def is_admin(user: User) -> bool:
+    return role_of(user) == "admin"
+
+
 # restrict endpoints to admin flutter users
 async def require_flutter_admin(
     user: User = Depends(require_flutter_user),
 ) -> User:
-    if user.role != "admin":
+    if not is_admin(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions")
     return user

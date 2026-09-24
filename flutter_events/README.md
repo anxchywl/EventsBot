@@ -1,6 +1,6 @@
 # Events Flutter feature
 
-Flutter coordinator and administrator UI for creating, reviewing, and managing Student Events. It currently runs as a standalone development host. It has not moved to Jas Wallet, and no Jas Wallet production authentication is enabled by this repository.
+Flutter coordinator and administrator UI for creating, reviewing, and managing Student Events. It runs as a standalone development host and is designed to be mounted inside NUmer, the university superapp, which signs users in with Firebase.
 
 ## Current development state
 
@@ -51,7 +51,7 @@ flowchart LR
     Worker --> Telegram["Telegram pages and dashboards"]
     API --> Feature
 
-    Jas["Future Jas Wallet host — not active"] -. "future bearer token" .-> Feature
+    NUmer["NUmer host"] -. "Firebase ID token" .-> Feature
 ```
 
 The client paginates approved, owned, and pending event collections, restores its session-scoped cache on restart, invalidates stale event data after mutations, and reconnects to server updates. The backend remains authoritative for roles, ownership, moderation transitions, scheduling conflicts, and visibility.
@@ -74,20 +74,20 @@ The host owns:
 
 The local `app_ui` dependency is declared as `path: ../app_ui` in `pubspec.yaml`.
 
-## Future Jas Wallet integration
+## NUmer integration
 
-The code contains a future host-session contract, but it must remain inactive until Jas Wallet supplies an agreed issuer, audience, signing algorithm, stable subject claim, and role mapping. At that cutover, Jas Wallet is expected to mount:
+NUmer passes the signed-in user's Firebase ID token and mounts:
 
 ```dart
 EventsFeature(
-  session: EventsHostSession(accessToken: jasWalletAccessToken),
-  onSessionExpired: refreshJasWalletSession,
+  session: EventsHostSession(accessToken: firebaseIdToken),
+  onSessionExpired: refreshFirebaseIdToken,
 )
 ```
 
 The feature calls `GET /api/flutter/auth/session`; the server verifies the host token and returns the authoritative local user and role. The feature must never infer roles or persist the host bearer token. On HTTP 401 it clears session-scoped private state and asks the host to refresh the session.
 
-Do not set any `SUPERAPP_JWT_*` production values until the Jas Wallet contract is confirmed. See [the backend bridge reference](../backend/SUPERAPP_BRIDGE.md) for the deferred cutover checklist.
+The backend accepts the token only when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. See [the backend bridge reference](../backend/SUPERAPP_BRIDGE.md) for the token contract, role rule and cutover checklist.
 
 ## Verification
 
