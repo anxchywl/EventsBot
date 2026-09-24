@@ -75,8 +75,41 @@ Flutter routes without the claim; Telegram surfaces keep using `ADMIN_IDS` and
 the stored role.
 
 The profile endpoint `GET /api/flutter/auth/session` returns `user_id`, `role`
-(the effective role), `first_name` and `is_verified`, and never echoes the
-token.
+(the effective role), `first_name`, `is_verified` and `telegram_linked`
+(`telegram_id > 0`), and never echoes the token.
+
+## Telegram link
+
+A NUmer user can attach their Firebase identity to the Telegram account they
+already use with the bot, so their Telegram events and requests show in NUmer.
+
+1. `POST /api/flutter/auth/telegram-link` (Firebase sessions only; a native
+   token gets 403, a user already on a Telegram account 409, and 503 when the
+   bot username is unknown) stores a code at `telegram_link:<code>` in Redis
+   for 600 seconds, holding the token's issuer, uid and verified email, and
+   returns `{"url": "https://t.me/<bot>?start=link_<code>", "expires_in": 600}`.
+2. The bot (`app/handlers/telegram_link.py`, private chats) reads the code and
+   asks "Link this Telegram account to the NUmer account a***@nu.edu.kz?" with
+   Link and Cancel buttons. Cancel deletes the code.
+3. Link deletes the code (`GETDEL`, so a code works once) and, under the same
+   `firebase:<issuer>:<uid>` advisory lock as user resolution, answers one of:
+   - `linked`: the identity row is added for the Telegram user, or moved to it
+     from an empty Firebase-provisioned user, which is then deleted;
+   - `already_linked`: the identity already points at this Telegram user;
+   - `taken`: this Telegram user already has a NUmer identity, or the NUmer
+     identity belongs to another Telegram account;
+   - `content_conflict`: the identity belongs to a Firebase-provisioned user
+     with events, favorites, reminders, ratings, comments, friendships, friend
+     requests or friend invites, or with a password. Nothing is merged and
+     both users stay as they were.
+
+Linking never reads or writes `users.role`, `is_verified` or `email` of either
+user, so a Telegram administrator is not an admin on Flutter routes without
+the claim. `users.superapp_user_id` is left untouched. There is no unlink.
+
+Accepted risk: the code is a bearer secret. Whoever opens the link within 10
+minutes can attach their own Telegram account to that NUmer identity; the
+confirmation only shows the masked email.
 
 ## Settings
 

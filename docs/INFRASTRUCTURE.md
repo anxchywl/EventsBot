@@ -131,7 +131,9 @@ Event synchronization jobs are durable PostgreSQL rows. Workers claim them with 
 
 Reminder rows are also claimed with row locks. Delivery success, failure, and event-driven cancellation are persisted. Telegram has no application idempotency key, so a crash after Telegram accepts a request but before the database commit can cause duplicate delivery. Later dashboard refreshes reconcile stored message state; operators should inspect failed/stale jobs rather than deleting records.
 
-Redis loss invalidates sessions and ephemeral staged covers, interrupts SSE/pub-sub, and temporarily affects rate limiting and caches. Authentication paths fail closed with `503` when their Redis protection is unavailable. Durable event and audit state remains in PostgreSQL.
+Pending Telegram link codes live at `telegram_link:<code>` (JSON with the NUmer issuer, subject and verified email, 600 seconds). The web service writes them and the bot reads and deletes them, so both need the same Redis database.
+
+Redis loss invalidates sessions, ephemeral staged covers and pending Telegram link codes, interrupts SSE/pub-sub, and temporarily affects rate limiting and caches. Authentication paths fail closed with `503` when their Redis protection is unavailable. Durable event and audit state remains in PostgreSQL.
 
 PostgreSQL unavailability makes the application unready. Services should restart through Compose after the database recovers; transaction rollback prevents partial database commits.
 
