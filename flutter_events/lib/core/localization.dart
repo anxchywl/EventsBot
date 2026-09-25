@@ -3,6 +3,8 @@ class AppLocalizations {
 
   static const Map<String, Map<String, String>> _localizedValues = {
     'en': {
+      'loading': 'Loading',
+      'clearSearch': 'Clear search',
       'coverImage': 'Cover Image',
       'addCover': 'Add Cover',
       'replace': 'Replace',
