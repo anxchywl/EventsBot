@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
@@ -137,26 +137,26 @@ class EventModel {
   static String? _resolveUrl(String? url) {
     if (url == null) return null;
     if (url.startsWith('http')) return url;
-    return '$kBaseUrl$url';
+    return '${EventsApi.baseUrl}$url';
   }
 
-  Color get statusColor {
+  Color statusColor(BuildContext context) {
     switch (status) {
       case 'approved':
-        return AppColors.success;
+        return AppColors.of(context).success;
       case 'pending':
-        return AppColors.grey;
+        return AppColors.of(context).grey;
       case 'needs_changes':
-        return AppColors.warning;
+        return AppColors.of(context).warning;
       case 'resubmitted':
-        return AppColors.primary;
+        return AppColors.of(context).primary;
       case 'rejected':
-        return AppColors.error;
+        return AppColors.of(context).error;
       case 'cancelled':
       case 'archived':
-        return AppColors.grey;
+        return AppColors.of(context).grey;
       default:
-        return AppColors.grey;
+        return AppColors.of(context).grey;
     }
   }
 }
