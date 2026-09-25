@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/localization.dart';
@@ -69,7 +69,7 @@ Future<T?> showCappedSelection<T>({
                   option.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyLarge.copyWith(
+                  style: AppTextStyles.of(context).bodyLarge.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -79,12 +79,12 @@ Future<T?> showCappedSelection<T>({
                         option.subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.grey,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).bodySmall.copyWith(color: AppColors.of(context).grey),
                       ),
                 trailing: selected
-                    ? const Icon(Icons.check, color: AppColors.primary)
+                    ? Icon(Icons.check, color: AppColors.of(context).primary)
                     : null,
                 onTap: () => Navigator.of(ctx).pop(option.value),
               );
@@ -239,6 +239,7 @@ class _RankingSheetState extends State<_RankingSheet> {
             Text(AppLocalizations.get('failedToLoad')),
             const SizedBox(height: AppSpacing.md),
             AppSecondaryButton(
+              width: double.infinity,
               text: AppLocalizations.get('retry'),
               onPressed: _reload,
             ),
@@ -252,7 +253,9 @@ class _RankingSheetState extends State<_RankingSheet> {
         child: Center(
           child: Text(
             AppLocalizations.get('nothingYet'),
-            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(color: AppColors.of(context).grey),
           ),
         ),
       );
@@ -302,8 +305,8 @@ class _RankTile extends StatelessWidget {
             width: 24,
             child: Text(
               '$rank',
-              style: AppTextStyles.bodyMedium.copyWith(
-                color: AppColors.grey,
+              style: AppTextStyles.of(context).bodyMedium.copyWith(
+                color: AppColors.of(context).grey,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -316,9 +319,9 @@ class _RankTile extends StatelessWidget {
                   row.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyMedium.copyWith(fontWeight: FontWeight.w600),
                 ),
                 if (row.caption != null) ...[
                   const SizedBox(height: 2),
@@ -326,9 +329,9 @@ class _RankTile extends StatelessWidget {
                     row.caption!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.grey,
-                    ),
+                    style: AppTextStyles.of(
+                      context,
+                    ).bodySmall.copyWith(color: AppColors.of(context).grey),
                   ),
                 ],
               ],
@@ -337,9 +340,9 @@ class _RankTile extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Text(
             row.value,
-            style: AppTextStyles.bodyMedium.copyWith(
+            style: AppTextStyles.of(context).bodyMedium.copyWith(
               fontWeight: FontWeight.w700,
-              color: AppColors.primary,
+              color: AppColors.of(context).primary,
             ),
           ),
         ],
