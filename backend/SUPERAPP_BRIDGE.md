@@ -94,7 +94,10 @@ already use with the bot, so their Telegram events and requests show in NUmer.
 3. Link deletes the code (`GETDEL`, so a code works once) and, under the same
    `firebase:<issuer>:<uid>` advisory lock as user resolution, answers one of:
    - `linked`: the identity row is added for the Telegram user, or moved to it
-     from an empty Firebase-provisioned user, which is then deleted;
+     from an empty Firebase-provisioned user, which is then deleted. Its
+     moderation history (approvals, moderation and audit log actors, comment
+     and rating deletions, user blocks) and any owned clubs or registered chats
+     move to the Telegram user first, in the same transaction;
    - `already_linked`: the identity already points at this Telegram user;
    - `taken`: this Telegram user already has a NUmer identity, or the NUmer
      identity belongs to another Telegram account;

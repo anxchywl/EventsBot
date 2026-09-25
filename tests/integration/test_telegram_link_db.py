@@ -17,11 +17,15 @@ from sqlalchemy import func, select
 from app.handlers import telegram_link
 from app.models.comment import Comment
 from app.models.favorite import Favorite
+from app.models.enums import EventStatus
+from app.models.event import Event
 from app.models.friend import FriendInvite, FriendRequest, Friendship
 from app.models.identity import UserIdentity
+from app.models.moderation import ModerationLog
 from app.models.rating import Rating
 from app.models.reminder import Reminder
 from app.models.user import User
+from app.services.events import update_event_status
 from app.services.telegram_account_links import create_link_code
 from app.web import firebase_bridge
 from app.web.flutter_auth import require_flutter_admin, require_flutter_user
@@ -165,6 +169,43 @@ async def test_link_moves_identity_of_an_empty_provisioned_user(
 
 
 @pytest.mark.anyio
+async def test_absorbed_moderator_keeps_their_moderation_history(
+    db_session, make_user, make_category, make_event, redis
+):
+    async with db_session() as session:
+        creator = await make_user(session, telegram_id=81020)
+        telegram_user = await make_user(session, telegram_id=81021)
+        telegram_user_id = telegram_user.id
+        moderator = await require_flutter_user(
+            authorization=_bearer("uid-moderator", numer_roles=["events:admin"]),
+            session=session,
+        )
+        moderator_id = moderator.id
+        event = await make_event(session, creator, await make_category(session))
+        event_id = event.id
+        await update_event_status(session, event_id, EventStatus.APPROVED, moderator)
+
+        text = await _confirm(session, await _code(redis, "uid-moderator"), 81021)
+
+        assert text == "Linked. Your events now show in NUmer."
+        session.expire_all()
+        assert await session.get(User, moderator_id) is None
+        approved_by = await session.scalar(
+            select(Event.approved_by_user_id).where(Event.id == event_id)
+        )
+        approval_actor = await session.scalar(
+            select(ModerationLog.actor_user_id).where(
+                ModerationLog.event_id == event_id,
+                ModerationLog.action == "approved",
+            )
+        )
+        assert approved_by == telegram_user_id
+        assert approval_actor == telegram_user_id
+        stored = await session.get(User, telegram_user_id)
+        assert stored.role == "user"
+
+
+@pytest.mark.anyio
 async def test_replayed_code_is_expired_and_changes_nothing(
     db_session, make_user, redis
 ):
@@ -245,55 +286,40 @@ async def test_second_confirm_by_the_same_account_is_already_linked(
         assert text == "This Telegram account is already linked to this NUmer account."
 
 
-def _content(kind, holder, low, high, event):
-    soon = datetime.now(UTC) + timedelta(days=1)
-    if kind == "event":
-        return None
-    return {
-        "favorite": lambda: Favorite(user_id=holder.id, event_id=event.id),
-        "reminder": lambda: Reminder(
-            user_id=holder.id,
-            event_id=event.id,
-            remind_at=soon,
-            offset_minutes=60,
-            reminder_type="before",
-        ),
-        "rating": lambda: Rating(user_id=holder.id, event_id=event.id, score=5),
-        "comment": lambda: Comment(user_id=holder.id, event_id=event.id, content="hi"),
-        "friendship_user": lambda: Friendship(
-            user_id=holder.id, friend_user_id=high.id
-        ),
-        "friendship_friend": lambda: Friendship(
-            user_id=low.id, friend_user_id=holder.id
-        ),
-        "friend_request_requester": lambda: FriendRequest(
-            requester_id=holder.id, recipient_id=low.id, expires_at=soon
-        ),
-        "friend_request_recipient": lambda: FriendRequest(
-            requester_id=low.id, recipient_id=holder.id, expires_at=soon
-        ),
-        "friend_invite": lambda: FriendInvite(
-            owner_id=holder.id, token_hash="f" * 64, expires_at=soon
-        ),
-    }[kind]()
-
-
-CONTENT_KINDS = [
-    "event",
-    "favorite",
-    "reminder",
-    "rating",
-    "comment",
-    "friendship_user",
-    "friendship_friend",
-    "friend_request_requester",
-    "friend_request_recipient",
-    "friend_invite",
-]
+SOON = datetime.now(UTC) + timedelta(days=1)
+CONTENT_ROWS = {
+    "favorite": lambda h, low, high, e: Favorite(user_id=h.id, event_id=e.id),
+    "reminder": lambda h, low, high, e: Reminder(
+        user_id=h.id,
+        event_id=e.id,
+        remind_at=SOON,
+        offset_minutes=60,
+        reminder_type="before",
+    ),
+    "rating": lambda h, low, high, e: Rating(user_id=h.id, event_id=e.id, score=5),
+    "comment": lambda h, low, high, e: Comment(
+        user_id=h.id, event_id=e.id, content="x"
+    ),
+    "friendship_user": lambda h, low, high, e: Friendship(
+        user_id=h.id, friend_user_id=high.id
+    ),
+    "friendship_friend": lambda h, low, high, e: Friendship(
+        user_id=low.id, friend_user_id=h.id
+    ),
+    "friend_request_requester": lambda h, low, high, e: FriendRequest(
+        requester_id=h.id, recipient_id=low.id, expires_at=SOON
+    ),
+    "friend_request_recipient": lambda h, low, high, e: FriendRequest(
+        requester_id=low.id, recipient_id=h.id, expires_at=SOON
+    ),
+    "friend_invite": lambda h, low, high, e: FriendInvite(
+        owner_id=h.id, token_hash="f" * 64, expires_at=SOON
+    ),
+}
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("kind", CONTENT_KINDS)
+@pytest.mark.parametrize("kind", ["event", *CONTENT_ROWS])
 async def test_provisioned_user_with_content_is_never_merged(
     db_session, make_user, make_category, make_event, redis, kind
 ):
@@ -306,9 +332,8 @@ async def test_provisioned_user_with_content_is_never_merged(
         category = await make_category(session)
         creator = holder if kind == "event" else low
         event = await make_event(session, creator, category)
-        row = _content(kind, holder, low, high, event)
-        if row is not None:
-            session.add(row)
+        if kind != "event":
+            session.add(CONTENT_ROWS[kind](holder, low, high, event))
         await session.flush()
         users_before = await _user_count(session)
 
