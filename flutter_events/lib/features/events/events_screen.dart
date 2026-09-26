@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -10,8 +10,9 @@ import '../../core/cache_store.dart';
 import '../../core/localization.dart';
 import '../../models/category_model.dart';
 import '../../models/event_model.dart';
-import '../submit/submit_screen.dart';
+import '../shared/calendar/app_calendar.dart';
 import '../shared/loading_skeleton.dart';
+import '../submit/submit_screen.dart';
 import 'event_card.dart';
 import 'event_detail_screen.dart';
 
@@ -445,8 +446,8 @@ class _EventsScreenState extends State<EventsScreen> {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.transparent,
-      barrierColor: AppColors.black.withValues(alpha: 0.48),
+      backgroundColor: AppColors.of(context).transparent,
+      barrierColor: AppColors.of(context).black.withValues(alpha: 0.48),
       enableDrag: true,
       builder: (_) => _MultiSelectSheet(
         title: title,
@@ -464,7 +465,7 @@ class _EventsScreenState extends State<EventsScreen> {
     final initialDate = _calendarMode ? _selectedCalendarDate : null;
     final submitted = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: AppColors.transparent,
+      backgroundColor: AppColors.of(context).transparent,
       isScrollControlled: true,
       useSafeArea: false,
       builder: (context) =>
@@ -514,7 +515,7 @@ class _EventsScreenState extends State<EventsScreen> {
           endTime: event.eventEndTime != null
               ? _parseTime(event.eventEndTime!)
               : null,
-          color: event.isPending ? AppColors.grey : AppColors.primary,
+          muted: event.isPending,
           metadata: event,
         ),
       );
@@ -601,6 +602,7 @@ class _EventsScreenState extends State<EventsScreen> {
                     Text(_error!, textAlign: TextAlign.center),
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
+                      width: double.infinity,
                       text: 'Retry',
                       onPressed: () => _refresh(force: true),
                     ),
@@ -751,9 +753,9 @@ class _EventsListModeView extends StatelessWidget {
             child: Center(
               child: Text(
                 'Nothing found',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyLarge?.copyWith(color: AppColors.grey),
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: AppColors.of(context).grey,
+                ),
               ),
             ),
           )
@@ -850,7 +852,6 @@ class _CalendarModeView extends StatelessWidget {
               todayButtonLabel: AppLocalizations.get('today'),
               onDateSelected: onDateSelected,
               onEventTap: onEventTap,
-              accentColor: AppColors.primary,
               emptyStateTitle: AppLocalizations.get('noEventsForDay'),
             ),
           ),
@@ -897,10 +898,14 @@ class _EventFilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = highlighted ? AppColors.primary : AppColors.textPrimary;
+    final fg = highlighted
+        ? AppColors.of(context).primary
+        : AppColors.of(context).textPrimary;
     final radius = AppSpacing.borderRadiusRound;
     return Material(
-      color: highlighted ? AppColors.primaryLight : AppColors.surface,
+      color: highlighted
+          ? AppColors.of(context).primaryLight
+          : AppColors.of(context).surface,
       borderRadius: radius,
       child: InkWell(
         onTap: onTap,
@@ -928,7 +933,7 @@ class _EventFilterPill extends StatelessWidget {
                           label!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodySmall.copyWith(
+                          style: AppTextStyles.of(context).bodySmall.copyWith(
                             color: fg,
                             fontWeight: FontWeight.w600,
                           ),
@@ -1019,11 +1024,8 @@ class _SearchBarState extends State<_SearchBar>
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final borderColor = isLight ? AppColors.borderGrey : AppColors.borderDark;
-    final bg = isLight
-        ? AppColors.surface.withValues(alpha: 0.92)
-        : AppColors.surfaceDark.withValues(alpha: 0.92);
+    final borderColor = AppColors.of(context).borderGrey;
+    final bg = AppColors.of(context).surface.withValues(alpha: 0.92);
     return AnimatedBuilder(
       animation: _animCtrl,
       builder: (context, child) => FadeTransition(
@@ -1054,7 +1056,7 @@ class _SearchBarState extends State<_SearchBar>
                       AppIcon(
                         AppIcons.search,
                         size: 18,
-                        color: AppColors.textSecondary,
+                        color: AppColors.of(context).textSecondary,
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
@@ -1065,19 +1067,18 @@ class _SearchBarState extends State<_SearchBar>
                           scrollPadding: EdgeInsets.zero,
                           inputFormatters: [SanitizingFormatter()],
                           onChanged: widget.onChanged,
-                          style: AppTextStyles.bodyMedium.copyWith(
+                          style: AppTextStyles.of(context).bodyMedium.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: isLight
-                                ? AppColors.textPrimary
-                                : AppColors.textPrimaryDark,
+                            color: AppColors.of(context).textPrimary,
                           ),
                           decoration: InputDecoration(
                             filled: false,
                             hintText: 'Search events…',
-                            hintStyle: AppTextStyles.bodyMedium.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textSecondary,
-                            ),
+                            hintStyle: AppTextStyles.of(context).bodyMedium
+                                .copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.of(context).textSecondary,
+                                ),
                             border: InputBorder.none,
                             isDense: true,
                             contentPadding: EdgeInsets.zero,
@@ -1106,7 +1107,7 @@ class _SearchBarState extends State<_SearchBar>
                             child: AppIcon(
                               AppIcons.close,
                               size: 18,
-                              color: AppColors.textSecondary,
+                              color: AppColors.of(context).textSecondary,
                             ),
                           ),
                         ),
@@ -1145,12 +1146,8 @@ class _SortSheetState extends State<_SortSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isLight = theme.brightness == Brightness.light;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
-    final divider = isLight ? AppColors.borderGrey : AppColors.borderDark;
+    final textPrimary = AppColors.of(context).textPrimary;
+    final divider = AppColors.of(context).borderGrey;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1203,7 +1200,9 @@ class _SortOptionState extends State<_SortOption> {
 
   @override
   Widget build(BuildContext context) {
-    final pressedColor = AppColors.primaryLight.withValues(alpha: 0.5);
+    final pressedColor = AppColors.of(
+      context,
+    ).primaryLight.withValues(alpha: 0.5);
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
@@ -1214,7 +1213,7 @@ class _SortOptionState extends State<_SortOption> {
       onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 80),
-        color: _pressed ? pressedColor : AppColors.transparent,
+        color: _pressed ? pressedColor : AppColors.of(context).transparent,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: AppSpacing.md,
@@ -1224,7 +1223,7 @@ class _SortOptionState extends State<_SortOption> {
             Expanded(
               child: Text(
                 widget.label,
-                style: AppTextStyles.bodyLarge.copyWith(
+                style: AppTextStyles.of(context).bodyLarge.copyWith(
                   fontWeight: widget.selected
                       ? FontWeight.w600
                       : FontWeight.w500,
@@ -1233,7 +1232,11 @@ class _SortOptionState extends State<_SortOption> {
               ),
             ),
             if (widget.selected)
-              AppIcon(AppIcons.check, size: 18, color: AppColors.primary),
+              AppIcon(
+                AppIcons.check,
+                size: 18,
+                color: AppColors.of(context).primary,
+              ),
           ],
         ),
       ),
@@ -1297,11 +1300,8 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final surface = isLight ? AppColors.surface : AppColors.surfaceDark;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
+    final surface = AppColors.of(context).surface;
+    final textPrimary = AppColors.of(context).textPrimary;
 
     final filtered = _query.isEmpty
         ? widget.options
@@ -1335,9 +1335,7 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                     width: 32,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: isLight
-                          ? AppColors.borderGrey
-                          : AppColors.borderDark,
+                      color: AppColors.of(context).borderGrey,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1348,7 +1346,9 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 child: Text(
                   widget.title,
-                  style: AppTextStyles.titleMedium.copyWith(color: textPrimary),
+                  style: AppTextStyles.of(
+                    context,
+                  ).titleMedium.copyWith(color: textPrimary),
                 ),
               ),
               // Content
@@ -1363,14 +1363,14 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 160),
                           decoration: BoxDecoration(
-                            color: isLight
-                                ? AppColors.fieldBackground
-                                : AppColors.surfaceDark,
+                            color: AppColors.of(context).fieldBackground,
                             borderRadius: AppSpacing.borderRadiusMd,
                             border: Border.all(
                               color: _focused
-                                  ? AppColors.primary.withValues(alpha: 0.6)
-                                  : AppColors.transparent,
+                                  ? AppColors.of(
+                                      context,
+                                    ).primary.withValues(alpha: 0.6)
+                                  : AppColors.of(context).transparent,
                               width: 1.5,
                             ),
                           ),
@@ -1390,15 +1390,15 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                                 AppIcons.search,
                                 size: 18,
                                 color: _focused
-                                    ? AppColors.primary
-                                    : AppColors.grey,
+                                    ? AppColors.of(context).primary
+                                    : AppColors.of(context).grey,
                               ),
                               border: InputBorder.none,
                               contentPadding: const EdgeInsets.symmetric(
                                 vertical: 10,
                               ),
                             ),
-                            style: AppTextStyles.bodyLarge,
+                            style: AppTextStyles.of(context).bodyLarge,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1418,21 +1418,18 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                               ),
                               decoration: BoxDecoration(
                                 color: active
-                                    ? AppColors.primary
-                                    : (isLight
-                                          ? AppColors.fieldBackground
-                                          : AppColors.surfaceDark),
+                                    ? AppColors.of(context).primary
+                                    : AppColors.of(context).fieldBackground,
                                 borderRadius: AppSpacing.borderRadiusRound,
                               ),
                               child: Text(
                                 option,
-                                style: AppTextStyles.labelLarge.copyWith(
-                                  color: active
-                                      ? AppColors.white
-                                      : (isLight
-                                            ? AppColors.textPrimary
-                                            : AppColors.textPrimaryDark),
-                                ),
+                                style: AppTextStyles.of(context).labelLarge
+                                    .copyWith(
+                                      color: active
+                                          ? AppColors.of(context).white
+                                          : AppColors.of(context).textPrimary,
+                                    ),
                               ),
                             ),
                           );
@@ -1444,9 +1441,8 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                           child: Center(
                             child: Text(
                               'Nothing found',
-                              style: AppTextStyles.bodyMedium.copyWith(
-                                color: AppColors.grey,
-                              ),
+                              style: AppTextStyles.of(context).bodyMedium
+                                  .copyWith(color: AppColors.of(context).grey),
                             ),
                           ),
                         ),

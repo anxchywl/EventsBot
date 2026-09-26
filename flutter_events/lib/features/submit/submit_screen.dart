@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -740,7 +740,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const AppIcon(AppIcons.warning, color: AppColors.warning),
+        icon: AppIcon(AppIcons.warning, color: AppColors.of(context).warning),
         title: const Text('Time conflict'),
         content: Text(
           '"${conflict.title}" is already booked at ${conflict.location} '
@@ -867,19 +867,22 @@ class _SubmitScreenState extends State<SubmitScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppIcon(
+              AppIcon(
                 AppIcons.checkCircle,
-                color: AppColors.success,
+                color: AppColors.of(context).success,
                 size: 64,
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
                 AppLocalizations.get('moderationTimeframe'),
                 textAlign: TextAlign.center,
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(color: AppColors.of(context).grey),
               ),
               const SizedBox(height: AppSpacing.xl),
               AppPrimaryButton(
+                width: double.infinity,
                 size: AppButtonSize.medium,
                 text: 'Yay!',
                 onPressed: () => Navigator.pop(context, true),
@@ -935,7 +938,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.grey.withValues(alpha: 0.35),
+                      color: AppColors.of(context).grey.withValues(alpha: 0.35),
                       borderRadius: AppSpacing.borderRadiusRound,
                     ),
                   ),
@@ -945,7 +948,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                       child: Center(
                         child: Text(
                           _currentTitle,
-                          style: AppTextStyles.titleMedium,
+                          style: AppTextStyles.of(context).titleMedium,
                         ),
                       ),
                     ),
@@ -986,6 +989,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               Text(_categoriesError!, textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.df),
               AppSecondaryButton(
+                width: double.infinity,
                 size: AppButtonSize.medium,
                 text: AppLocalizations.get('retry'),
                 onPressed: _loadCategories,
@@ -1070,11 +1074,8 @@ class _SubmitScreenState extends State<SubmitScreen>
       firstDate: now,
       lastDate: lastDate,
     );
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
-    final textSub = AppColors.textSecondary;
+    final textPrimary = AppColors.of(context).textPrimary;
+    final textSub = AppColors.of(context).textSecondary;
     return KeyedSubtree(
       key: key,
       child: Padding(
@@ -1086,8 +1087,8 @@ class _SubmitScreenState extends State<SubmitScreen>
             Theme(
               data: Theme.of(context).copyWith(
                 colorScheme: Theme.of(context).colorScheme.copyWith(
-                  primary: AppColors.primary,
-                  onPrimary: AppColors.white,
+                  primary: AppColors.of(context).primary,
+                  onPrimary: AppColors.of(context).white,
                   onSurface: textPrimary,
                   onSurfaceVariant: textSub,
                 ),
@@ -1109,6 +1110,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             ),
             const SizedBox(height: AppSpacing.df),
             AppPrimaryButton(
+              width: double.infinity,
               size: AppButtonSize.medium,
               text: 'OK',
               onPressed: () {
@@ -1181,6 +1183,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             ),
             const SizedBox(height: AppSpacing.md),
             AppPrimaryButton(
+              width: double.infinity,
               size: AppButtonSize.medium,
               text: 'OK',
               onPressed: () {
@@ -1215,8 +1218,6 @@ class _SubmitScreenState extends State<SubmitScreen>
   }
 
   Widget _buildCategoryPickerView({Key? key}) {
-    final theme = Theme.of(context);
-    final isLight = theme.brightness == Brightness.light;
     return KeyedSubtree(
       key: key,
       child: Padding(
@@ -1231,9 +1232,9 @@ class _SubmitScreenState extends State<SubmitScreen>
               Center(
                 child: Text(
                   _categoriesError!,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.error,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyMedium.copyWith(color: AppColors.of(context).error),
                 ),
               )
             else
@@ -1257,29 +1258,26 @@ class _SubmitScreenState extends State<SubmitScreen>
                             });
                           }
                         },
-                        selectedColor: AppColors.primary.withValues(
-                          alpha: 0.15,
-                        ),
-                        checkmarkColor: AppColors.primary,
-                        backgroundColor: isLight
-                            ? AppColors.fieldBackground
-                            : AppColors.surfaceDark,
-                        labelStyle: AppTextStyles.labelLarge.copyWith(
-                          color: _categoryId == category.id
-                              ? AppColors.primary
-                              : (isLight
-                                    ? AppColors.textPrimary
-                                    : AppColors.textPrimaryDark),
-                          fontWeight: _categoryId == category.id
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
+                        selectedColor: AppColors.of(
+                          context,
+                        ).primary.withValues(alpha: 0.15),
+                        checkmarkColor: AppColors.of(context).primary,
+                        backgroundColor: AppColors.of(context).fieldBackground,
+                        labelStyle: AppTextStyles.of(context).labelLarge
+                            .copyWith(
+                              color: _categoryId == category.id
+                                  ? AppColors.of(context).primary
+                                  : AppColors.of(context).textPrimary,
+                              fontWeight: _categoryId == category.id
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
                         shape: RoundedRectangleBorder(
                           borderRadius: AppSpacing.borderRadiusSm,
                           side: BorderSide(
                             color: _categoryId == category.id
-                                ? AppColors.primary
-                                : AppColors.transparent,
+                                ? AppColors.of(context).primary
+                                : AppColors.of(context).transparent,
                             width: 1,
                           ),
                         ),
@@ -1289,6 +1287,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               ),
             const SizedBox(height: AppSpacing.lg),
             AppPrimaryButton(
+              width: double.infinity,
               size: AppButtonSize.medium,
               text: 'OK',
               onPressed: () => setState(() => _viewMode = _SubmitViewMode.form),
@@ -1336,7 +1335,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             margin: const EdgeInsets.symmetric(horizontal: AppSpacing.df),
             decoration: BoxDecoration(
               borderRadius: AppSpacing.borderRadiusRound,
-              color: AppColors.fieldBackground,
+              color: AppColors.of(context).fieldBackground,
             ),
             child: Row(
               children: [
@@ -1345,7 +1344,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: AppSpacing.borderRadiusRound,
-                      color: AppColors.primary,
+                      color: AppColors.of(context).primary,
                     ),
                   ),
                 ),
@@ -1366,8 +1365,8 @@ class _SubmitScreenState extends State<SubmitScreen>
                     duration: const Duration(milliseconds: 200),
                     style: theme.textTheme.bodySmall!.copyWith(
                       color: i == _currentStep
-                          ? AppColors.primary
-                          : AppColors.grey,
+                          ? AppColors.of(context).primary
+                          : AppColors.of(context).grey,
                       fontWeight: i == _currentStep
                           ? FontWeight.bold
                           : FontWeight.normal,
@@ -1488,7 +1487,9 @@ class _SubmitScreenState extends State<SubmitScreen>
           const SizedBox(height: AppSpacing.sm),
           Text(
             _coverError!,
-            style: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
+            style: AppTextStyles.of(
+              context,
+            ).bodySmall.copyWith(color: AppColors.of(context).error),
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
@@ -1514,18 +1515,16 @@ class _SubmitScreenState extends State<SubmitScreen>
         ),
         if (_coverUploading)
           Container(
-            color: AppColors.black.withValues(alpha: 0.45),
+            color: AppColors.of(context).black.withValues(alpha: 0.45),
             alignment: Alignment.center,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppLoader(),
-                const SizedBox(height: AppSpacing.sm),
                 Text(
                   AppLocalizations.get('uploading'),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.white,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodySmall.copyWith(color: AppColors.of(context).white),
                 ),
               ],
             ),
@@ -1535,20 +1534,25 @@ class _SubmitScreenState extends State<SubmitScreen>
   }
 
   Widget _buildCoverPlaceholder() {
-    final isLight = Theme.of(context).brightness == Brightness.light;
     return GestureDetector(
       onTap: _coverUploading ? null : _startPickCover,
       child: Container(
-        color: isLight ? AppColors.fieldBackground : AppColors.surfaceDark,
+        color: AppColors.of(context).fieldBackground,
         alignment: Alignment.center,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppIcon(AppIcons.image, color: AppColors.grey, size: 40),
+            AppIcon(
+              AppIcons.image,
+              color: AppColors.of(context).grey,
+              size: 40,
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               AppLocalizations.get('addCover'),
-              style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+              style: AppTextStyles.of(
+                context,
+              ).bodySmall.copyWith(color: AppColors.of(context).grey),
             ),
           ],
         ),
@@ -1563,6 +1567,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           children: [
             Expanded(
               child: AppSecondaryButton(
+                width: double.infinity,
                 size: AppButtonSize.small,
                 text: AppLocalizations.get('addCover'),
                 onPressed: _coverUploading ? null : _startPickCover,
@@ -1577,6 +1582,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       children: [
         Expanded(
           child: AppSecondaryButton(
+            width: double.infinity,
             size: AppButtonSize.small,
             text: _coverError != null
                 ? AppLocalizations.get('retry')
@@ -1591,6 +1597,7 @@ class _SubmitScreenState extends State<SubmitScreen>
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: AppSecondaryButton(
+            width: double.infinity,
             size: AppButtonSize.small,
             text: AppLocalizations.get('remove'),
             onPressed: _coverUploading ? null : _confirmRemoveCover,
@@ -1746,7 +1753,7 @@ class _SubmitScreenState extends State<SubmitScreen>
         : Image.network(widget.initialEvent!.coverUrl!, fit: BoxFit.contain);
     showDialog<void>(
       context: context,
-      barrierColor: AppColors.black.withValues(alpha: 0.9),
+      barrierColor: AppColors.of(context).black.withValues(alpha: 0.9),
       builder: (ctx) => GestureDetector(
         onTap: () => Navigator.pop(ctx),
         child: Center(
@@ -1960,6 +1967,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                   if (_currentStep > 0) ...[
                     Expanded(
                       child: AppSecondaryButton(
+                        width: double.infinity,
                         size: AppButtonSize.medium,
                         text: AppLocalizations.get('back'),
                         onPressed: _submitting
@@ -1974,6 +1982,8 @@ class _SubmitScreenState extends State<SubmitScreen>
                   ],
                   Expanded(
                     child: AppPrimaryButton(
+                      width: double.infinity,
+                      loadingHint: AppLocalizations.get('loading'),
                       size: AppButtonSize.medium,
                       text: _currentStep < 2
                           ? AppLocalizations.get('next')
