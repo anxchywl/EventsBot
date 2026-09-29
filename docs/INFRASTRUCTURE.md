@@ -30,7 +30,6 @@ The Flutter client is built outside Docker and talks to the HTTPS API. Inside NU
 backend/         FastAPI, aiogram, services, models, and Alembic
 frontend/        Telegram Mini App static assets
 flutter_events/  Flutter feature and standalone host
-app_ui/          local Flutter presentation package
 docker/          development and production Compose definitions
 deploy/          deployment and health-check scripts
 tests/           backend and frontend checks
