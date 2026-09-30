@@ -1,0 +1,312 @@
+{
+  "@@locale": "en",
+  "loading": "Loading",
+  "clearSearch": "Clear search",
+  "addCover": "Add cover",
+  "replace": "Replace",
+  "remove": "Remove",
+  "uploading": "Uploading",
+  "gallery": "Gallery",
+  "camera": "Camera",
+  "coverStillUploading": "Please wait for the cover to finish uploading.",
+  "coverPickFailed": "Could not open the image. Please try again.",
+  "coverUnsupported": "Unsupported image. Use JPEG, PNG, WebP or GIF.",
+  "coverUploadFailed": "Cover upload failed. Please retry.",
+  "events": "Events",
+  "title": "Title",
+  "pending": "Pending",
+  "retry": "Retry",
+  "description": "Description",
+  "itEquipment": "IT equipment",
+  "materials": "Materials",
+  "done": "Done",
+  "unsavedChanges": "Unsaved changes",
+  "unsavedChangesMessage": "Discard the changes to this event?",
+  "keepEditing": "Keep editing",
+  "discard": "Discard",
+  "submissionInProgress": "Please wait while the event is being submitted.",
+  "restoreDraft": "Restore draft?",
+  "restoreDraftMessage": "You have an unfinished event from this device. Continue editing it?",
+  "startFresh": "Start fresh",
+  "restore": "Restore",
+  "myRequests": "My requests",
+  "noBookings": "No requests",
+  "coordinatorComment": "Coordinator comment",
+  "somethingWentWrong": "Something went wrong",
+  "networkUnavailable": "No connection. Check your network and try again.",
+  "newEvent": "New event",
+  "editEvent": "Edit event",
+  "dateTimeTab": "Date & time",
+  "basicTab": "Basic",
+  "resourcesTab": "Resources",
+  "selectCategory": "Select category",
+  "category": "Category",
+  "date": "Date",
+  "time": "Start time",
+  "place": "Place",
+  "registrationUrl": "Registration URL",
+  "back": "Back",
+  "next": "Next",
+  "sendRequest": "Send request",
+  "sent": "Sent",
+  "moderationTimeframe": "Administrators will review within 1 to 2 business days.",
+  "itEquipmentHint": "Projector, laptops, outlets",
+  "materialsHint": "Markers, A4 paper, flipchart",
+  "analytics": "Analytics",
+  "categories": "Categories",
+  "organizers": "Organizers",
+  "overview": "Overview",
+  "moderationHealth": "Moderation health",
+  "engagement": "Engagement",
+  "ratings": "Ratings",
+  "failedToLoad": "Failed to load",
+  "nothingYet": "Nothing here yet",
+  "rejected": "Rejected",
+  "publishedThisWeek": "Published",
+  "upcomingEvents": "Upcoming",
+  "avgRating": "Avg rating",
+  "totalFavorites": "Favorites",
+  "registrationClicks": "Registrations",
+  "eventViews": "Views",
+  "approvalRate": "Approval rate",
+  "rejectionRate": "Rejection rate",
+  "needsChangesRate": "Needs-changes rate",
+  "timeToFirstDecision": "Avg time to first decision",
+  "avgReviewTime": "Avg review time",
+  "avgIterations": "Avg review passes",
+  "queueSize": "Queue size",
+  "shares": "Shares",
+  "reminders": "Reminders",
+  "viewsOverTime": "Views over time",
+  "mostViewed": "Most viewed",
+  "topRated": "Top rated",
+  "zeroReviews": "Events with no reviews",
+  "period": "Period",
+  "last7Days": "Last 7 days",
+  "last30Days": "Last 30 days",
+  "last90Days": "Last 90 days",
+  "thisMonth": "This month",
+  "thisYear": "This year",
+  "allTime": "All time",
+  "customRange": "Custom range",
+  "custom": "Custom",
+  "apply": "Apply",
+  "allEvents": "All events",
+  "allCategories": "All categories",
+  "allOrganizers": "All organizers",
+  "showAll": "Show all",
+  "noActivityInPeriod": "No activity in this period",
+  "submittedAction": "Submitted",
+  "restoredAction": "Restored",
+  "editedAction": "Edited",
+  "totalReviewTime": "Total review time",
+  "reviewIterations": "Review iterations",
+  "needsChangesCount": "Changes requested",
+  "resubmissionCount": "Resubmissions",
+  "moderationTimeline": "Timeline",
+  "viewReviews": "View reviews",
+  "allReviews": "All reviews",
+  "noReviewsYet": "No reviews yet",
+  "selectEvent": "Select event",
+  "searchEvents": "Search events",
+  "noEventsFound": "No events found",
+  "approvedLabel": "Approved",
+  "pendingLabel": "Under review",
+  "needsChangesLabel": "Needs edits",
+  "rejectedLabel": "Rejected",
+  "cancelledLabel": "Cancelled",
+  "archivedLabel": "Archived",
+  "resubmitted": "In review",
+  "editAndResubmit": "Edit & resubmit",
+  "sorting": "Sorting",
+  "organizer": "Organizer",
+  "requests": "Requests",
+  "noRequestsUnderReview": "No requests under review",
+  "search": "Search",
+  "noEventsForDay": "No events for this day",
+  "today": "Today",
+  "fieldRequired": "Required field",
+  "specifyDate": "Specify date",
+  "specifyTime": "Specify start time",
+  "endTime": "End time",
+  "specifyEndTime": "Specify end time",
+  "offlineShowingCached": "Offline. Showing saved data.",
+  "approve": "Approve",
+  "edits": "Edits",
+  "reject": "Reject",
+  "comment": "Comment",
+  "cancel": "Cancel",
+  "close": "Close",
+  "location": "Location",
+  "nothingFound": "Nothing found",
+  "calendar": "Calendar",
+  "showPending": "Show pending requests",
+  "showRejected": "Show rejected requests",
+  "sessionEndedTitle": "Signed out of Events",
+  "sessionEndedBody": "Your NUmer session has ended. Go back and open Events again.",
+  "startFailed": "Events could not start. Try again.",
+  "sessionRequiredTitle": "Session required",
+  "developmentAccountUnavailable": "The development account is not available right now.",
+  "authenticationRequired": "Authentication required. Open Events from NUmer to continue.",
+  "retryDevelopmentSignIn": "Retry development sign-in",
+  "developmentSignInFailed": "Development account sign-in failed.",
+  "periodFrom": "From",
+  "periodTo": "To",
+  "cancelEvent": "Cancel event",
+  "deleteEvent": "Delete event",
+  "cancelEventTitle": "Cancel event?",
+  "cancelEventDescription": "The event will be unpublished and can only be deleted afterward.",
+  "registration": "Registration",
+  "approveEventTitle": "Approve event?",
+  "approveEventDescription": "The event will be published and the organiser notified.",
+  "rejectEventTitle": "Reject event?",
+  "rejectEventDescription": "The organiser will be notified that the request was declined.",
+  "requestChangesTitle": "Request changes?",
+  "requestChangesDescription": "Add a comment explaining what needs to be fixed.",
+  "requestChanges": "Request changes",
+  "deleteEventTitle": "Delete event permanently?",
+  "deleteEventDescription": "This removes the event, its reminders, reviews, and moderation history. This cannot be undone.",
+  "deleteAction": "Delete",
+  "continueAction": "Continue",
+  "sortByTime": "Time",
+  "sortNearestFirst": "Nearest first",
+  "sortFurthestFirst": "Furthest first",
+  "relevance": "Relevance",
+  "relevanceActive": "Active",
+  "relevanceAll": "All",
+  "locations": "Locations",
+  "eventsCalendar": "Events calendar",
+  "submitEvent": "Submit event",
+  "clearAll": "Clear all",
+  "available": "Available",
+  "timeConflictTitle": "Time conflict",
+  "timeConflictBody": "\"{title}\" is already booked at {location} on this date ({time}). Please choose a different time or location.",
+  "@timeConflictBody": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reviewHighlightedFields": "Please review the highlighted fields.",
+  "fieldTooLong": "{field} must be {max, plural, one{{max} character} other{{max} characters}} or fewer.",
+  "@fieldTooLong": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "fieldUnsupportedCharacters": "{field} contains unsupported characters.",
+  "@fieldUnsupportedCharacters": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "eventDateInPast": "Event date cannot be in the past.",
+  "startTimeNotLater": "Start time must be later than the current time.",
+  "endTimeNotAfterStart": "End time must be after start time.",
+  "invalidUrl": "Please enter a valid URL.",
+  "peakSummary": "Peak: {count}, {date}",
+  "@peakSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "eventCount": "{count, plural, one{{count} event} other{{count} events}}",
+  "@eventCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewCount": "{count, plural, one{{count} view} other{{count} views}}",
+  "@viewCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCount": "{count, plural, one{{count} review} other{{count} reviews}}",
+  "@reviewCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationSeconds": "{value} s",
+  "@durationSeconds": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "durationMinutes": "{value} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "durationHours": "{value} h",
+  "@durationHours": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "durationDays": "{value} d",
+  "@durationDays": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "compactThousands": "{value}k",
+  "@compactThousands": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "compactMillions": "{value}M",
+  "@compactMillions": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "approvalShare": "{percent}% approved",
+  "@approvalShare": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  }
+}
