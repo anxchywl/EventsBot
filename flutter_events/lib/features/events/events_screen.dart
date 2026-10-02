@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/category_model.dart';
 import '../../models/event_model.dart';
 import '../shared/calendar/app_calendar.dart';
@@ -18,12 +18,13 @@ import 'event_detail_screen.dart';
 
 // ── Sort options ──────────────────────────────────────────────────────────────
 
-const _sortGroups = [
+List<({String label, List<({String value, String label})> options})>
+get _sortGroups => [
   (
-    label: 'Time',
+    label: EventsL10n.current.sortByTime,
     options: [
-      (value: 'time_asc', label: 'Nearest first'),
-      (value: 'time_desc', label: 'Furthest first'),
+      (value: 'time_asc', label: EventsL10n.current.sortNearestFirst),
+      (value: 'time_desc', label: EventsL10n.current.sortFurthestFirst),
     ],
   ),
 ];
@@ -124,7 +125,7 @@ class _EventsScreenState extends State<EventsScreen> {
   Set<String> _selectedOrganizers = {};
   Set<String> _selectedLocations = {};
 
-  List<({String label, List<EventModel> events})> _grouped = [];
+  List<({String date, List<EventModel> events})> _grouped = [];
 
   // Single source of truth for the active search + filter result, shared by the
   // list (grouped) and calendar views. Rebuilt by [_applyFilters].
@@ -258,10 +259,10 @@ class _EventsScreenState extends State<EventsScreen> {
     // Group by date
     final groups = <String, List<EventModel>>{};
     for (final e in filtered) {
-      groups.putIfAbsent(_formatDateLabel(e.eventDate), () => []).add(e);
+      groups.putIfAbsent(e.eventDate, () => []).add(e);
     }
     _grouped = groups.entries
-        .map((en) => (label: en.key, events: en.value))
+        .map((en) => (date: en.key, events: en.value))
         .toList();
   }
 
@@ -308,7 +309,9 @@ class _EventsScreenState extends State<EventsScreen> {
 
   String _formatDateLabel(String iso) {
     final d = _parseDate(iso);
-    return d != null ? DateFormat('MMMM d, yyyy').format(d) : iso;
+    return d != null
+        ? DateFormat.yMMMMd(EventsL10n.current.localeName).format(d)
+        : iso;
   }
 
   // ── Active filter count helpers ──────────────────────────────────────────
@@ -344,11 +347,11 @@ class _EventsScreenState extends State<EventsScreen> {
   String get _relevanceLabel {
     switch (_relevance) {
       case _Relevance.active:
-        return 'Relevance';
+        return EventsL10n.current.relevance;
       case _Relevance.all:
-        return 'All';
+        return EventsL10n.current.relevanceAll;
       case _Relevance.archived:
-        return 'Archived';
+        return EventsL10n.current.archivedLabel;
     }
   }
 
@@ -361,7 +364,7 @@ class _EventsScreenState extends State<EventsScreen> {
     HapticFeedback.selectionClick();
     await AppBottomSheet.show(
       context: context,
-      title: 'Sorting',
+      title: EventsL10n.current.sorting,
       child: _SortSheet(
         current: _sort,
         onPick: (v) {
@@ -377,12 +380,21 @@ class _EventsScreenState extends State<EventsScreen> {
   Future<void> _pickRelevance() async {
     final result = await AppBottomSheet.showSelection<_Relevance>(
       context: context,
-      title: 'Relevance',
+      title: EventsL10n.current.relevance,
       selectedValue: _relevance,
-      options: const [
-        AppBottomSheetOption(title: 'Active', value: _Relevance.active),
-        AppBottomSheetOption(title: 'All', value: _Relevance.all),
-        AppBottomSheetOption(title: 'Archived', value: _Relevance.archived),
+      options: [
+        AppBottomSheetOption(
+          title: EventsL10n.current.relevanceActive,
+          value: _Relevance.active,
+        ),
+        AppBottomSheetOption(
+          title: EventsL10n.current.relevanceAll,
+          value: _Relevance.all,
+        ),
+        AppBottomSheetOption(
+          title: EventsL10n.current.archivedLabel,
+          value: _Relevance.archived,
+        ),
       ],
     );
     if (result == null || !mounted) return;
@@ -396,7 +408,7 @@ class _EventsScreenState extends State<EventsScreen> {
     final options = _categories.map((c) => c.name).toList();
     if (options.isEmpty) return;
     await _showMultiSelect(
-      title: 'Categories',
+      title: EventsL10n.current.categories,
       options: options,
       selected: _selectedCategories,
       onChanged: (v) => setState(() {
@@ -410,7 +422,7 @@ class _EventsScreenState extends State<EventsScreen> {
   Future<void> _pickOrganizers() async {
     if (_organizerOptions.isEmpty) return;
     await _showMultiSelect(
-      title: 'Organizers',
+      title: EventsL10n.current.organizers,
       options: _organizerOptions,
       selected: _selectedOrganizers,
       onChanged: (v) => setState(() {
@@ -424,7 +436,7 @@ class _EventsScreenState extends State<EventsScreen> {
   Future<void> _pickLocations() async {
     if (_locationOptions.isEmpty) return;
     await _showMultiSelect(
-      title: 'Locations',
+      title: EventsL10n.current.locations,
       options: _locationOptions,
       selected: _selectedLocations,
       onChanged: (v) => setState(() {
@@ -544,9 +556,13 @@ class _EventsScreenState extends State<EventsScreen> {
         child: NestedScrollView(
           headerSliverBuilder: (context2, _) => [
             AppSliverAppBar(
-              title: _calendarMode ? 'Events Calendar' : 'Events',
+              title: _calendarMode
+                  ? EventsL10n.current.eventsCalendar
+                  : EventsL10n.current.events,
               leading: IconButton(
-                tooltip: _calendarMode ? 'Events' : 'Calendar',
+                tooltip: _calendarMode
+                    ? EventsL10n.current.events
+                    : EventsL10n.current.calendar,
                 icon: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 240),
                   transitionBuilder: (child, animation) {
@@ -569,7 +585,7 @@ class _EventsScreenState extends State<EventsScreen> {
               ),
               actions: [
                 IconButton(
-                  tooltip: 'Submit event',
+                  tooltip: EventsL10n.current.submitEvent,
                   icon: const AppIcon(AppIcons.add),
                   onPressed: _openSubmit,
                 ),
@@ -603,7 +619,7 @@ class _EventsScreenState extends State<EventsScreen> {
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
                       width: double.infinity,
-                      text: 'Retry',
+                      text: EventsL10n.current.retry,
                       onPressed: () => _refresh(force: true),
                     ),
                   ],
@@ -635,7 +651,11 @@ class _EventsScreenState extends State<EventsScreen> {
             )
           : _EventsListModeView(
               key: const ValueKey('events'),
-              grouped: _grouped,
+              // formatted here so a language change updates the headers
+              grouped: [
+                for (final group in _grouped)
+                  (label: _formatDateLabel(group.date), events: group.events),
+              ],
             ),
     );
   }
@@ -665,7 +685,7 @@ class _EventsScreenState extends State<EventsScreen> {
             padding: EdgeInsets.zero,
             children: [
               Tooltip(
-                message: AppLocalizations.get('search'),
+                message: EventsL10n.current.search,
                 child: _EventFilterPill(
                   icon: AppIcons.search,
                   onTap: () => setState(() => _searchOpen = true),
@@ -674,7 +694,7 @@ class _EventsScreenState extends State<EventsScreen> {
               const SizedBox(width: AppSpacing.sm),
               if (!_calendarMode) ...[
                 Tooltip(
-                  message: AppLocalizations.get('sorting'),
+                  message: EventsL10n.current.sorting,
                   child: _EventFilterPill(
                     icon: AppIcons.sort,
                     highlighted: _sortActive,
@@ -690,19 +710,28 @@ class _EventsScreenState extends State<EventsScreen> {
               ),
               const SizedBox(width: AppSpacing.sm),
               _EventFilterPill(
-                label: _multiLabel('Categories', _selectedCategories),
+                label: _multiLabel(
+                  EventsL10n.current.categories,
+                  _selectedCategories,
+                ),
                 highlighted: _selectedCategories.isNotEmpty,
                 onTap: _pickCategories,
               ),
               const SizedBox(width: AppSpacing.sm),
               _EventFilterPill(
-                label: _multiLabel('Organizers', _selectedOrganizers),
+                label: _multiLabel(
+                  EventsL10n.current.organizers,
+                  _selectedOrganizers,
+                ),
                 highlighted: _selectedOrganizers.isNotEmpty,
                 onTap: _pickOrganizers,
               ),
               const SizedBox(width: AppSpacing.sm),
               _EventFilterPill(
-                label: _multiLabel('Locations', _selectedLocations),
+                label: _multiLabel(
+                  EventsL10n.current.locations,
+                  _selectedLocations,
+                ),
                 highlighted: _selectedLocations.isNotEmpty,
                 onTap: _pickLocations,
               ),
@@ -710,7 +739,7 @@ class _EventsScreenState extends State<EventsScreen> {
                 const SizedBox(width: AppSpacing.sm),
                 _EventFilterPill(
                   icon: AppIcons.close,
-                  label: 'Clear All',
+                  label: EventsL10n.current.clearAll,
                   highlighted: true,
                   onTap: _clearAllFilters,
                 ),
@@ -752,7 +781,7 @@ class _EventsListModeView extends StatelessWidget {
             hasScrollBody: false,
             child: Center(
               child: Text(
-                'Nothing found',
+                EventsL10n.current.nothingFound,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: AppColors.of(context).grey,
                 ),
@@ -784,7 +813,7 @@ class _EventsListModeView extends StatelessWidget {
                           showCategory: false,
                           statusLabelOverride:
                               !AuthStore.isAdmin && event.isNeedsChanges
-                              ? AppLocalizations.get('pendingLabel')
+                              ? EventsL10n.current.pendingLabel
                               : null,
                           onTap: () => Navigator.push(
                             context,
@@ -848,11 +877,11 @@ class _CalendarModeView extends StatelessWidget {
               initialDate: selectedDate,
               showEventList: true,
               showTodayButton: true,
-              todayLabel: AppLocalizations.get('today'),
-              todayButtonLabel: AppLocalizations.get('today'),
+              todayLabel: EventsL10n.current.today,
+              todayButtonLabel: EventsL10n.current.today,
               onDateSelected: onDateSelected,
               onEventTap: onEventTap,
-              emptyStateTitle: AppLocalizations.get('noEventsForDay'),
+              emptyStateTitle: EventsL10n.current.noEventsForDay,
             ),
           ),
         ),
@@ -1073,7 +1102,7 @@ class _SearchBarState extends State<_SearchBar>
                           ),
                           decoration: InputDecoration(
                             filled: false,
-                            hintText: 'Search events…',
+                            hintText: EventsL10n.current.searchEvents,
                             hintStyle: AppTextStyles.of(context).bodyMedium
                                 .copyWith(
                                   fontWeight: FontWeight.w500,
@@ -1384,7 +1413,7 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                               ).toLowerCase(),
                             ),
                             decoration: InputDecoration(
-                              hintText: 'Search',
+                              hintText: EventsL10n.current.search,
                               counterText: '',
                               prefixIcon: AppIcon(
                                 AppIcons.search,
@@ -1440,7 +1469,7 @@ class _MultiSelectSheetState extends State<_MultiSelectSheet> {
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           child: Center(
                             child: Text(
-                              'Nothing found',
+                              EventsL10n.current.nothingFound,
                               style: AppTextStyles.of(context).bodyMedium
                                   .copyWith(color: AppColors.of(context).grey),
                             ),

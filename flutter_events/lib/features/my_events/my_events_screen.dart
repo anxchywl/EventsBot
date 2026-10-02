@@ -4,7 +4,7 @@ import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/cache_store.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../events/event_card.dart';
 import '../events/event_detail_screen.dart';
@@ -112,7 +112,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = AppLocalizations.get('myRequests');
+    final title = EventsL10n.current.myRequests;
     return Scaffold(
       body: ScrollConfiguration(
         behavior: ScrollConfiguration.of(
@@ -146,7 +146,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
                       width: double.infinity,
-                      text: AppLocalizations.get('retry'),
+                      text: EventsL10n.current.retry,
                       onPressed: () => _refresh(force: true),
                     ),
                   ],
@@ -166,7 +166,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
             child: Center(
               child: Padding(
                 padding: AppSpacing.screenPadding,
-                child: Text(AppLocalizations.get('noBookings')),
+                child: Text(EventsL10n.current.noBookings),
               ),
             ),
           ),
