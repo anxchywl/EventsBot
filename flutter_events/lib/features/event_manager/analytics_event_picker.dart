@@ -6,7 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/cache_store.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_formats.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/analytics_model.dart';
 import '../shared/loading_skeleton.dart';
 
@@ -285,7 +286,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
             child: Text(
-              AppLocalizations.get('selectEvent'),
+              EventsL10n.current.selectEvent,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 17,
@@ -309,8 +310,8 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
                   controller: _searchCtrl,
                   focusNode: _focusNode,
                   maxLength: 100,
-                  hint: AppLocalizations.get('searchEvents'),
-                  clearTooltip: AppLocalizations.get('clearSearch'),
+                  hint: EventsL10n.current.searchEvents,
+                  clearTooltip: EventsL10n.current.clearSearch,
                   autofocus: false,
                   inputFormatters: [SanitizingFormatter()],
                   onChanged: _onSearchChanged,
@@ -341,7 +342,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
                               ),
                             ),
                             child: Text(
-                              AppLocalizations.get('done'),
+                              EventsL10n.current.done,
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
@@ -385,11 +386,11 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(AppLocalizations.get('failedToLoad')),
+            Text(EventsL10n.current.failedToLoad),
             const SizedBox(height: AppSpacing.md),
             AppSecondaryButton(
               width: double.infinity,
-              text: AppLocalizations.get('retry'),
+              text: EventsL10n.current.retry,
               onPressed: _reload,
             ),
           ],
@@ -421,7 +422,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: Center(
               child: Text(
-                AppLocalizations.get('noEventsFound'),
+                EventsL10n.current.noEventsFound,
                 style: AppTextStyles.of(
                   context,
                 ).bodyMedium.copyWith(color: AppColors.of(context).grey),
@@ -467,7 +468,7 @@ class _AllEventsTile extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       title: Text(
-        AppLocalizations.get('allEvents'),
+        EventsL10n.current.allEvents,
         style: AppTextStyles.of(
           context,
         ).bodyLarge.copyWith(fontWeight: FontWeight.w700),
@@ -478,13 +479,6 @@ class _AllEventsTile extends StatelessWidget {
       onTap: onTap,
     );
   }
-}
-
-// Converts a YYYY-MM-DD string from the backend to dd.mm.yyyy display format.
-String _fmtDate(String iso) {
-  final parts = iso.split('-');
-  if (parts.length != 3) return iso;
-  return '${parts[2]}.${parts[1]}.${parts[0]}';
 }
 
 class _EventTile extends StatelessWidget {
@@ -512,7 +506,7 @@ class _EventTile extends StatelessWidget {
         ).bodyLarge.copyWith(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        '${event.category} · ${_fmtDate(event.eventDate)}',
+        '${event.category} · ${formatIsoDate(event.eventDate)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: AppTextStyles.of(

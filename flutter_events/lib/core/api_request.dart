@@ -86,11 +86,11 @@ Future<http.Response> _sendOnce(
     if (host == null) _rememberRequestToken(response, headers);
     return response;
   } on TimeoutException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
+    throw NetworkException(EventsL10n.current.networkUnavailable);
   } on SocketException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
+    throw NetworkException(EventsL10n.current.networkUnavailable);
   } on http.ClientException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
+    throw NetworkException(EventsL10n.current.networkUnavailable);
   }
 }
 

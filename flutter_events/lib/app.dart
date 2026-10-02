@@ -10,9 +10,9 @@ import 'core/cache_store.dart';
 import 'core/constants.dart';
 import 'core/exceptions.dart';
 import 'core/host_session.dart';
-import 'core/localization.dart';
 import 'core/realtime_updates.dart';
 import 'features/shell/app_shell.dart';
+import 'l10n/events_strings.dart';
 
 export 'core/host_session.dart';
 
@@ -65,9 +65,13 @@ class EventsApp extends StatelessWidget {
         brightness: Brightness.dark,
       ),
       debugShowCheckedModeBanner: false,
-      home: _StandaloneSessionGate(
-        onStandaloneSignIn: onStandaloneSignIn,
-        onDevelopmentRoleSwitch: onDevelopmentRoleSwitch,
+      localizationsDelegates: EventsStrings.localizationsDelegates,
+      supportedLocales: EventsStrings.supportedLocales,
+      home: EventsStringsScope(
+        child: _StandaloneSessionGate(
+          onStandaloneSignIn: onStandaloneSignIn,
+          onDevelopmentRoleSwitch: onDevelopmentRoleSwitch,
+        ),
       ),
     );
   }
@@ -186,7 +190,7 @@ class _EventsFeatureState extends State<EventsFeature> {
       setState(() => _error = error.message);
     } catch (_) {
       if (!mounted || attempt != _attempt) return;
-      setState(() => _error = 'Could not start Events. Please try again.');
+      setState(() => _error = EventsL10n.current.startFailed);
     } finally {
       if (mounted && attempt == _attempt) {
         setState(() => _loading = false);
@@ -210,6 +214,11 @@ class _EventsFeatureState extends State<EventsFeature> {
 
   @override
   Widget build(BuildContext context) {
+    // the builder reads strings only after the scope has set the locale
+    return EventsStringsScope(child: Builder(builder: _buildContent));
+  }
+
+  Widget _buildContent(BuildContext context) {
     if (_ready && AuthStore.isLoggedIn) {
       return ValueListenableBuilder<int>(
         valueListenable: AuthStore.sessionChanges,
@@ -218,17 +227,18 @@ class _EventsFeatureState extends State<EventsFeature> {
       );
     }
     if (_loading) {
-      return const _FeatureStartupScreen(isLoading: true);
+      return const _FeatureStartupScreen.loading();
     }
     if (_expired) {
-      return const _FeatureStartupScreen(
-        message:
-            'Your Jas Wallet session has expired. Reopen Events to continue.',
+      return _FeatureStartupScreen(
+        title: EventsL10n.current.sessionEndedTitle,
+        message: EventsL10n.current.sessionEndedBody,
       );
     }
     return _FeatureStartupScreen(
-      message: _error ?? 'Events could not verify your Jas Wallet session.',
-      actionText: 'Retry',
+      title: EventsL10n.current.sessionRequiredTitle,
+      message: _error ?? EventsL10n.current.startFailed,
+      actionText: EventsL10n.current.retry,
       onAction: _bootstrapHostSession,
     );
   }
@@ -261,7 +271,7 @@ class _StandaloneSessionGateState extends State<_StandaloneSessionGate> {
     try {
       await signIn();
       if (!AuthStore.isLoggedIn) {
-        throw StateError('Development account sign-in failed');
+        throw StateError(EventsL10n.current.developmentSignInFailed);
       }
     } catch (error) {
       if (mounted) {
@@ -284,7 +294,7 @@ class _StandaloneSessionGateState extends State<_StandaloneSessionGate> {
         }
         // Dev convenience: open the app shell without a backend session so the
         // UI can be built and iterated on while auth is unavailable. Debug-only
-        // — release / Jas Wallet builds still require a real session below.
+        // — release / NUmer builds still require a real session below.
         if (kDebugMode) {
           return AppShell(
             onDevelopmentRoleSwitch: widget.onDevelopmentRoleSwitch,
@@ -303,19 +313,27 @@ class _StandaloneSessionGateState extends State<_StandaloneSessionGate> {
 
 class _FeatureStartupScreen extends StatelessWidget {
   const _FeatureStartupScreen({
-    this.message,
+    required String this.title,
+    required String this.message,
     this.actionText,
     this.onAction,
-    this.isLoading = false,
   });
 
+  const _FeatureStartupScreen.loading()
+    : title = null,
+      message = null,
+      actionText = null,
+      onAction = null;
+
+  final String? title;
   final String? message;
   final String? actionText;
   final VoidCallback? onAction;
-  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
+    final heading = title;
+    final body = message;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -332,17 +350,17 @@ class _FeatureStartupScreen extends StatelessWidget {
                     color: AppColors.of(context).primary,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  if (isLoading)
+                  if (heading == null || body == null)
                     const CircularProgressIndicator()
                   else ...[
                     Text(
-                      'Session required',
+                      heading,
                       textAlign: TextAlign.center,
                       style: AppTextStyles.of(context).titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      message ?? 'Starting Events…',
+                      body,
                       textAlign: TextAlign.center,
                       style: AppTextStyles.of(context).bodyMedium.copyWith(
                         color: AppColors.of(context).textSecondary,
@@ -384,8 +402,8 @@ class _SessionRequiredScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final message = canUseDevelopmentAccess
-        ? 'The development account is not available right now.'
-        : 'Authentication required. Open Events from Jas Wallet to continue.';
+        ? EventsL10n.current.developmentAccountUnavailable
+        : EventsL10n.current.authenticationRequired;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -397,7 +415,7 @@ class _SessionRequiredScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Session required',
+                    EventsL10n.current.sessionRequiredTitle,
                     textAlign: TextAlign.center,
                     style: AppTextStyles.of(context).titleLarge,
                   ),
@@ -415,9 +433,9 @@ class _SessionRequiredScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.lg),
                     AppPrimaryButton(
                       width: double.infinity,
-                      loadingHint: AppLocalizations.get('loading'),
+                      loadingHint: EventsL10n.current.loading,
                       size: AppButtonSize.medium,
-                      text: 'Retry development sign-in',
+                      text: EventsL10n.current.retryDevelopmentSignIn,
                       isLoading: isLoading,
                       onPressed: isLoading ? null : onRetry,
                     ),

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/cache_store.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../events/event_card.dart';
 import '../events/event_detail_screen.dart';
@@ -187,7 +187,7 @@ class _CoordinatorDashboardScreenState
         int.parse(parts[1]),
         int.parse(parts[2]),
       );
-      return DateFormat('MMMM d, yyyy').format(date);
+      return DateFormat.yMMMMd(EventsL10n.current.localeName).format(date);
     } catch (_) {
       return iso;
     }
@@ -203,7 +203,7 @@ class _CoordinatorDashboardScreenState
 
   @override
   Widget build(BuildContext context) {
-    final title = AppLocalizations.get('requests');
+    final title = EventsL10n.current.requests;
     return Scaffold(
       body: ScrollConfiguration(
         behavior: ScrollConfiguration.of(
@@ -216,8 +216,8 @@ class _CoordinatorDashboardScreenState
               actions: [
                 IconButton(
                   tooltip: _showRejected
-                      ? AppLocalizations.get('showPending')
-                      : AppLocalizations.get('showRejected'),
+                      ? EventsL10n.current.showPending
+                      : EventsL10n.current.showRejected,
                   icon: Icon(
                     Icons.block_rounded,
                     color: _showRejected
@@ -255,7 +255,7 @@ class _CoordinatorDashboardScreenState
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
                       width: double.infinity,
-                      text: AppLocalizations.get('retry'),
+                      text: EventsL10n.current.retry,
                       onPressed: () => _refresh(force: true),
                     ),
                   ],
@@ -282,7 +282,7 @@ class _CoordinatorDashboardScreenState
                 child: Padding(
                   padding: AppSpacing.screenPadding,
                   child: Text(
-                    AppLocalizations.get('noRequestsUnderReview'),
+                    EventsL10n.current.noRequestsUnderReview,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.of(context).grey,

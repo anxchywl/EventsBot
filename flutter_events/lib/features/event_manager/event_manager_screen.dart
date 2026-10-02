@@ -9,8 +9,9 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/cache_store.dart';
 import '../../core/exceptions.dart';
-import '../../core/localization.dart';
 import '../../core/realtime_updates.dart';
+import '../../l10n/events_formats.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/analytics_model.dart';
 import '../../models/category_model.dart';
 import '../shared/app_feedback.dart';
@@ -221,10 +222,10 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
     if (!mounted) return;
     final choice = await showCappedSelection<int>(
       context: context,
-      title: AppLocalizations.get('category'),
+      title: EventsL10n.current.category,
       selectedValue: _categoryId ?? 0,
       options: [
-        SelectionOption(title: AppLocalizations.get('allCategories'), value: 0),
+        SelectionOption(title: EventsL10n.current.allCategories, value: 0),
         for (final c in cats) SelectionOption(title: c.name, value: c.id),
       ],
     );
@@ -252,19 +253,17 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
     if (!mounted) return;
     final choice = await showCappedSelection<String>(
       context: context,
-      title: AppLocalizations.get('organizer'),
+      title: EventsL10n.current.organizer,
       selectedValue: _organizer ?? '',
       options: [
-        SelectionOption(
-          title: AppLocalizations.get('allOrganizers'),
-          value: '',
-        ),
+        SelectionOption(title: EventsL10n.current.allOrganizers, value: ''),
         for (final o in orgs)
           SelectionOption(
             title: o.organizer,
             value: o.organizer,
             subtitle:
-                '${o.eventsCreated} ${_pluralize(o.eventsCreated, AppLocalizations.get('event').toLowerCase(), AppLocalizations.get('events').toLowerCase())} · ${o.views} ${AppLocalizations.get('eventViews').toLowerCase()}',
+                '${EventsL10n.current.eventCount(o.eventsCreated)}, '
+                '${EventsL10n.current.viewCount(o.views)}',
           ),
       ],
     );
@@ -274,7 +273,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
 
   void _showLoadError() {
     if (!mounted) return;
-    showEventFeedback(context, AppLocalizations.get('failedToLoad'));
+    showEventFeedback(context, EventsL10n.current.failedToLoad);
   }
 
   // persist a panel's default-view snapshot only when no filter is active
@@ -316,7 +315,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
     return NestedScrollView(
       key: _nestedKey,
       headerSliverBuilder: (ctx, _) => [
-        AppSliverAppBar(title: AppLocalizations.get('analytics')),
+        AppSliverAppBar(title: EventsL10n.current.analytics),
       ],
       body: RefreshIndicator(
         onRefresh: () async => AnalyticsCache.instance.bumpAll(),
@@ -359,7 +358,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                       const SizedBox(height: AppSpacing.lg),
                       _panel<AnalyticsSummary>(
                         keyId: 'summary',
-                        title: AppLocalizations.get('overview'),
+                        title: EventsL10n.current.overview,
                         tag: AnalyticsTags.summary,
                         cacheKey: 'summary|$reloadKey',
                         fetch: () => fetchAnalyticsSummary(filters),
@@ -376,7 +375,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                     if (_eventPinned)
                       _panel<EventModerationDetail>(
                         keyId: 'modevent',
-                        title: AppLocalizations.get('moderationHealth'),
+                        title: EventsL10n.current.moderationHealth,
                         tag: AnalyticsTags.moderation,
                         cacheKey: 'modevent|$reloadKey',
                         fetch: () =>
@@ -388,7 +387,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                     else
                       _panel<AnalyticsModeration>(
                         keyId: 'moderation',
-                        title: AppLocalizations.get('moderationHealth'),
+                        title: EventsL10n.current.moderationHealth,
                         tag: AnalyticsTags.moderation,
                         cacheKey: 'moderation|$reloadKey',
                         fetch: () => fetchAnalyticsModeration(filters),
@@ -404,7 +403,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                     const SizedBox(height: AppSpacing.lg),
                     _panel<AnalyticsEngagement>(
                       keyId: 'engagement',
-                      title: AppLocalizations.get('engagement'),
+                      title: EventsL10n.current.engagement,
                       tag: AnalyticsTags.engagement,
                       cacheKey: 'engagement|$_trendDays|$reloadKey',
                       fetch: () => fetchAnalyticsEngagement(
@@ -424,7 +423,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                       const SizedBox(height: AppSpacing.lg),
                       _panel<List<RankedEvent>>(
                         keyId: 'top_views',
-                        title: AppLocalizations.get('mostViewed'),
+                        title: EventsL10n.current.mostViewed,
                         tag: AnalyticsTags.ranking,
                         cacheKey: 'top|views|3|$reloadKey',
                         fetch: () => fetchAnalyticsTop(
@@ -446,7 +445,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                     const SizedBox(height: AppSpacing.lg),
                     _panel<AnalyticsRatings>(
                       keyId: 'ratings',
-                      title: AppLocalizations.get('ratings'),
+                      title: EventsL10n.current.ratings,
                       tag: AnalyticsTags.ratings,
                       cacheKey: 'ratings|3|$reloadKey',
                       fetch: () => fetchAnalyticsRatings(filters, topLimit: 3),
@@ -468,7 +467,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                       const SizedBox(height: AppSpacing.lg),
                       _panel<List<AnalyticsCategory>>(
                         keyId: 'categories',
-                        title: AppLocalizations.get('categories'),
+                        title: EventsL10n.current.categories,
                         tag: AnalyticsTags.categories,
                         cacheKey: 'categories|$reloadKey',
                         fetch: () => fetchAnalyticsCategories(filters),
@@ -486,7 +485,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                       const SizedBox(height: AppSpacing.lg),
                       _panel<List<AnalyticsOrganizer>>(
                         keyId: 'organizers',
-                        title: AppLocalizations.get('organizers'),
+                        title: EventsL10n.current.organizers,
                         tag: AnalyticsTags.organizers,
                         cacheKey: 'organizers|3|$reloadKey',
                         fetch: () =>
@@ -575,7 +574,7 @@ class _FilterBar extends StatelessWidget {
           _FilterPill(
             icon: Icons.calendar_today_outlined,
             label: period.type == PeriodType.custom
-                ? AppLocalizations.get('custom')
+                ? EventsL10n.current.custom
                 : period.label,
             highlighted: period.type == PeriodType.custom,
             onTap: onPickPeriod,
@@ -584,14 +583,14 @@ class _FilterBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           _FilterPill(
             icon: Icons.event_note_outlined,
-            label: AppLocalizations.get('allEvents'),
+            label: EventsL10n.current.allEvents,
             onTap: onPickEvent,
             compact: true,
           ),
           const SizedBox(width: AppSpacing.sm),
           _FilterPill(
             icon: Icons.category_outlined,
-            label: categoryName ?? AppLocalizations.get('allCategories'),
+            label: categoryName ?? EventsL10n.current.allCategories,
             highlighted: categoryName != null,
             onTap: onPickCategory,
             compact: true,
@@ -599,7 +598,7 @@ class _FilterBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           _FilterPill(
             icon: Icons.groups_outlined,
-            label: organizer ?? AppLocalizations.get('allOrganizers'),
+            label: organizer ?? EventsL10n.current.allOrganizers,
             highlighted: organizer != null,
             onTap: onPickOrganizer,
             compact: true,
@@ -944,7 +943,7 @@ class _AnalyticsPanelState<T> extends State<_AnalyticsPanel<T>>
       key: const ValueKey('empty'),
       child: _EmptyInsight(
         icon: Icons.insights_outlined,
-        text: AppLocalizations.get('nothingYet'),
+        text: EventsL10n.current.nothingYet,
       ),
     );
   }
@@ -1073,16 +1072,13 @@ class _PanelError extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              AppLocalizations.get('failedToLoad'),
+              EventsL10n.current.failedToLoad,
               style: AppTextStyles.of(
                 context,
               ).bodyMedium.copyWith(color: AppColors.of(context).error),
             ),
           ),
-          AppTextButton(
-            text: AppLocalizations.get('retry'),
-            onPressed: onRetry,
-          ),
+          AppTextButton(text: EventsL10n.current.retry, onPressed: onRetry),
         ],
       ),
     );
@@ -1147,19 +1143,19 @@ class _SummaryBody extends StatelessWidget {
               child: Column(
                 children: [
                   _MetricRow(
-                    label: AppLocalizations.get('approvedLabel'),
+                    label: EventsL10n.current.approvedLabel,
                     value: approved,
                     color: AppColors.of(context).success,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   _MetricRow(
-                    label: AppLocalizations.get('pending'),
+                    label: EventsL10n.current.pending,
                     value: pending,
                     color: AppColors.of(context).orange,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   _MetricRow(
-                    label: AppLocalizations.get('rejected'),
+                    label: EventsL10n.current.rejected,
                     value: rejected,
                     color: AppColors.of(context).error,
                   ),
@@ -1172,28 +1168,28 @@ class _SummaryBody extends StatelessWidget {
         _StatGrid(
           stats: [
             _Stat(
-              AppLocalizations.get('publishedThisWeek'),
+              EventsL10n.current.publishedThisWeek,
               '${_int('published_this_week')}',
             ),
             _Stat(
-              AppLocalizations.get('upcomingEvents'),
+              EventsL10n.current.upcomingEvents,
               '${_int('upcoming_events')}',
             ),
             _Stat(
-              AppLocalizations.get('eventViews'),
+              EventsL10n.current.eventViews,
               _compact(_int('total_event_views')),
             ),
             _Stat(
-              AppLocalizations.get('registrationClicks'),
+              EventsL10n.current.registrationClicks,
               '${_int('total_registration_clicks')}',
             ),
             _Stat(
-              AppLocalizations.get('totalFavorites'),
+              EventsL10n.current.totalFavorites,
               '${_int('total_favorites')}',
             ),
             _Stat(
-              AppLocalizations.get('avgRating'),
-              avgRating == null ? '—' : avgRating.toStringAsFixed(1),
+              EventsL10n.current.avgRating,
+              avgRating == null ? '—' : formatDecimal(avgRating),
             ),
           ],
         ),
@@ -1214,19 +1210,19 @@ class _ModerationBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _RateRow(
-          label: AppLocalizations.get('approvalRate'),
+          label: EventsL10n.current.approvalRate,
           rate: data.approvalRate,
           color: AppColors.of(context).success,
         ),
         const SizedBox(height: AppSpacing.sm),
         _RateRow(
-          label: AppLocalizations.get('rejectionRate'),
+          label: EventsL10n.current.rejectionRate,
           rate: data.rejectionRate,
           color: AppColors.of(context).error,
         ),
         const SizedBox(height: AppSpacing.sm),
         _RateRow(
-          label: AppLocalizations.get('needsChangesRate'),
+          label: EventsL10n.current.needsChangesRate,
           rate: data.needsChangesRate,
           color: AppColors.of(context).orange,
         ),
@@ -1235,17 +1231,20 @@ class _ModerationBody extends StatelessWidget {
           stats: [
             // queue size is portfolio-wide for all events only
             if (!eventPinned)
-              _Stat(AppLocalizations.get('queueSize'), '${data.queueSize}'),
+              _Stat(EventsL10n.current.queueSize, '${data.queueSize}'),
             _Stat(
-              AppLocalizations.get('avgIterations'),
-              data.avgReviewIterations?.toStringAsFixed(1) ?? '—',
+              EventsL10n.current.avgIterations,
+              switch (data.avgReviewIterations) {
+                final value? => formatDecimal(value),
+                null => '—',
+              },
             ),
             _Stat(
-              AppLocalizations.get('timeToFirstDecision'),
+              EventsL10n.current.timeToFirstDecision,
               _humanDuration(data.avgTimeToFirstDecisionSeconds),
             ),
             _Stat(
-              AppLocalizations.get('avgReviewTime'),
+              EventsL10n.current.avgReviewTime,
               _humanDuration(data.avgTotalReviewSeconds),
             ),
           ],
@@ -1277,19 +1276,19 @@ class _EventModerationDetailBody extends StatelessWidget {
         _StatGrid(
           stats: [
             _Stat(
-              AppLocalizations.get('totalReviewTime'),
+              EventsL10n.current.totalReviewTime,
               _humanDuration(data.totalReviewSeconds),
             ),
             _Stat(
-              AppLocalizations.get('reviewIterations'),
+              EventsL10n.current.reviewIterations,
               '${data.reviewIterations}',
             ),
             _Stat(
-              AppLocalizations.get('needsChangesCount'),
+              EventsL10n.current.needsChangesCount,
               '${data.needsChangesCount}',
             ),
             _Stat(
-              AppLocalizations.get('resubmissionCount'),
+              EventsL10n.current.resubmissionCount,
               '${data.resubmissionCount}',
             ),
           ],
@@ -1299,7 +1298,7 @@ class _EventModerationDetailBody extends StatelessWidget {
         if (history.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.lg),
           Text(
-            AppLocalizations.get('moderationTimeline'),
+            EventsL10n.current.moderationTimeline,
             style: AppTextStyles.of(
               context,
             ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
@@ -1453,41 +1452,33 @@ class _ModerationTimelineEntry extends StatelessWidget {
   static String _localizeAction(String action) {
     switch (action) {
       case 'approved':
-        return AppLocalizations.get('approvedLabel');
+        return EventsL10n.current.approvedLabel;
       case 'rejected':
-        return AppLocalizations.get('rejectedLabel');
+        return EventsL10n.current.rejectedLabel;
       case 'needs_changes':
-        return AppLocalizations.get('needsChangesLabel');
+        return EventsL10n.current.needsChangesLabel;
       case 'pending':
-        return AppLocalizations.get('pendingLabel');
+        return EventsL10n.current.pendingLabel;
       case 'submitted':
-        return AppLocalizations.get('submittedAction');
+        return EventsL10n.current.submittedAction;
       case 'resubmitted':
-        return AppLocalizations.get('resubmitted');
+        return EventsL10n.current.resubmitted;
       case 'cancelled':
-        return AppLocalizations.get('cancelledLabel');
+        return EventsL10n.current.cancelledLabel;
       case 'archived':
-        return AppLocalizations.get('archivedLabel');
+        return EventsL10n.current.archivedLabel;
       case 'restored':
-        return AppLocalizations.get('restoredAction');
+        return EventsL10n.current.restoredAction;
       case 'edited':
-        return AppLocalizations.get('editedAction');
+        return EventsL10n.current.editedAction;
       default:
         return action;
     }
   }
 
-  static String _fmtDatetime(String iso) {
-    try {
-      final dt = DateTime.parse(iso).toLocal();
-      final mo = dt.month.toString().padLeft(2, '0');
-      final d = dt.day.toString().padLeft(2, '0');
-      final h = dt.hour.toString().padLeft(2, '0');
-      final min = dt.minute.toString().padLeft(2, '0');
-      return '$d.$mo ${dt.year} $h:$min';
-    } catch (_) {
-      return iso;
-    }
+  static String _fmtDatetime(String value) {
+    final date = DateTime.tryParse(value)?.toLocal();
+    return date == null ? value : formatDateTime(date);
   }
 }
 
@@ -1569,7 +1560,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
                   vertical: AppSpacing.md,
                 ),
                 child: Text(
-                  AppLocalizations.get('allReviews'),
+                  EventsL10n.current.allReviews,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.of(context).sectionHeader,
                 ),
@@ -1594,14 +1585,14 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              AppLocalizations.get('failedToLoad'),
+              EventsL10n.current.failedToLoad,
               style: AppTextStyles.of(
                 context,
               ).bodyMedium.copyWith(color: AppColors.of(context).error),
             ),
             const SizedBox(height: AppSpacing.sm),
             AppTextButton(
-              text: AppLocalizations.get('retry'),
+              text: EventsL10n.current.retry,
               onPressed: () {
                 setState(() {
                   _loading = false;
@@ -1616,7 +1607,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
     if (_items.isEmpty) {
       return Center(
         child: Text(
-          AppLocalizations.get('noReviewsYet'),
+          EventsL10n.current.noReviewsYet,
           style: AppTextStyles.of(
             context,
           ).bodyMedium.copyWith(color: AppColors.of(context).grey),
@@ -1653,7 +1644,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
                 child: Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.md),
                   child: AppTextButton(
-                    text: AppLocalizations.get('retry'),
+                    text: EventsL10n.current.retry,
                     onPressed: () {
                       setState(() => _loading = false);
                       _loadMore();
@@ -1809,16 +1800,9 @@ class _ReviewCardState extends State<_ReviewCard>
     );
   }
 
-  static String _fmtDate(String iso) {
-    try {
-      final dt = DateTime.parse(iso).toLocal();
-      final y = dt.year;
-      final mo = dt.month.toString().padLeft(2, '0');
-      final d = dt.day.toString().padLeft(2, '0');
-      return '$d.$mo.$y';
-    } catch (_) {
-      return iso;
-    }
+  static String _fmtDate(String value) {
+    final date = DateTime.tryParse(value)?.toLocal();
+    return date == null ? value : formatDate(date);
   }
 }
 
@@ -1898,21 +1882,11 @@ class _EngagementBody extends StatelessWidget {
       children: [
         _StatGrid(
           stats: [
-            _Stat(
-              AppLocalizations.get('eventViews'),
-              _compact(t.views),
-              span: 2,
-            ),
-            _Stat(
-              AppLocalizations.get('registrationClicks'),
-              '${t.registerClicks}',
-            ),
-            _Stat(AppLocalizations.get('shares'), '${t.shareClicks}'),
-            _Stat(AppLocalizations.get('reminders'), '${t.reminderCreates}'),
-            _Stat(
-              AppLocalizations.get('totalFavorites'),
-              '${t.favoritesAdded}',
-            ),
+            _Stat(EventsL10n.current.eventViews, _compact(t.views), span: 2),
+            _Stat(EventsL10n.current.registrationClicks, '${t.registerClicks}'),
+            _Stat(EventsL10n.current.shares, '${t.shareClicks}'),
+            _Stat(EventsL10n.current.reminders, '${t.reminderCreates}'),
+            _Stat(EventsL10n.current.totalFavorites, '${t.favoritesAdded}'),
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -1943,7 +1917,7 @@ class _ViewsOverTime extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: Text(
-            AppLocalizations.get('viewsOverTime'),
+            EventsL10n.current.viewsOverTime,
             textAlign: TextAlign.center,
             style: AppTextStyles.of(
               context,
@@ -1954,14 +1928,17 @@ class _ViewsOverTime extends StatelessWidget {
         if (total == 0)
           _EmptyInsight(
             icon: Icons.show_chart,
-            text: AppLocalizations.get('noActivityInPeriod'),
+            text: EventsL10n.current.noActivityInPeriod,
           )
         else ...[
           SizedBox(height: 56, child: _Sparkline(points: points)),
           const SizedBox(height: AppSpacing.xs),
           if (peak != null)
             Text(
-              '${AppLocalizations.get('peak')}: ${peak.count} · ${_formatTrendDate(peak.date)}',
+              EventsL10n.current.peakSummary(
+                peak.count,
+                formatIsoDate(peak.date),
+              ),
               style: AppTextStyles.of(
                 context,
               ).bodySmall.copyWith(color: AppColors.of(context).grey),
@@ -1969,17 +1946,6 @@ class _ViewsOverTime extends StatelessWidget {
         ],
       ],
     );
-  }
-
-  static String _formatTrendDate(String value) {
-    try {
-      final date = DateTime.parse(value);
-      final day = date.day.toString().padLeft(2, '0');
-      final month = date.month.toString().padLeft(2, '0');
-      return '$day.$month.${date.year}';
-    } catch (_) {
-      return value;
-    }
   }
 }
 
@@ -2001,7 +1967,7 @@ class _RatingsBody extends StatelessWidget {
     if (data.totalReviews == 0) {
       return _EmptyInsight(
         icon: Icons.star_border,
-        text: AppLocalizations.get('nothingYet'),
+        text: EventsL10n.current.nothingYet,
       );
     }
     final total = data.totalReviews;
@@ -2012,7 +1978,10 @@ class _RatingsBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
-              data.average?.toStringAsFixed(1) ?? '—',
+              switch (data.average) {
+                final value? => formatDecimal(value),
+                null => '—',
+              },
               style: Theme.of(
                 context,
               ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -2021,7 +1990,7 @@ class _RatingsBody extends StatelessWidget {
             Icon(Icons.star, color: AppColors.of(context).primary, size: 20),
             const Spacer(),
             Text(
-              '$total ${AppLocalizations.get('reviews')}',
+              EventsL10n.current.reviewCount(total),
               style: AppTextStyles.of(
                 context,
               ).bodyMedium.copyWith(color: AppColors.of(context).grey),
@@ -2041,14 +2010,14 @@ class _RatingsBody extends StatelessWidget {
         if (eventId != null) ...[
           const SizedBox(height: AppSpacing.xs),
           _ShowAllButton(
-            label: AppLocalizations.get('viewReviews'),
+            label: EventsL10n.current.viewReviews,
             onTap: () => _showReviewsSheet(context, eventId!),
           ),
         ],
         if (showRankings && data.eventsWithZeroReviews > 0) ...[
           const SizedBox(height: AppSpacing.xs),
           _InlineFact(
-            label: AppLocalizations.get('zeroReviews'),
+            label: EventsL10n.current.zeroReviews,
             value: '${data.eventsWithZeroReviews}',
             boldValue: false,
           ),
@@ -2059,7 +2028,7 @@ class _RatingsBody extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: Text(
-              AppLocalizations.get('topRated'),
+              EventsL10n.current.topRated,
               textAlign: TextAlign.center,
               style: AppTextStyles.of(
                 context,
@@ -2072,7 +2041,7 @@ class _RatingsBody extends StatelessWidget {
             _ShowAllButton(
               onTap: () => showRankingSheet(
                 context: context,
-                title: AppLocalizations.get('topRated'),
+                title: EventsL10n.current.topRated,
                 loadPage: (offset, limit) async {
                   final page = await fetchAnalyticsTop(
                     filters,
@@ -2084,10 +2053,10 @@ class _RatingsBody extends StatelessWidget {
                       .map(
                         (e) => RankRow(
                           label: e.title,
-                          value: e.value.toStringAsFixed(1),
+                          value: formatDecimal(e.value),
                           caption: e.count == null
                               ? null
-                              : '${e.count} ${AppLocalizations.get('reviews')}',
+                              : EventsL10n.current.reviewCount(e.count!),
                         ),
                       )
                       .toList();
@@ -2120,7 +2089,7 @@ class _CategoriesBody extends StatelessWidget {
     if (rows.isEmpty) {
       return _EmptyInsight(
         icon: Icons.category_outlined,
-        text: AppLocalizations.get('nothingYet'),
+        text: EventsL10n.current.nothingYet,
       );
     }
     final maxCount = rows
@@ -2135,11 +2104,7 @@ class _CategoriesBody extends StatelessWidget {
             value: top[i].eventCount,
             share: top[i].eventCount / maxCount,
             caption: _categoryCaption(top[i]),
-            valueLabel: _pluralize(
-              top[i].eventCount,
-              AppLocalizations.get('event').toLowerCase(),
-              AppLocalizations.get('events').toLowerCase(),
-            ),
+            valueLabel: EventsL10n.current.eventCount(top[i].eventCount),
           ),
           if (i != top.length - 1) const SizedBox(height: AppSpacing.md),
         ],
@@ -2147,7 +2112,7 @@ class _CategoriesBody extends StatelessWidget {
           _ShowAllButton(
             onTap: () => showRankingSheet(
               context: context,
-              title: AppLocalizations.get('categories'),
+              title: EventsL10n.current.categories,
               // categories are already fully loaded — slice in memory
               loadPage: (offset, limit) async => rows
                   .skip(offset)
@@ -2167,10 +2132,9 @@ class _CategoriesBody extends StatelessWidget {
   }
 
   static String _categoryCaption(AnalyticsCategory c) =>
-      '${AppLocalizations.get('eventViews')} ${_compact(c.views)}  ·  '
-      '${(c.approvalRate * 100).toStringAsFixed(0)}% '
-      '${AppLocalizations.get('approvedLabel').toLowerCase()}'
-      '${c.averageRating != null ? '  ·  ★ ${c.averageRating!.toStringAsFixed(1)}' : ''}';
+      '${EventsL10n.current.eventViews} ${_compact(c.views)}  ·  '
+      '${EventsL10n.current.approvalShare(formatDecimal(c.approvalRate * 100, digits: 0))}'
+      '${c.averageRating != null ? '  ·  ★ ${formatDecimal(c.averageRating!)}' : ''}';
 }
 
 class _OrganizersBody extends StatelessWidget {
@@ -2184,7 +2148,7 @@ class _OrganizersBody extends StatelessWidget {
     if (rows.isEmpty) {
       return _EmptyInsight(
         icon: Icons.groups_outlined,
-        text: AppLocalizations.get('nothingYet'),
+        text: EventsL10n.current.nothingYet,
       );
     }
     final maxCount = rows
@@ -2199,11 +2163,7 @@ class _OrganizersBody extends StatelessWidget {
             value: top[i].eventsCreated,
             share: top[i].eventsCreated / maxCount,
             caption: _organizerCaption(top[i]),
-            valueLabel: _pluralize(
-              top[i].eventsCreated,
-              AppLocalizations.get('event').toLowerCase(),
-              AppLocalizations.get('events').toLowerCase(),
-            ),
+            valueLabel: EventsL10n.current.eventCount(top[i].eventsCreated),
           ),
           if (i != top.length - 1) const SizedBox(height: AppSpacing.md),
         ],
@@ -2211,7 +2171,7 @@ class _OrganizersBody extends StatelessWidget {
           _ShowAllButton(
             onTap: () => showRankingSheet(
               context: context,
-              title: AppLocalizations.get('organizers'),
+              title: EventsL10n.current.organizers,
               loadPage: (offset, limit) async {
                 final page = await fetchAnalyticsOrganizers(
                   filters,
@@ -2235,10 +2195,9 @@ class _OrganizersBody extends StatelessWidget {
   }
 
   static String _organizerCaption(AnalyticsOrganizer o) =>
-      '${AppLocalizations.get('eventViews')} ${_compact(o.views)}  ·  '
-      '${(o.approvalRate * 100).toStringAsFixed(0)}% '
-      '${AppLocalizations.get('approvedLabel').toLowerCase()}'
-      '${o.averageRating != null ? '  ·  ★ ${o.averageRating!.toStringAsFixed(1)}' : ''}';
+      '${EventsL10n.current.eventViews} ${_compact(o.views)}  ·  '
+      '${EventsL10n.current.approvalShare(formatDecimal(o.approvalRate * 100, digits: 0))}'
+      '${o.averageRating != null ? '  ·  ★ ${formatDecimal(o.averageRating!)}' : ''}';
 }
 
 /// A labelled bar with a value and a small caption line — used for the
@@ -2331,7 +2290,7 @@ class _ShowAllButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: AppTextButton(
-        text: label ?? AppLocalizations.get('showAll'),
+        text: label ?? EventsL10n.current.showAll,
         onPressed: onTap,
       ),
     );
@@ -2350,7 +2309,7 @@ class _TopViewedBody extends StatelessWidget {
     if (rows.isEmpty) {
       return _EmptyInsight(
         icon: Icons.insights_outlined,
-        text: AppLocalizations.get('nothingYet'),
+        text: EventsL10n.current.nothingYet,
       );
     }
     return Column(
@@ -2360,7 +2319,7 @@ class _TopViewedBody extends StatelessWidget {
           _ShowAllButton(
             onTap: () => showRankingSheet(
               context: context,
-              title: AppLocalizations.get('mostViewed'),
+              title: EventsL10n.current.mostViewed,
               loadPage: (offset, limit) async {
                 final page = await fetchAnalyticsTop(
                   filters,
@@ -2395,7 +2354,7 @@ class _RankedList extends StatelessWidget {
     if (rows.isEmpty) {
       return _EmptyInsight(
         icon: Icons.insights_outlined,
-        text: AppLocalizations.get('nothingYet'),
+        text: EventsL10n.current.nothingYet,
       );
     }
     return Column(
@@ -2426,7 +2385,7 @@ class _RankedList extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Text(
                 ratingStyle
-                    ? rows[i].value.toStringAsFixed(1)
+                    ? formatDecimal(rows[i].value)
                     : _compact(rows[i].value.toInt()),
                 style: AppTextStyles.of(context).bodyMedium.copyWith(
                   fontWeight: FontWeight.w700,
@@ -2863,22 +2822,33 @@ class _DonutPainter extends CustomPainter {
 
 // ── Formatting helpers ───────────────────────────────────────────────────────
 
-String _pluralize(int n, String singular, String plural) =>
-    n == 1 ? singular : plural;
-
 String _compact(int value) {
-  if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
-  if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}k';
+  if (value >= 1000000) {
+    return EventsL10n.current.compactMillions(formatDecimal(value / 1000000));
+  }
+  if (value >= 1000) {
+    return EventsL10n.current.compactThousands(formatDecimal(value / 1000));
+  }
   return '$value';
 }
 
 String _humanDuration(double? seconds) {
   if (seconds == null) return '—';
-  if (seconds < 60) return '${seconds.round()}s';
+  if (seconds < 60) {
+    return EventsL10n.current.durationSeconds('${seconds.round()}');
+  }
   final minutes = seconds / 60;
-  if (minutes < 60) return '${minutes.round()}m';
+  if (minutes < 60) {
+    return EventsL10n.current.durationMinutes('${minutes.round()}');
+  }
   final hours = minutes / 60;
-  if (hours < 24) return '${hours.toStringAsFixed(hours < 10 ? 1 : 0)}h';
+  if (hours < 24) {
+    return EventsL10n.current.durationHours(
+      formatDecimal(hours, digits: hours < 10 ? 1 : 0),
+    );
+  }
   final days = hours / 24;
-  return '${days.toStringAsFixed(days < 10 ? 1 : 0)}d';
+  return EventsL10n.current.durationDays(
+    formatDecimal(days, digits: days < 10 ? 1 : 0),
+  );
 }

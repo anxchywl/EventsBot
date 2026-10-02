@@ -2,7 +2,7 @@ import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
-import '../core/localization.dart';
+import '../l10n/events_strings.dart';
 
 /// Mirrors the backend FlutterEventItem schema.
 class EventModel {
@@ -116,19 +116,19 @@ class EventModel {
   String get statusLabel {
     switch (status) {
       case 'approved':
-        return AppLocalizations.get('approvedLabel');
+        return EventsL10n.current.approvedLabel;
       case 'pending':
-        return AppLocalizations.get('pendingLabel');
+        return EventsL10n.current.pendingLabel;
       case 'needs_changes':
-        return AppLocalizations.get('needsChangesLabel');
+        return EventsL10n.current.needsChangesLabel;
       case 'resubmitted':
-        return AppLocalizations.get('resubmitted');
+        return EventsL10n.current.resubmitted;
       case 'rejected':
-        return AppLocalizations.get('rejectedLabel');
+        return EventsL10n.current.rejectedLabel;
       case 'cancelled':
-        return AppLocalizations.get('cancelledLabel');
+        return EventsL10n.current.cancelledLabel;
       case 'archived':
-        return AppLocalizations.get('archivedLabel');
+        return EventsL10n.current.archivedLabel;
       default:
         return status;
     }
