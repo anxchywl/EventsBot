@@ -28,12 +28,48 @@ class FirebaseGuardTest(unittest.TestCase):
 
     def test_enabled_with_project_id_is_accepted(self):
         settings = _settings(
-            FIREBASE_AUTH_ENABLED=True, FIREBASE_PROJECT_ID="numer-test"
+            FIREBASE_AUTH_ENABLED=True,
+            FIREBASE_PROJECT_ID="numer-test",
+            ACCOUNT_EVENTS_SECRET="account-events-test-secret",
         )
         self.assertTrue(settings.firebase_auth_enabled)
         self.assertEqual(settings.firebase_roles_claim, "numer_roles")
         self.assertEqual(settings.firebase_admin_role, "events:admin")
         self.assertEqual(settings.firebase_verified_email_domain, "nu.edu.kz")
+
+
+class AccountEventsSecretGuardTest(unittest.TestCase):
+    def test_secret_is_unset_by_default(self):
+        self.assertIsNone(_settings().account_events_secret)
+
+    def test_enabled_without_secret_is_rejected(self):
+        with pytest.raises(ValueError, match="ACCOUNT_EVENTS_SECRET"):
+            _settings(FIREBASE_AUTH_ENABLED=True, FIREBASE_PROJECT_ID="numer-test")
+
+    def test_enabled_with_blank_secret_is_rejected(self):
+        with pytest.raises(ValueError, match="ACCOUNT_EVENTS_SECRET"):
+            _settings(
+                FIREBASE_AUTH_ENABLED=True,
+                FIREBASE_PROJECT_ID="numer-test",
+                ACCOUNT_EVENTS_SECRET=" ",
+            )
+
+    def test_secret_is_stripped_once(self):
+        settings = _settings(ACCOUNT_EVENTS_SECRET="  shared-test-value\n")
+        self.assertEqual(
+            settings.account_events_secret.get_secret_value(), "shared-test-value"
+        )
+
+    def test_blank_secret_counts_as_unset(self):
+        self.assertIsNone(_settings(ACCOUNT_EVENTS_SECRET=" \n").account_events_secret)
+
+    def test_debug_runtime_may_omit_secret(self):
+        settings = _settings(
+            FIREBASE_AUTH_ENABLED=True,
+            FIREBASE_PROJECT_ID="numer-test",
+            LOG_LEVEL="DEBUG",
+        )
+        self.assertIsNone(settings.account_events_secret)
 
 
 class FlutterDevelopmentGuardTest(unittest.TestCase):
