@@ -1,0 +1,16 @@
+--:--
+$day
+$rank
+${event.category} · ${formatIsoDate(event.eventDate)}
+$total
+@${review.username}
+—
+★ $star
+$value
+${i + 1}
+${(rate * 100).toStringAsFixed(0)}%
+approved
+${EventsL10n.current.coordinatorComment}: ${_event.moderationNote!}
+${stat.value}
+${formatDecimal(average as num)} / 5
+$score

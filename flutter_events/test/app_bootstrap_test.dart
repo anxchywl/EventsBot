@@ -695,7 +695,7 @@ void main() {
 }
 
 const _expiredMessage =
-    'Your Jas Wallet session has expired. Reopen Events to continue.';
+    'Your NUmer session has ended. Go back and open Events again.';
 
 Widget _hostApp(EventsHostSession session) {
   return MaterialApp(
