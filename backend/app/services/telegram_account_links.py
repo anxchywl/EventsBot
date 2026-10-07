@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.account_event import ProcessedAccountEvent
 from app.models.audit import AuditLog
 from app.models.chat import Chat
 from app.models.club import Club
@@ -50,6 +51,7 @@ class LinkOutcome(StrEnum):
     ALREADY_LINKED = "already_linked"
     TAKEN = "taken"
     CONTENT_CONFLICT = "content_conflict"
+    ACCOUNT_DELETED = "account_deleted"
 
 
 async def advisory_lock(session: AsyncSession, key: str) -> None:
@@ -165,11 +167,23 @@ async def _move_history(session: AsyncSession, from_id: int, to_id: int) -> None
         )
 
 
+async def _account_deleted(session: AsyncSession, subject: str) -> bool:
+    # numer names the deletion event of a uid deleted_<uid>, see account_deletion
+    found = await session.scalar(
+        select(ProcessedAccountEvent.id).where(
+            ProcessedAccountEvent.id == f"deleted_{subject}"
+        )
+    )
+    return found is not None
+
+
 async def attach_identity(
     session: AsyncSession, *, telegram_user: User, payload: LinkPayload
 ) -> LinkOutcome:
     await advisory_lock(session, f"firebase:{payload.issuer}:{payload.subject}")
     await advisory_lock(session, f"telegram-link:{telegram_user.id}")
+    if await _account_deleted(session, payload.subject):
+        return LinkOutcome.ACCOUNT_DELETED
     identity = await _identity_of(session, payload)
     if identity is not None and identity.user_id == telegram_user.id:
         return LinkOutcome.ALREADY_LINKED

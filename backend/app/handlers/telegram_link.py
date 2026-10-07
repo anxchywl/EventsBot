@@ -42,6 +42,10 @@ OUTCOME_TEXT = {
     LinkOutcome.TAKEN: (
         "This Telegram account is already linked to another NUmer account."
     ),
+    LinkOutcome.ACCOUNT_DELETED: (
+        "This NUmer account was deleted, so it was not linked. "
+        "Your Telegram account is unchanged."
+    ),
 }
 
 

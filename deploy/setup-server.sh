@@ -46,6 +46,11 @@ if [ "${FIREBASE_AUTH_ENABLED_VALUE}" = "true" ]; then
         echo "  MISSING: FIREBASE_PROJECT_ID (required when FIREBASE_AUTH_ENABLED=true)"
         MISSING=1
     fi
+    value=$(grep -E "^ACCOUNT_EVENTS_SECRET=" .env | cut -d= -f2- | tr -d '"' || true)
+    if [ -z "${value}" ]; then
+        echo "  MISSING: ACCOUNT_EVENTS_SECRET (required when FIREBASE_AUTH_ENABLED=true)"
+        MISSING=1
+    fi
 fi
 
 if [ "${MISSING}" -eq 1 ]; then

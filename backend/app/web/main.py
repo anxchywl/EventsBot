@@ -25,6 +25,7 @@ from app.web.auth import (
     verify_session_token,
 )
 from app.web.routers import (
+    account_events_router,
     events_router,
     favorites_router,
     friends_router,
@@ -103,6 +104,7 @@ web_app.include_router(admin_router)
 web_app.include_router(flutter_auth_router)
 web_app.include_router(flutter_events_router)
 web_app.include_router(flutter_analytics_router)
+web_app.include_router(account_events_router)
 
 
 # set browser security headers for the mini app

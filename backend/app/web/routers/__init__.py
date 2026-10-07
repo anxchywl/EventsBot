@@ -1,3 +1,4 @@
+from app.web.routers.account_events import router as account_events_router
 from app.web.routers.events import router as events_router
 from app.web.routers.favorites import router as favorites_router
 from app.web.routers.friends import router as friends_router
@@ -12,6 +13,7 @@ from app.web.routers.flutter_events import router as flutter_events_router
 from app.web.routers.flutter_analytics import router as flutter_analytics_router
 
 __all__ = (
+    "account_events_router",
     "events_router",
     "favorites_router",
     "friends_router",
