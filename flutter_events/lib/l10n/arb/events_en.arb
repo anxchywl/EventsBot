@@ -308,5 +308,9 @@
         "type": "String"
       }
     }
-  }
+  },
+  "remindMe": "Remind me",
+  "reminderSet": "Reminder set",
+  "reminderFailed": "Reminder could not be set. Try again.",
+  "listView": "List"
 }
