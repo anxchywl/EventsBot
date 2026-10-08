@@ -15,6 +15,8 @@ Inside NUmer, the university superapp, the Flutter feature signs in with the use
 
 A NUmer user can also link the Telegram account they already use with the bot. NUmer opens a one-time bot link that works for 10 minutes; the bot shows the masked NUmer email and links only after the user presses Link. Afterwards the events, favorites and requests made in Telegram show in NUmer. Linking never moves an administrator role, and a NUmer account that already has its own events, favorites, reminders, reviews or friends here is never merged; the bot says so and nothing changes. There is no unlink. Linking is optional: without it a student still browses events and submits requests in NUmer.
 
+Deleting the NUmer account removes what exists only through NUmer here: the NUmer sign-in, and for a NUmer-only account its favorites, reminders, reviews, friends and privacy settings. Published events that account created stay with their organizer name, and their creator becomes "Removed user"; its submissions still in moderation are deleted. A Telegram account, or an email and password account, that the NUmer sign-in was linked to only loses the link; the Telegram events, favorites, reminders, reviews and friends stay, and the bot and Mini App keep working as before.
+
 ## Roles and identity
 
 - A Telegram user exchanges fresh, correctly signed Telegram `initData` for a revocable Mini App session.
