@@ -10,7 +10,6 @@ import '../../models/event_model.dart';
 import '../events/event_card.dart';
 import '../events/event_detail_screen.dart';
 import '../shared/stale_banner.dart';
-import '../shared/loading_skeleton.dart';
 
 /// University Coordinator dashboard: every incoming request awaiting a decision,
 /// with work filters by club (organizer) and by date.
@@ -21,7 +20,9 @@ import '../shared/loading_skeleton.dart';
 /// / reject actions wired to `PATCH /events/{id}/status`. On approval the slot
 /// auto-blocks in the shared calendar, since the calendar reads approved events.
 class CoordinatorDashboardScreen extends StatefulWidget {
-  const CoordinatorDashboardScreen({super.key});
+  const CoordinatorDashboardScreen({super.key, this.hostChrome = false});
+
+  final bool hostChrome;
 
   @override
   State<CoordinatorDashboardScreen> createState() =>
@@ -211,23 +212,42 @@ class _CoordinatorDashboardScreenState
         ).copyWith(physics: const ClampingScrollPhysics()),
         child: NestedScrollView(
           headerSliverBuilder: (ctx, _) => [
-            AppSliverAppBar(
-              title: title,
-              actions: [
-                IconButton(
-                  tooltip: _showRejected
-                      ? EventsL10n.current.showPending
-                      : EventsL10n.current.showRejected,
-                  icon: Icon(
-                    Icons.block_rounded,
-                    color: _showRejected
-                        ? AppColors.of(context).primary
-                        : AppColors.of(context).textSecondary,
+            if (widget.hostChrome)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.md),
+                  child: NumerBlock(
+                    children: [
+                      NumerRow(
+                        title: EventsL10n.current.showRejected,
+                        trailing: Switch(
+                          value: _showRejected,
+                          onChanged: (_) => _toggleRejected(),
+                        ),
+                        onTap: _toggleRejected,
+                      ),
+                    ],
                   ),
-                  onPressed: _toggleRejected,
                 ),
-              ],
-            ),
+              )
+            else
+              AppSliverAppBar(
+                title: title,
+                actions: [
+                  IconButton(
+                    tooltip: _showRejected
+                        ? EventsL10n.current.showPending
+                        : EventsL10n.current.showRejected,
+                    icon: Icon(
+                      Icons.block_rounded,
+                      color: _showRejected
+                          ? AppColors.of(context).primary
+                          : AppColors.of(context).textSecondary,
+                    ),
+                    onPressed: _toggleRejected,
+                  ),
+                ],
+              ),
           ],
           body: _buildBody(context),
         ),
@@ -237,7 +257,7 @@ class _CoordinatorDashboardScreenState
 
   Widget _buildBody(BuildContext context) {
     if (_loading) {
-      return const AppPanelSkeleton();
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
 
     if (_error != null) {

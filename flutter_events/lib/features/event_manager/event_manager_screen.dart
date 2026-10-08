@@ -15,7 +15,6 @@ import '../../l10n/events_strings.dart';
 import '../../models/analytics_model.dart';
 import '../../models/category_model.dart';
 import '../shared/app_feedback.dart';
-import '../shared/loading_skeleton.dart';
 import '../shared/stale_banner.dart';
 import 'analytics_event_picker.dart';
 import 'analytics_period.dart';
@@ -30,7 +29,9 @@ import 'analytics_ranking_sheet.dart';
 /// dashboard. Polling + realtime events bump [_refreshSignal], which each panel
 /// watches to silently reload.
 class EventManagerScreen extends StatefulWidget {
-  const EventManagerScreen({super.key});
+  const EventManagerScreen({super.key, this.hostChrome = false});
+
+  final bool hostChrome;
 
   @override
   State<EventManagerScreen> createState() => _EventManagerScreenState();
@@ -315,7 +316,8 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
     return NestedScrollView(
       key: _nestedKey,
       headerSliverBuilder: (ctx, _) => [
-        AppSliverAppBar(title: EventsL10n.current.analytics),
+        if (!widget.hostChrome)
+          AppSliverAppBar(title: EventsL10n.current.analytics),
       ],
       body: RefreshIndicator(
         onRefresh: () async => AnalyticsCache.instance.bumpAll(),
@@ -550,10 +552,10 @@ class _FilterBar extends StatelessWidget {
         label: selectedEvent!.title,
         highlighted: true,
         onTap: onPickEvent,
-        trailing: GestureDetector(
-          onTap: onClearEvent,
-          behavior: HitTestBehavior.opaque,
-          child: Icon(
+        trailing: IconButton(
+          tooltip: EventsL10n.current.allEvents,
+          onPressed: onClearEvent,
+          icon: Icon(
             Icons.close,
             size: 18,
             color: AppColors.of(context).primary,
@@ -1577,7 +1579,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
 
   Widget _buildBody(ScrollController scrollController) {
     if (_loading && _items.isEmpty) {
-      return const AppPanelSkeleton(cards: 4, compact: true);
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
     if (_error != null && _items.isEmpty) {
       return Center(

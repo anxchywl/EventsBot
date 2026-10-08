@@ -8,13 +8,17 @@ import 'core/api_client.dart';
 import 'core/auth_store.dart';
 import 'core/cache_store.dart';
 import 'core/constants.dart';
+import 'core/event_reminders.dart';
 import 'core/exceptions.dart';
 import 'core/host_session.dart';
 import 'core/realtime_updates.dart';
 import 'features/shell/app_shell.dart';
+import 'features/shell/host_tabs.dart';
 import 'l10n/events_strings.dart';
 
 export 'core/host_session.dart';
+
+enum EventsChrome { own, host }
 
 Future<void>? _runtimeInitialization;
 
@@ -82,16 +86,25 @@ class EventsFeature extends StatefulWidget {
     super.key,
     required EventsHostSession session,
     required Uri this.baseUrl,
+    this.chrome = EventsChrome.own,
+    this.reminders,
+    this.initialEventToken,
   }) : _session = session,
        onDevelopmentRoleSwitch = null;
 
   const EventsFeature.standalone({super.key, this.onDevelopmentRoleSwitch})
     : _session = null,
-      baseUrl = null;
+      baseUrl = null,
+      chrome = EventsChrome.own,
+      reminders = null,
+      initialEventToken = null;
 
   final EventsHostSession? _session;
   final Uri? baseUrl;
   final Future<void> Function()? onDevelopmentRoleSwitch;
+  final EventsChrome chrome;
+  final EventsReminders? reminders;
+  final String? initialEventToken;
 
   @override
   State<EventsFeature> createState() => _EventsFeatureState();
@@ -100,6 +113,8 @@ class EventsFeature extends StatefulWidget {
 class _EventsFeatureState extends State<EventsFeature> {
   bool _loading = false;
   bool _ready = false;
+  // kept across account switches, which remount the tabs, so one news tap opens the event once
+  String? _handledEventToken;
   bool _expired = false;
   String? _error;
   int _attempt = 0;
@@ -108,6 +123,7 @@ class _EventsFeatureState extends State<EventsFeature> {
   void initState() {
     super.initState();
     AuthStore.sessionExpiryChanges.addListener(_onSessionExpired);
+    HostReminders.current = widget.reminders;
     final session = widget._session;
     if (session == null) {
       _ready = AuthStore.isLoggedIn;
@@ -121,6 +137,7 @@ class _EventsFeatureState extends State<EventsFeature> {
   @override
   void didUpdateWidget(covariant EventsFeature oldWidget) {
     super.didUpdateWidget(oldWidget);
+    HostReminders.current = widget.reminders;
     final session = widget._session;
     if (session == null) return;
     if (widget.baseUrl != oldWidget.baseUrl) _useBaseUrl();
@@ -135,6 +152,9 @@ class _EventsFeatureState extends State<EventsFeature> {
   void dispose() {
     _attempt++;
     AuthStore.sessionExpiryChanges.removeListener(_onSessionExpired);
+    if (identical(HostReminders.current, widget.reminders)) {
+      HostReminders.current = null;
+    }
     final session = widget._session;
     if (session != null && identical(AuthStore.host, session)) {
       AuthStore.useHost(null);
@@ -212,6 +232,11 @@ class _EventsFeatureState extends State<EventsFeature> {
     });
   }
 
+  String? get _pendingEventToken {
+    final token = widget.initialEventToken;
+    return token == _handledEventToken ? null : token;
+  }
+
   @override
   Widget build(BuildContext context) {
     // the builder reads strings only after the scope has set the locale
@@ -222,8 +247,16 @@ class _EventsFeatureState extends State<EventsFeature> {
     if (_ready && AuthStore.isLoggedIn) {
       return ValueListenableBuilder<int>(
         valueListenable: AuthStore.sessionChanges,
-        builder: (context, _, _) =>
-            AppShell(onDevelopmentRoleSwitch: widget.onDevelopmentRoleSwitch),
+        builder: (context, _, _) => switch (widget.chrome) {
+          EventsChrome.own => AppShell(
+            onDevelopmentRoleSwitch: widget.onDevelopmentRoleSwitch,
+          ),
+          EventsChrome.host => HostTabs(
+            initialEventToken: _pendingEventToken,
+            onInitialEventHandled: () =>
+                setState(() => _handledEventToken = widget.initialEventToken),
+          ),
+        },
       );
     }
     if (_loading) {
