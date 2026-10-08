@@ -11,10 +11,13 @@ import '../../l10n/events_strings.dart';
 import '../../models/category_model.dart';
 import '../../models/event_model.dart';
 import '../shared/calendar/app_calendar.dart';
-import '../shared/loading_skeleton.dart';
 import '../submit/submit_screen.dart';
 import 'event_card.dart';
 import 'event_detail_screen.dart';
+
+part 'event_filters.dart';
+part 'multi_select_sheet.dart';
+part 'sort_sheet.dart';
 
 // ── Sort options ──────────────────────────────────────────────────────────────
 
@@ -78,9 +81,18 @@ class SanitizingFormatter extends TextInputFormatter {
 }
 
 class EventsScreen extends StatefulWidget {
-  const EventsScreen({super.key, this.initialCalendarMode = false});
+  const EventsScreen({
+    super.key,
+    this.initialCalendarMode = false,
+    this.initialEventToken,
+    this.onInitialEventHandled,
+    this.hostChrome = false,
+  });
 
   final bool initialCalendarMode;
+  final bool hostChrome;
+  final String? initialEventToken;
+  final VoidCallback? onInitialEventHandled;
 
   @override
   State<EventsScreen> createState() => _EventsScreenState();
@@ -116,7 +128,7 @@ class _EventsScreenState extends State<EventsScreen> {
   final _searchController = TextEditingController();
   String _search = '';
 
-  bool _searchOpen = false;
+  bool _initialEventHandled = false;
 
   // Filters
   String _sort = 'time_asc';
@@ -192,6 +204,7 @@ class _EventsScreenState extends State<EventsScreen> {
         _loading = false;
         _error = null;
       });
+      _openInitialEvent(reachedNetwork: true);
     } catch (e) {
       if (!mounted) return;
       final hasCache =
@@ -205,7 +218,31 @@ class _EventsScreenState extends State<EventsScreen> {
           _error = e.toString();
         }
       });
+      if (hasCache) _openInitialEvent(reachedNetwork: false);
     }
+  }
+
+  // a cached list without the event may be stale, so only the network may give up on it
+  @override
+  void didUpdateWidget(covariant EventsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialEventToken == oldWidget.initialEventToken) return;
+    _initialEventHandled = false;
+    if (widget.initialEventToken != null) unawaited(_refresh());
+  }
+
+  void _openInitialEvent({required bool reachedNetwork}) {
+    final token = widget.initialEventToken;
+    if (token == null || _initialEventHandled) return;
+    final event = _events.where((e) => e.publicToken == token).firstOrNull;
+    if (event == null && !reachedNetwork) return;
+    _initialEventHandled = true;
+    widget.onInitialEventHandled?.call();
+    if (event == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => EventDetailScreen(event: event)),
+    );
   }
 
   void _applyFilters() {
@@ -316,11 +353,6 @@ class _EventsScreenState extends State<EventsScreen> {
 
   // ── Active filter count helpers ──────────────────────────────────────────
 
-  bool get _sortActive => _sort != 'time_asc';
-  bool get _relevanceActive => _relevance != _Relevance.active;
-
-  /// True when any search or filter deviates from the default state. Drives the
-  /// visibility of the "Clear All" pill.
   bool get _anyFilterActive =>
       _search.trim().isNotEmpty ||
       _selectedCategories.isNotEmpty ||
@@ -334,7 +366,6 @@ class _EventsScreenState extends State<EventsScreen> {
     setState(() {
       _search = '';
       _searchController.clear();
-      _searchOpen = false;
       _selectedCategories = {};
       _selectedOrganizers = {};
       _selectedLocations = {};
@@ -347,7 +378,7 @@ class _EventsScreenState extends State<EventsScreen> {
   String get _relevanceLabel {
     switch (_relevance) {
       case _Relevance.active:
-        return EventsL10n.current.relevance;
+        return EventsL10n.current.relevanceActive;
       case _Relevance.all:
         return EventsL10n.current.relevanceAll;
       case _Relevance.archived:
@@ -355,8 +386,15 @@ class _EventsScreenState extends State<EventsScreen> {
     }
   }
 
-  String _multiLabel(String base, Set<String> sel) =>
-      sel.isEmpty ? base : '$base (${sel.length})';
+  String get _sortLabel => _sort == 'time_desc'
+      ? EventsL10n.current.sortFurthestFirst
+      : EventsL10n.current.sortNearestFirst;
+
+  String _multiLabel(Set<String> sel) {
+    if (sel.isEmpty) return EventsL10n.current.relevanceAll;
+    final first = (sel.toList()..sort()).first;
+    return sel.length == 1 ? first : '$first +${sel.length - 1}';
+  }
 
   // ── Bottom sheets ────────────────────────────────────────────────────────
 
@@ -455,18 +493,16 @@ class _EventsScreenState extends State<EventsScreen> {
     required bool withSearch,
   }) {
     HapticFeedback.selectionClick();
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.of(context).transparent,
-      barrierColor: AppColors.of(context).black.withValues(alpha: 0.48),
-      enableDrag: true,
-      builder: (_) => _MultiSelectSheet(
-        title: title,
-        options: options,
-        selected: Set.from(selected),
-        withSearch: withSearch,
-        onChanged: onChanged,
+    return showNumerFormSheet<void>(
+      context,
+      builder: (_) => EventsStringsScope(
+        child: _MultiSelectSheet(
+          title: title,
+          options: options,
+          selected: Set.from(selected),
+          withSearch: withSearch,
+          onChanged: onChanged,
+        ),
       ),
     );
   }
@@ -475,13 +511,11 @@ class _EventsScreenState extends State<EventsScreen> {
 
   Future<void> _openSubmit() async {
     final initialDate = _calendarMode ? _selectedCalendarDate : null;
-    final submitted = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: AppColors.of(context).transparent,
-      isScrollControlled: true,
-      useSafeArea: false,
-      builder: (context) =>
-          SubmitScreen(initialDate: initialDate, asSheet: true),
+    final submitted = await showNumerFormSheet<bool>(
+      context,
+      builder: (_) => EventsStringsScope(
+        child: SubmitScreen(initialDate: initialDate, asSheet: true),
+      ),
     );
     if (submitted == true) {
       await _refresh(force: true);
@@ -555,54 +589,71 @@ class _EventsScreenState extends State<EventsScreen> {
         ).copyWith(physics: const ClampingScrollPhysics()),
         child: NestedScrollView(
           headerSliverBuilder: (context2, _) => [
-            AppSliverAppBar(
-              title: _calendarMode
-                  ? EventsL10n.current.eventsCalendar
-                  : EventsL10n.current.events,
-              leading: IconButton(
-                tooltip: _calendarMode
-                    ? EventsL10n.current.events
-                    : EventsL10n.current.calendar,
-                icon: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  transitionBuilder: (child, animation) {
-                    return RotationTransition(
-                      turns: Tween<double>(
-                        begin: -0.18,
-                        end: 0,
-                      ).animate(animation),
-                      child: ScaleTransition(scale: animation, child: child),
-                    );
+            if (widget.hostChrome)
+              SliverToBoxAdapter(
+                child: _HostModeRow(
+                  calendar: _calendarMode,
+                  onChanged: (calendar) {
+                    if (calendar != _calendarMode) _toggleCalendarMode();
                   },
-                  child: AppIcon(
-                    _calendarMode
-                        ? AppIcons.assignment
-                        : AppIcons.calendarMonth,
-                    key: ValueKey(_calendarMode),
+                ),
+              )
+            else
+              AppSliverAppBar(
+                title: _calendarMode
+                    ? EventsL10n.current.eventsCalendar
+                    : EventsL10n.current.events,
+                leading: IconButton(
+                  tooltip: _calendarMode
+                      ? EventsL10n.current.events
+                      : EventsL10n.current.calendar,
+                  icon: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 240),
+                    transitionBuilder: (child, animation) {
+                      return RotationTransition(
+                        turns: Tween<double>(
+                          begin: -0.18,
+                          end: 0,
+                        ).animate(animation),
+                        child: ScaleTransition(scale: animation, child: child),
+                      );
+                    },
+                    child: AppIcon(
+                      _calendarMode
+                          ? AppIcons.assignment
+                          : AppIcons.calendarMonth,
+                      key: ValueKey(_calendarMode),
+                    ),
                   ),
+                  onPressed: _toggleCalendarMode,
                 ),
-                onPressed: _toggleCalendarMode,
+                actions: [
+                  IconButton(
+                    tooltip: EventsL10n.current.submitEvent,
+                    icon: const AppIcon(AppIcons.add),
+                    onPressed: _openSubmit,
+                  ),
+                ],
               ),
-              actions: [
-                IconButton(
-                  tooltip: EventsL10n.current.submitEvent,
-                  icon: const AppIcon(AppIcons.add),
-                  onPressed: _openSubmit,
-                ),
-              ],
-            ),
             if (_browseUiEnabled)
               SliverToBoxAdapter(child: _buildFilterStrip()),
           ],
           body: _buildBody(),
         ),
       ),
+      floatingActionButton: widget.hostChrome
+          ? NumerFab(
+              icon: Icons.add,
+              label: EventsL10n.current.submitEvent,
+              onPressed: _openSubmit,
+            )
+          : null,
     );
   }
 
   Widget _buildBody() {
     if (_loading) {
-      return const AppPanelSkeleton();
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
     if (_error != null) {
       return CustomScrollView(
@@ -631,9 +682,6 @@ class _EventsScreenState extends State<EventsScreen> {
       );
     }
 
-    // The filter/search strip is now in the headerSliverBuilder so it scrolls
-    // away along with the app bar. Only the pills that make sense per mode
-    // are shown.
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 260),
       switchInCurve: Curves.easeOut,
@@ -660,109 +708,44 @@ class _EventsScreenState extends State<EventsScreen> {
     );
   }
 
-  /// The horizontal filter/search strip shared by both view modes. In calendar
-  /// mode the sort pill is omitted because the calendar orders by date itself.
+  // calendar mode orders by date itself, so it has no sort row
   Widget _buildFilterStrip() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.df,
-        AppSpacing.sm,
-        AppSpacing.df,
-        AppSpacing.sm,
-      ),
-      child: AnimatedCrossFade(
-        duration: const Duration(milliseconds: 220),
-        sizeCurve: Curves.easeInOut,
-        firstCurve: Curves.easeOut,
-        secondCurve: Curves.easeIn,
-        crossFadeState: _searchOpen
-            ? CrossFadeState.showSecond
-            : CrossFadeState.showFirst,
-        firstChild: SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.zero,
-            children: [
-              Tooltip(
-                message: EventsL10n.current.search,
-                child: _EventFilterPill(
-                  icon: AppIcons.search,
-                  onTap: () => setState(() => _searchOpen = true),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              if (!_calendarMode) ...[
-                Tooltip(
-                  message: EventsL10n.current.sorting,
-                  child: _EventFilterPill(
-                    icon: AppIcons.sort,
-                    highlighted: _sortActive,
-                    onTap: _pickSort,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-              ],
-              _EventFilterPill(
-                label: _relevanceLabel,
-                highlighted: _relevanceActive,
-                onTap: _pickRelevance,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _EventFilterPill(
-                label: _multiLabel(
-                  EventsL10n.current.categories,
-                  _selectedCategories,
-                ),
-                highlighted: _selectedCategories.isNotEmpty,
-                onTap: _pickCategories,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _EventFilterPill(
-                label: _multiLabel(
-                  EventsL10n.current.organizers,
-                  _selectedOrganizers,
-                ),
-                highlighted: _selectedOrganizers.isNotEmpty,
-                onTap: _pickOrganizers,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _EventFilterPill(
-                label: _multiLabel(
-                  EventsL10n.current.locations,
-                  _selectedLocations,
-                ),
-                highlighted: _selectedLocations.isNotEmpty,
-                onTap: _pickLocations,
-              ),
-              if (_anyFilterActive) ...[
-                const SizedBox(width: AppSpacing.sm),
-                _EventFilterPill(
-                  icon: AppIcons.close,
-                  label: EventsL10n.current.clearAll,
-                  highlighted: true,
-                  onTap: _clearAllFilters,
-                ),
-              ],
-            ],
+    return _EventFilters(
+      searchController: _searchController,
+      onSearchChanged: (value) => setState(() {
+        _search = value;
+        _applyFilters();
+        if (_calendarMode) _jumpCalendarToFirstMatch();
+      }),
+      rows: [
+        if (!_calendarMode)
+          (
+            title: EventsL10n.current.sorting,
+            value: _sortLabel,
+            onTap: _pickSort,
           ),
+        (
+          title: EventsL10n.current.relevance,
+          value: _relevanceLabel,
+          onTap: _pickRelevance,
         ),
-        secondChild: _SearchBar(
-          controller: _searchController,
-          onChanged: (value) => setState(() {
-            _search = value;
-            _applyFilters();
-            if (_calendarMode) _jumpCalendarToFirstMatch();
-          }),
-          onClose: () => setState(() {
-            _searchOpen = false;
-            _search = '';
-            _searchController.clear();
-            _applyFilters();
-          }),
-          autoFocus: _searchOpen,
+        (
+          title: EventsL10n.current.categories,
+          value: _multiLabel(_selectedCategories),
+          onTap: _pickCategories,
         ),
-      ),
+        (
+          title: EventsL10n.current.organizers,
+          value: _multiLabel(_selectedOrganizers),
+          onTap: _pickOrganizers,
+        ),
+        (
+          title: EventsL10n.current.locations,
+          value: _multiLabel(_selectedLocations),
+          onTap: _pickLocations,
+        ),
+      ],
+      onClearAll: _anyFilterActive ? _clearAllFilters : null,
     );
   }
 }
@@ -907,582 +890,6 @@ class _DateHeader extends StatelessWidget {
         style: Theme.of(
           context,
         ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _EventFilterPill extends StatelessWidget {
-  const _EventFilterPill({
-    this.icon,
-    this.label,
-    required this.onTap,
-    this.highlighted = false,
-  });
-
-  final AppIconData? icon;
-  final String? label;
-  final VoidCallback onTap;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = highlighted
-        ? AppColors.of(context).primary
-        : AppColors.of(context).textPrimary;
-    final radius = AppSpacing.borderRadiusRound;
-    return Material(
-      color: highlighted
-          ? AppColors.of(context).primaryLight
-          : AppColors.of(context).surface,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: label == null && icon != null
-            ? SizedBox(
-                width: 40,
-                height: 40,
-                child: Center(child: AppIcon(icon!, size: 18, color: fg)),
-              )
-            : Container(
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon != null) ...[
-                      AppIcon(icon!, size: 18, color: fg),
-                      if (label != null) const SizedBox(width: AppSpacing.sm),
-                    ],
-                    if (label != null)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 140),
-                        child: Text(
-                          label!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.of(context).bodySmall.copyWith(
-                            color: fg,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-class _SearchBar extends StatefulWidget {
-  const _SearchBar({
-    required this.controller,
-    required this.onChanged,
-    required this.onClose,
-    required this.autoFocus,
-  });
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClose;
-  final bool autoFocus;
-
-  @override
-  State<_SearchBar> createState() => _SearchBarState();
-}
-
-class _SearchBarState extends State<_SearchBar>
-    with SingleTickerProviderStateMixin {
-  late final FocusNode _focus;
-  late final AnimationController _animCtrl;
-  late final Animation<double> _slideAnim;
-  late final Animation<double> _fadeAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _focus = FocusNode();
-    _focus.addListener(_onFocusChange);
-    _animCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 260),
-    );
-    _slideAnim = Tween<double>(
-      begin: -14,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic));
-    _fadeAnim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeOut);
-    if (widget.autoFocus) _open();
-  }
-
-  @override
-  void didUpdateWidget(_SearchBar old) {
-    super.didUpdateWidget(old);
-    if (widget.autoFocus && !old.autoFocus) _open();
-  }
-
-  void _open() {
-    _animCtrl.forward(from: 0);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  void _onFocusChange() {
-    if (mounted) {
-      if (!_focus.hasFocus) {
-        final trimmed = widget.controller.text.trim();
-        if (widget.controller.text != trimmed) {
-          widget.controller.text = trimmed;
-          widget.onChanged(trimmed);
-        }
-      }
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    _focus.removeListener(_onFocusChange);
-    _focus.dispose();
-    _animCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final borderColor = AppColors.of(context).borderGrey;
-    final bg = AppColors.of(context).surface.withValues(alpha: 0.92);
-    return AnimatedBuilder(
-      animation: _animCtrl,
-      builder: (context, child) => FadeTransition(
-        opacity: _fadeAnim,
-        child: Transform.translate(
-          offset: Offset(_slideAnim.value, 0),
-          child: child,
-        ),
-      ),
-      child: SizedBox(
-        height: 40,
-        child: Row(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: () => _focus.requestFocus(),
-                child: Container(
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: AppSpacing.borderRadiusDf,
-                    border: Border.all(color: borderColor, width: 1),
-                    boxShadow: null,
-                  ),
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        AppIcons.search,
-                        size: 18,
-                        color: AppColors.of(context).textSecondary,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: TextField(
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          maxLength: 100,
-                          scrollPadding: EdgeInsets.zero,
-                          inputFormatters: [SanitizingFormatter()],
-                          onChanged: widget.onChanged,
-                          style: AppTextStyles.of(context).bodyMedium.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.of(context).textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            filled: false,
-                            hintText: EventsL10n.current.searchEvents,
-                            hintStyle: AppTextStyles.of(context).bodyMedium
-                                .copyWith(
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.of(context).textSecondary,
-                                ),
-                            border: InputBorder.none,
-                            isDense: true,
-                            contentPadding: EdgeInsets.zero,
-                            counterText: '',
-                          ),
-                          textInputAction: TextInputAction.search,
-                        ),
-                      ),
-                      ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: widget.controller,
-                        builder: (ctx, value, child) => GestureDetector(
-                          onTap: () {
-                            if (value.text.isNotEmpty) {
-                              widget.controller.clear();
-                              widget.onChanged('');
-                              _focus.requestFocus();
-                            } else {
-                              _focus.unfocus();
-                              widget.onClose();
-                            }
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4.0,
-                            ),
-                            child: AppIcon(
-                              AppIcons.close,
-                              size: 18,
-                              color: AppColors.of(context).textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Sort bottom sheet ─────────────────────────────────────────────────────────
-
-class _SortSheet extends StatefulWidget {
-  const _SortSheet({required this.current, required this.onPick});
-  final String current;
-  final ValueChanged<String> onPick;
-
-  @override
-  State<_SortSheet> createState() => _SortSheetState();
-}
-
-class _SortSheetState extends State<_SortSheet> {
-  late String _selected;
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.current;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textPrimary = AppColors.of(context).textPrimary;
-    final divider = AppColors.of(context).borderGrey;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final group in _sortGroups) ...[
-          for (int i = 0; i < group.options.length; i++) ...[
-            _SortOption(
-              label: group.options[i].label,
-              value: group.options[i].value,
-              selected: _selected == group.options[i].value,
-              textColor: textPrimary,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _selected = group.options[i].value);
-                widget.onPick(group.options[i].value);
-                Navigator.of(context).pop();
-              },
-            ),
-            if (i < group.options.length - 1)
-              Divider(height: 1, indent: 20, endIndent: 20, color: divider),
-          ],
-        ],
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-class _SortOption extends StatefulWidget {
-  const _SortOption({
-    required this.label,
-    required this.value,
-    required this.selected,
-    required this.textColor,
-    required this.onTap,
-  });
-  final String label;
-  final String value;
-  final bool selected;
-  final Color textColor;
-  final VoidCallback onTap;
-
-  @override
-  State<_SortOption> createState() => _SortOptionState();
-}
-
-class _SortOptionState extends State<_SortOption> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final pressedColor = AppColors.of(
-      context,
-    ).primaryLight.withValues(alpha: 0.5);
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 80),
-        color: _pressed ? pressedColor : AppColors.of(context).transparent,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                widget.label,
-                style: AppTextStyles.of(context).bodyLarge.copyWith(
-                  fontWeight: widget.selected
-                      ? FontWeight.w600
-                      : FontWeight.w500,
-                  color: widget.textColor,
-                ),
-              ),
-            ),
-            if (widget.selected)
-              AppIcon(
-                AppIcons.check,
-                size: 18,
-                color: AppColors.of(context).primary,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Multi-select bottom sheet ─────────────────────────────────────────────────
-
-class _MultiSelectSheet extends StatefulWidget {
-  const _MultiSelectSheet({
-    required this.title,
-    required this.options,
-    required this.selected,
-    required this.withSearch,
-    required this.onChanged,
-  });
-  final String title;
-  final List<String> options;
-  final Set<String> selected;
-  final bool withSearch;
-  final ValueChanged<Set<String>> onChanged;
-
-  @override
-  State<_MultiSelectSheet> createState() => _MultiSelectSheetState();
-}
-
-class _MultiSelectSheetState extends State<_MultiSelectSheet> {
-  late Set<String> _selected;
-  String _query = '';
-  final _focusNode = FocusNode();
-  bool _focused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = Set.from(widget.selected);
-    _focusNode.addListener(
-      () => setState(() => _focused = _focusNode.hasFocus),
-    );
-  }
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  void _toggle(String value) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (_selected.contains(value)) {
-        _selected.remove(value);
-      } else {
-        _selected.add(value);
-      }
-    });
-    widget.onChanged(Set.from(_selected));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final surface = AppColors.of(context).surface;
-    final textPrimary = AppColors.of(context).textPrimary;
-
-    final filtered = _query.isEmpty
-        ? widget.options
-        : widget.options
-              .where((o) => o.toLowerCase().contains(_query))
-              .toList();
-
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: AppSpacing.borderRadiusTopSheet,
-        ),
-        constraints: BoxConstraints(
-          maxHeight: (mq.size.height - mq.viewInsets.bottom) * 0.7,
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Handle
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Container(
-                    width: 32,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.of(context).borderGrey,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ),
-              // Title
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                child: Text(
-                  widget.title,
-                  style: AppTextStyles.of(
-                    context,
-                  ).titleMedium.copyWith(color: textPrimary),
-                ),
-              ),
-              // Content
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (widget.withSearch) ...[
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          decoration: BoxDecoration(
-                            color: AppColors.of(context).fieldBackground,
-                            borderRadius: AppSpacing.borderRadiusMd,
-                            border: Border.all(
-                              color: _focused
-                                  ? AppColors.of(
-                                      context,
-                                    ).primary.withValues(alpha: 0.6)
-                                  : AppColors.of(context).transparent,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: TextField(
-                            focusNode: _focusNode,
-                            maxLength: 50,
-                            inputFormatters: [SanitizingFormatter()],
-                            onChanged: (v) => setState(
-                              () => _query = _sanitizeSearchInput(
-                                v,
-                              ).toLowerCase(),
-                            ),
-                            decoration: InputDecoration(
-                              hintText: EventsL10n.current.search,
-                              counterText: '',
-                              prefixIcon: AppIcon(
-                                AppIcons.search,
-                                size: 18,
-                                color: _focused
-                                    ? AppColors.of(context).primary
-                                    : AppColors.of(context).grey,
-                              ),
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 10,
-                              ),
-                            ),
-                            style: AppTextStyles.of(context).bodyLarge,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: filtered.map((option) {
-                          final active = _selected.contains(option);
-                          return GestureDetector(
-                            onTap: () => _toggle(option),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 120),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? AppColors.of(context).primary
-                                    : AppColors.of(context).fieldBackground,
-                                borderRadius: AppSpacing.borderRadiusRound,
-                              ),
-                              child: Text(
-                                option,
-                                style: AppTextStyles.of(context).labelLarge
-                                    .copyWith(
-                                      color: active
-                                          ? AppColors.of(context).white
-                                          : AppColors.of(context).textPrimary,
-                                    ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      if (filtered.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Center(
-                            child: Text(
-                              EventsL10n.current.nothingFound,
-                              style: AppTextStyles.of(context).bodyMedium
-                                  .copyWith(color: AppColors.of(context).grey),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(height: mq.padding.bottom + 8),
-            ],
-          ),
-        ),
       ),
     );
   }
