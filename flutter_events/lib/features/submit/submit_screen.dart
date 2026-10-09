@@ -17,7 +17,6 @@ import '../../l10n/events_strings.dart';
 import '../../models/category_model.dart';
 import '../../models/event_model.dart';
 import '../shared/app_feedback.dart';
-import '../shared/loading_skeleton.dart';
 import 'event_form_validation.dart';
 
 enum _SubmitViewMode {
@@ -73,13 +72,14 @@ class _SubmitScreenState extends State<SubmitScreen>
 
   final _scrollController = ScrollController();
 
-  final _titleFocus = FocusNode();
-  final _descriptionFocus = FocusNode();
-  final _organizerFocus = FocusNode();
-  final _locationFocus = FocusNode();
-  final _registrationFocus = FocusNode();
-  final _itEquipmentFocus = FocusNode();
-  final _materialsFocus = FocusNode();
+  late final NumerSheetFocusMode _focus;
+  late final FocusNode _titleFocus = _focus.nodeFor('title');
+  late final FocusNode _descriptionFocus = _focus.nodeFor('description');
+  late final FocusNode _organizerFocus = _focus.nodeFor('organizer');
+  late final FocusNode _locationFocus = _focus.nodeFor('location');
+  late final FocusNode _registrationFocus = _focus.nodeFor('registration');
+  late final FocusNode _itEquipmentFocus = _focus.nodeFor('itEquipment');
+  late final FocusNode _materialsFocus = _focus.nodeFor('materials');
 
   _SubmitViewMode _viewMode = _SubmitViewMode.form;
   int _currentStep = 0;
@@ -115,6 +115,7 @@ class _SubmitScreenState extends State<SubmitScreen>
   @override
   void initState() {
     super.initState();
+    _focus = NumerSheetFocusMode();
     WidgetsBinding.instance.addObserver(this);
     _clientRequestId = createEventRequestId();
     _initialOrganizer = AuthStore.firstName ?? '';
@@ -442,15 +443,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     return TimeOfDay(hour: h, minute: m);
   }
 
-  FocusNode? _activeFocus;
-  bool get _isEditing {
-    if (_activeFocus == null) return false;
-    final isMobile =
-        Theme.of(context).platform == TargetPlatform.android ||
-        Theme.of(context).platform == TargetPlatform.iOS;
-    if (!isMobile) return false;
-    return MediaQuery.of(context).viewInsets.bottom > 0;
-  }
+  bool get _isEditing => _focus.isTyping;
 
   void _setupFocusTracking() {
     final nodes = [
@@ -465,14 +458,8 @@ class _SubmitScreenState extends State<SubmitScreen>
     for (var node in nodes) {
       node.addListener(() {
         if (!mounted) return;
-        setState(() {
-          if (node.hasFocus) {
-            _activeFocus = node;
-          } else if (_activeFocus == node) {
-            _activeFocus = null;
-          }
-        });
-
+        // the pop guard reads the fields, so leaving one rebuilds it
+        setState(() {});
         if (node.hasFocus) {
           Future.delayed(const Duration(milliseconds: 300), () {
             if (!mounted || !node.hasFocus) return;
@@ -509,13 +496,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     _materialsController.dispose();
     _categoryController.dispose();
     _scrollController.dispose();
-    _titleFocus.dispose();
-    _descriptionFocus.dispose();
-    _organizerFocus.dispose();
-    _locationFocus.dispose();
-    _registrationFocus.dispose();
-    _itEquipmentFocus.dispose();
-    _materialsFocus.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -925,66 +906,54 @@ class _SubmitScreenState extends State<SubmitScreen>
 
   @override
   Widget build(BuildContext context) {
-    late final Widget content;
-    if (widget.asSheet) {
-      content = Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: ClipRRect(
-          borderRadius: AppSpacing.borderRadiusTopSheet,
-          child: Material(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.of(context).grey.withValues(alpha: 0.35),
-                      borderRadius: AppSpacing.borderRadiusRound,
-                    ),
-                  ),
-                  _buildFocusAnim(
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Center(
-                        child: Text(
-                          _currentTitle,
-                          style: AppTextStyles.of(context).titleMedium,
-                        ),
-                      ),
-                    ),
-                    !_isEditing,
-                  ),
-                  Flexible(child: _buildBodyContainer()),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    } else {
-      content = Scaffold(
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    _focus.setKeyboardVisible(keyboard > 0);
+    return PopScope<bool>(
+      canPop: _canPop,
+      onPopInvokedWithResult: _handlePop,
+      child: ListenableBuilder(
+        listenable: _focus,
+        builder: (context, _) => _buildChrome(keyboard),
+      ),
+    );
+  }
+
+  Widget _buildChrome(double keyboard) {
+    if (!widget.asSheet) {
+      return Scaffold(
         appBar: AppAppBar(showBackButton: true, title: _currentTitle),
         body: _buildBodyContainer(),
       );
     }
-
-    return PopScope<bool>(
-      canPop: _canPop,
-      onPopInvokedWithResult: _handlePop,
-      child: content,
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildFocusAnim(
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Center(
+                  child: Text(
+                    _currentTitle,
+                    style: AppTextStyles.of(context).titleMedium,
+                  ),
+                ),
+              ),
+              !_isEditing,
+            ),
+            Flexible(child: _buildBodyContainer()),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildBodyContainer() {
     if (_categoriesLoading) {
-      return const AppPanelSkeleton(cards: 4);
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
     if (_categoriesError != null) {
       return Center(
@@ -1234,7 +1203,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_categoriesLoading)
-              const AppSheetSkeleton(rows: 3)
+              const NumerSkeleton(rows: 3)
             else if (_categoriesError != null)
               Center(
                 child: Text(
@@ -1245,49 +1214,27 @@ class _SubmitScreenState extends State<SubmitScreen>
                 ),
               )
             else
-              Align(
-                alignment: Alignment.center,
-                child: Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  alignment: WrapAlignment.center,
+              RadioGroup<int>(
+                groupValue: _categoryId,
+                onChanged: (id) {
+                  final category = _categories
+                      .where((category) => category.id == id)
+                      .firstOrNull;
+                  if (category == null) return;
+                  setState(() {
+                    _categoryId = category.id;
+                    _categoryController.text = category.name;
+                    _viewMode = _SubmitViewMode.form;
+                  });
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final category in _categories)
-                      ChoiceChip(
-                        label: Text(category.name),
-                        selected: _categoryId == category.id,
-                        onSelected: (selected) {
-                          if (selected) {
-                            setState(() {
-                              _categoryId = category.id;
-                              _categoryController.text = category.name;
-                              _viewMode = _SubmitViewMode.form;
-                            });
-                          }
-                        },
-                        selectedColor: AppColors.of(
-                          context,
-                        ).primary.withValues(alpha: 0.15),
-                        checkmarkColor: AppColors.of(context).primary,
-                        backgroundColor: AppColors.of(context).fieldBackground,
-                        labelStyle: AppTextStyles.of(context).labelLarge
-                            .copyWith(
-                              color: _categoryId == category.id
-                                  ? AppColors.of(context).primary
-                                  : AppColors.of(context).textPrimary,
-                              fontWeight: _categoryId == category.id
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppSpacing.borderRadiusSm,
-                          side: BorderSide(
-                            color: _categoryId == category.id
-                                ? AppColors.of(context).primary
-                                : AppColors.of(context).transparent,
-                            width: 1,
-                          ),
-                        ),
+                      RadioListTile<int>(
+                        contentPadding: EdgeInsets.zero,
+                        value: category.id,
+                        title: Text(category.name),
                       ),
                   ],
                 ),
@@ -1415,8 +1362,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               validator: _validateTitle,
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _titleFocus.hasFocus,
-            focusNode: _titleFocus,
+            !_focus.hides('title'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
@@ -1429,8 +1375,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               validator: _validateDescription,
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _descriptionFocus.hasFocus,
-            focusNode: _descriptionFocus,
+            !_focus.hides('description'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
@@ -1442,8 +1387,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               validator: _validateOrganizer,
               textCapitalization: TextCapitalization.words,
             ),
-            !_isEditing || _organizerFocus.hasFocus,
-            focusNode: _organizerFocus,
+            !_focus.hides('organizer'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
@@ -1775,59 +1719,8 @@ class _SubmitScreenState extends State<SubmitScreen>
     );
   }
 
-  Widget _buildFocusAnim(Widget child, bool isVisible, {FocusNode? focusNode}) {
-    final showDone = _isEditing && focusNode != null && focusNode.hasFocus;
-
-    final content = focusNode != null
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: child),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.fastOutSlowIn,
-                child: showDone
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: AppSpacing.sm),
-                        child: AppTextButton(
-                          text: EventsL10n.current.done,
-                          onPressed: () {
-                            focusNode.unfocus();
-                          },
-                        ),
-                      )
-                    : const SizedBox(width: 0),
-              ),
-            ],
-          )
-        : child;
-
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.fastOutSlowIn,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        layoutBuilder: (currentChild, previousChildren) {
-          return Stack(
-            alignment: Alignment.topCenter,
-            children: <Widget>[
-              ...previousChildren.map(
-                (c) => Positioned(top: 0, left: 0, right: 0, child: c),
-              ),
-              ?currentChild,
-            ],
-          );
-        },
-        child: isVisible
-            ? content
-            : const SizedBox(
-                key: ValueKey('hidden'),
-                width: double.infinity,
-                height: 0,
-              ),
-      ),
-    );
+  Widget _buildFocusAnim(Widget child, bool isVisible) {
+    return NumerFocusFold(hidden: !isVisible, child: child);
   }
 
   Widget _stepPlaceTime() {
@@ -1878,8 +1771,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               validator: _validateLocation,
               textCapitalization: TextCapitalization.words,
             ),
-            !_isEditing || _locationFocus.hasFocus,
-            focusNode: _locationFocus,
+            !_focus.hides('location'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
@@ -1893,8 +1785,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               onChanged: (_) => setState(() {}),
               validator: _validateRegistrationUrl,
             ),
-            !_isEditing || _registrationFocus.hasFocus,
-            focusNode: _registrationFocus,
+            !_focus.hides('registration'),
           ),
         ],
       ),
@@ -1923,8 +1814,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               ),
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _itEquipmentFocus.hasFocus,
-            focusNode: _itEquipmentFocus,
+            !_focus.hides('itEquipment'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
@@ -1943,8 +1833,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               ),
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _materialsFocus.hasFocus,
-            focusNode: _materialsFocus,
+            !_focus.hides('materials'),
           ),
         ],
       ),
@@ -1952,60 +1841,69 @@ class _SubmitScreenState extends State<SubmitScreen>
   }
 
   Widget _buildBottomBar() {
-    return _buildFocusAnim(
-      SafeArea(
-        top: false,
-        child: AnimatedBuilder(
-          animation: Listenable.merge([
-            _locationController,
-            _registrationController,
-            _titleController,
-            _descriptionController,
-            _organizerController,
-            _itEquipmentController,
-            _materialsController,
-          ]),
-          builder: (context, child) {
-            final isValid = _isStepValid(_currentStep);
-            return Padding(
-              padding: AppSpacing.screenPadding,
-              child: Row(
-                children: [
-                  if (_currentStep > 0) ...[
-                    Expanded(
-                      child: AppSecondaryButton(
-                        width: double.infinity,
-                        size: AppButtonSize.medium,
-                        text: EventsL10n.current.back,
-                        onPressed: _submitting
-                            ? null
-                            : () {
-                                setState(() => _currentStep--);
-                                _scheduleDraftSave();
-                              },
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                  ],
+    return Padding(
+      padding: _isEditing ? AppSpacing.screenPadding : EdgeInsets.zero,
+      child: NumerFocusActions(
+        isTyping: _isEditing,
+        doneLabel: EventsL10n.current.done,
+        onDone: _focus.release,
+        actions: _buildStepActions(),
+      ),
+    );
+  }
+
+  Widget _buildStepActions() {
+    return SafeArea(
+      top: false,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([
+          _locationController,
+          _registrationController,
+          _titleController,
+          _descriptionController,
+          _organizerController,
+          _itEquipmentController,
+          _materialsController,
+        ]),
+        builder: (context, child) {
+          final isValid = _isStepValid(_currentStep);
+          return Padding(
+            padding: AppSpacing.screenPadding,
+            child: Row(
+              children: [
+                if (_currentStep > 0) ...[
                   Expanded(
-                    child: AppPrimaryButton(
+                    child: AppSecondaryButton(
                       width: double.infinity,
-                      loadingHint: EventsL10n.current.loading,
                       size: AppButtonSize.medium,
-                      text: _currentStep < 2
-                          ? EventsL10n.current.next
-                          : EventsL10n.current.sendRequest,
-                      isLoading: _submitting,
-                      onPressed: isValid ? _onPrimary : null,
+                      text: EventsL10n.current.back,
+                      onPressed: _submitting
+                          ? null
+                          : () {
+                              setState(() => _currentStep--);
+                              _scheduleDraftSave();
+                            },
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.md),
                 ],
-              ),
-            );
-          },
-        ),
+                Expanded(
+                  child: AppPrimaryButton(
+                    width: double.infinity,
+                    loadingHint: EventsL10n.current.loading,
+                    size: AppButtonSize.medium,
+                    text: _currentStep < 2
+                        ? EventsL10n.current.next
+                        : EventsL10n.current.sendRequest,
+                    isLoading: _submitting,
+                    onPressed: isValid ? _onPrimary : null,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
-      !_isEditing,
     );
   }
 }
