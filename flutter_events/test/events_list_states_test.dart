@@ -1,0 +1,84 @@
+import 'dart:async';
+
+import 'package:events_feature/core/auth_store.dart';
+import 'package:events_feature/features/events/event_card.dart';
+import 'package:events_feature/features/events/events_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:numer_ui/compat.dart';
+
+import 'events_test_support.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    await setUpEvents();
+    await AuthStore.save(token: 'user-token', role: 'user', userId: 7);
+  });
+
+  tearDown(AuthStore.clear);
+
+  testWidgets('loading shows the skeleton', (tester) async {
+    final pending = Completer<http.Response>();
+    useFakeHttp((_) => pending.future);
+
+    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byType(NumerSkeleton), findsOneWidget);
+    expect(find.text('Nothing found'), findsNothing);
+    pending.complete(jsonResponse([]));
+    await settle(tester);
+  });
+
+  testWidgets('an empty list shows the empty text', (tester) async {
+    useFakeHttp(eventsRoute([]));
+
+    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await settle(tester);
+
+    expect(find.text('Nothing found'), findsOneWidget);
+    expect(find.byType(NumerSkeleton), findsNothing);
+  });
+
+  testWidgets('a failed request shows the error and retry refetches', (
+    tester,
+  ) async {
+    var fail = true;
+    final ok = eventsRoute([eventJson()]);
+    final client = useFakeHttp((request) async {
+      if (fail) return jsonResponse({'detail': 'Events are down'}, 503);
+      return ok(request);
+    });
+
+    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await settle(tester);
+
+    expect(find.text('Events are down'), findsOneWidget);
+    final before = client.count('/api/flutter/events');
+    fail = false;
+    await tester.tap(find.text('Retry'));
+    await settle(tester);
+
+    expect(client.count('/api/flutter/events'), greaterThan(before));
+    expect(find.text('Events are down'), findsNothing);
+    expect(find.text('Robotics night'), findsOneWidget);
+  });
+
+  testWidgets('a list shows its rows', (tester) async {
+    useFakeHttp(
+      eventsRoute([
+        eventJson(),
+        eventJson(id: 2, token: 'token-2', title: 'Jazz evening'),
+      ]),
+    );
+
+    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await settle(tester);
+
+    expect(find.byType(EventCard), findsNWidgets(2));
+    expect(find.text('Robotics night'), findsOneWidget);
+    expect(find.text('Jazz evening'), findsOneWidget);
+  });
+}
