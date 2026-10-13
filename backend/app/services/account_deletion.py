@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import logging
-
 from numer_identity import AccountEvent
 from sqlalchemy import and_, delete, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -21,8 +19,6 @@ from app.services.telegram_account_links import advisory_lock
 
 REMOVED_USER_TELEGRAM_ID = -(2**62)
 ACCOUNT_DELETED = "account.deleted"
-
-logger = logging.getLogger(__name__)
 
 
 class RemovedUserMissing(RuntimeError):
@@ -107,14 +103,9 @@ async def _delete_account(session: AsyncSession, issuer: str, subject: str) -> N
     await session.execute(delete(User).where(User.id == user.id))
 
 
-async def handle_account_event(
-    session: AsyncSession, event: AccountEvent, *, expected_issuer: str
-) -> None:
-    if event.type == ACCOUNT_DELETED and event.issuer == expected_issuer:
+async def handle_account_event(session: AsyncSession, event: AccountEvent) -> None:
+    if event.type == ACCOUNT_DELETED:
         await _delete_account(session, event.issuer, event.subject)
-    elif event.type == ACCOUNT_DELETED:
-        # a wrong firebase project id would otherwise drop every deletion unnoticed
-        logger.warning("account deletion ignored for another issuer: %s", event.id)
     # a concurrent delivery of the same event may have stored it first
     await session.execute(
         insert(ProcessedAccountEvent)

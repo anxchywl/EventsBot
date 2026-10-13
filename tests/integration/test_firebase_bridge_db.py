@@ -15,6 +15,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.models.account_event import ProcessedAccountEvent
 from app.models.identity import UserIdentity
 from app.models.user import User
 from app.web import firebase_bridge
@@ -131,6 +132,29 @@ async def test_verified_university_email_attaches_to_existing_user(
         assert await _count(session, User) == users_before
         assert attached.first_name == "Aruzhan"
         assert attached.telegram_id == 7001
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("linked_account", [False, True], ids=["provision", "reattach"])
+async def test_deleted_uid_cannot_authenticate(db_session, make_user, linked_account):
+    uid = "uid-deleted"
+    email = "deleted@nu.edu.kz"
+    authorization = _bearer(uid, email=email)
+    async with db_session() as session:
+        if linked_account:
+            await make_user(session, telegram_id=7005, email=email)
+        session.add(ProcessedAccountEvent(id=f"deleted_{uid}"))
+        await session.commit()
+        users_before = await _count(session, User)
+        identities_before = await _count(session, UserIdentity)
+
+        with pytest.raises(HTTPException) as denied:
+            await require_flutter_user(authorization=authorization, session=session)
+
+        assert denied.value.status_code == 401
+        assert denied.value.detail == "Invalid session"
+        assert await _count(session, User) == users_before
+        assert await _count(session, UserIdentity) == identities_before
 
 
 @pytest.mark.anyio

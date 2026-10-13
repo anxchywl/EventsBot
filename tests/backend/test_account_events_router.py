@@ -154,7 +154,7 @@ async def test_new_event_is_handled_and_committed(override):
     assert response.status_code == 204
     event = handle.await_args.args[1]
     assert (event.id, event.subject) == ("deleted_uid-1", "uid-1")
-    assert handle.await_args.kwargs == {"expected_issuer": ISSUER}
+    assert handle.await_args.args[0] is session
     session.commit.assert_awaited_once()
 
 
@@ -185,25 +185,21 @@ def _event(event_type: str, issuer: str) -> AccountEvent:
 
 
 @pytest.mark.anyio
-async def test_deletion_for_another_issuer_warns_with_the_event_id(caplog):
-    session = AsyncMock()
-    other = "https://securetoken.google.com/numer-other"
-    with caplog.at_level(logging.WARNING, logger="app.services.account_deletion"):
-        await handle_account_event(
-            session, _event("account.deleted", other), expected_issuer=ISSUER
-        )
+async def test_deletion_for_another_issuer_warns_with_the_event_id(override, caplog):
+    override(_settings(), UntouchableSession())
+    body = _body(issuer="https://securetoken.google.com/numer-other")
+    with caplog.at_level(logging.WARNING, logger=account_events.__name__):
+        response = await _post(body, _signature(body, int(time.time())))
+    assert response.status_code == 503
     assert [record.getMessage() for record in caplog.records] == [
-        "account deletion ignored for another issuer: deleted_uid-9"
+        "account deletion ignored for another issuer: deleted_uid-1"
     ]
-    session.execute.assert_awaited_once()
 
 
 @pytest.mark.anyio
 async def test_disabled_event_is_stored_without_warning(caplog):
     session = AsyncMock()
     with caplog.at_level(logging.WARNING, logger="app.services.account_deletion"):
-        await handle_account_event(
-            session, _event("account.disabled", ISSUER), expected_issuer=ISSUER
-        )
+        await handle_account_event(session, _event("account.disabled", ISSUER))
     assert caplog.records == []
     session.execute.assert_awaited_once()

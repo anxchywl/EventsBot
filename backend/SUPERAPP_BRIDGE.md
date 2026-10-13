@@ -121,10 +121,10 @@ confirmation only shows the masked email.
 When a NUmer account is deleted, NUmer posts a signed `account.deleted` event
 to `POST /internal/v1/account-events` (`app/web/routers/account_events.py`,
 left out of the API description). The handler checks the signature over the
-raw body with `numer_identity.verify_account_event` and `ACCOUNT_EVENTS_SECRET`
-(503 without a secret, 401 for a missing, wrong or older than 5 minutes
-signature) and answers 204. Under the `firebase:<issuer>:<uid>` advisory lock
-it finds the user through `user_identities`
+raw body with `numer_identity.verify_account_event` and `ACCOUNT_EVENTS_SECRET`.
+It returns 503 without a secret and 401 for an invalid, missing or expired
+signature. Under the `firebase:<issuer>:<uid>` advisory lock it finds the user
+through `user_identities`
 (`app/services/account_deletion.py`):
 
 - no identity: nothing to delete;
@@ -147,25 +147,21 @@ The removed user is one row the `20261128_0001` migration adds: `telegram_id =
 looks it up by `telegram_id`, never by id. Events moved to it stay published
 with their own organizer name.
 
-`account.disabled` and events for any issuer other than the one of
-`FIREBASE_PROJECT_ID` change nothing; a deletion for another issuer logs a
-warning with the event id only, which usually means the project id is wrong.
-Each handled event id is stored in `processed_account_events`, so a redelivery
-answers 204 and changes nothing. One event is one transaction; any failure
-answers 500 and NUmer retries for 72 hours.
+`account.disabled` only records the event. Each handled event id is stored in
+`processed_account_events` in the same transaction as the deletion. Successful
+delivery and redelivery both return 204. See the [account events operations
+guide](../docs/INFRASTRUCTURE.md#account-events) for issuer mismatch and retries.
 
-A Telegram link code made before the deletion answers `account_deleted` once
-`deleted_<uid>` is processed, and attaches nothing.
+Once `deleted_<uid>` is recorded, the Firebase bridge checks it under the same
+advisory lock and returns 401 for any token for that uid, even if Firebase
+still considers it valid. The check runs before identity resolution, including
+attachment by verified university email. A previously issued Telegram link
+code returns `account_deleted`.
 
-Accepted risks:
-
-- an ID token stays valid for up to an hour after the account is deleted. A
-  request with it in that hour provisions a new, empty user for the same uid,
-  which the processed event does not remove;
-- a Telegram user logged out of the Mini App has `telegram_id` set to minus
-  their Telegram id. If that Telegram id equals their local `users.id` and they
-  have no password, the deletion takes them for a provisioned user and deletes
-  them. Telegram ids are far larger than local ids, so this is not expected.
+A Telegram user logged out of the Mini App has `telegram_id` set to minus
+their Telegram id. If that Telegram id equals their local `users.id` and they
+have no password, the deletion takes them for a provisioned user and deletes
+them. Telegram ids are far larger than local ids, so this is not expected.
 
 ## Settings
 

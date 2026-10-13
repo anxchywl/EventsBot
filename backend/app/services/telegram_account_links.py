@@ -167,8 +167,8 @@ async def _move_history(session: AsyncSession, from_id: int, to_id: int) -> None
         )
 
 
-async def _account_deleted(session: AsyncSession, subject: str) -> bool:
-    # numer names the deletion event of a uid deleted_<uid>, see account_deletion
+async def is_account_deleted(session: AsyncSession, subject: str) -> bool:
+    # numer uses a stable event id for each deleted uid
     found = await session.scalar(
         select(ProcessedAccountEvent.id).where(
             ProcessedAccountEvent.id == f"deleted_{subject}"
@@ -182,7 +182,7 @@ async def attach_identity(
 ) -> LinkOutcome:
     await advisory_lock(session, f"firebase:{payload.issuer}:{payload.subject}")
     await advisory_lock(session, f"telegram-link:{telegram_user.id}")
-    if await _account_deleted(session, payload.subject):
+    if await is_account_deleted(session, payload.subject):
         return LinkOutcome.ACCOUNT_DELETED
     identity = await _identity_of(session, payload)
     if identity is not None and identity.user_id == telegram_user.id:

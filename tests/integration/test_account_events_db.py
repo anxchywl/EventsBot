@@ -58,14 +58,14 @@ def _signed(uid: str, *, event_type="account.deleted", issuer=ISSUER, event_id=N
 
 @pytest.fixture
 def client():
-    def _bind(session) -> httpx.AsyncClient:
+    def _bind(session, *, project_id: str = PROJECT_ID) -> httpx.AsyncClient:
         async def _session():
             yield session
 
         web_app.dependency_overrides[get_session] = _session
         web_app.dependency_overrides[get_settings] = lambda: Settings(
             BOT_TOKEN="123456:test-token",
-            FIREBASE_PROJECT_ID=PROJECT_ID,
+            FIREBASE_PROJECT_ID=project_id,
             ACCOUNT_EVENTS_SECRET=TEST_SECRET,
         )
         transport = httpx.ASGITransport(app=web_app)
@@ -302,25 +302,43 @@ async def test_unknown_subject_is_acknowledged(db_session, client):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"event_type": "account.disabled", "event_id": "disabled_uid-kept"},
-        {"issuer": "https://securetoken.google.com/numer-other"},
-    ],
-    ids=["disabled", "other-issuer"],
-)
-async def test_disabled_or_other_issuer_changes_nothing(
-    db_session, client, make_user, kwargs
-):
+async def test_disabled_event_preserves_identity(db_session, client, make_user):
     async with db_session() as session:
         user = await _provisioned(session, make_user, "uid-kept")
 
-        assert await _deliver(client(session), "uid-kept", **kwargs) == 204
+        assert (
+            await _deliver(
+                client(session),
+                "uid-kept",
+                event_type="account.disabled",
+                event_id="disabled_uid-kept",
+            )
+            == 204
+        )
 
         session.expunge_all()
         assert await session.get(User, user.id) is not None
         assert await _subject_rows(session, "uid-kept") == 1
+
+
+@pytest.mark.anyio
+async def test_deletion_retries_after_issuer_is_corrected(
+    db_session, client, make_user
+):
+    uid = "uid-retry"
+    async with db_session() as session:
+        user = await _provisioned(session, make_user, uid)
+
+        async with client(session, project_id="numer-other") as http:
+            assert await _deliver(http, uid) == 503
+        assert await session.get(ProcessedAccountEvent, f"deleted_{uid}") is None
+        assert await _subject_rows(session, uid) == 1
+
+        async with client(session) as http:
+            assert await _deliver(http, uid) == 204
+        assert await session.get(ProcessedAccountEvent, f"deleted_{uid}") is not None
+        assert await session.get(User, user.id) is None
+        assert await _subject_rows(session, uid) == 0
 
 
 @pytest.mark.anyio

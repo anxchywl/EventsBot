@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -8,9 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db.session import get_session
-from app.services.account_deletion import handle_account_event, is_processed
+from app.services.account_deletion import (
+    ACCOUNT_DELETED,
+    handle_account_event,
+    is_processed,
+)
 
 FIREBASE_ISSUER_PREFIX = "https://securetoken.google.com/"
+
+logger = logging.getLogger(__name__)
 
 # called by numer only, so it stays out of the published api description
 router = APIRouter(include_in_schema=False)
@@ -42,9 +49,12 @@ async def receive_account_event(
         )
     except SignatureInvalid as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid signature") from exc
-    if not await is_processed(session, event.id):
-        await handle_account_event(
-            session, event, expected_issuer=_expected_issuer(settings)
+    if event.type == ACCOUNT_DELETED and event.issuer != _expected_issuer(settings):
+        logger.warning("account deletion ignored for another issuer: %s", event.id)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Account events unavailable"
         )
+    if not await is_processed(session, event.id):
+        await handle_account_event(session, event)
         await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

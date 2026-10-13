@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings, get_settings
 from app.models.identity import UserIdentity
 from app.models.user import User
-from app.services.telegram_account_links import advisory_lock
+from app.services.telegram_account_links import advisory_lock, is_account_deleted
 
 NAME_MAX_LENGTH = 255
 EMAIL_MAX_LENGTH = 255
@@ -146,6 +146,8 @@ async def resolve_firebase_user(
     session: AsyncSession, claims: FirebaseClaims, settings: Settings
 ) -> User:
     await advisory_lock(session, f"firebase:{claims.issuer}:{claims.uid}")
+    if await is_account_deleted(session, claims.uid):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid session")
     user = await _find_by_identity(session, claims)
     email = verified_email(claims)
     university_email = _university_email(email, settings)
