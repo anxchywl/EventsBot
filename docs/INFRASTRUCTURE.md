@@ -22,7 +22,7 @@ flowchart TB
 
 `web` serves the Mini App and API. `bot` runs Telegram polling, the event sync worker, dashboard sweeps, and reminder processing. Both use async SQLAlchemy against PostgreSQL and shared Redis. PostgreSQL is durable; Redis is recoverable support state.
 
-The Flutter client is built outside Docker and talks to the HTTPS API. Inside NUmer it sends the user's Firebase ID token, which the web service verifies when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set (see [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md)). Production Compose passes both and defaults the bridge to off. The standalone debug host keeps using native tokens in development.
+NUmer mounts the Flutter package outside Docker. The Events API receives Firebase ID tokens from the NUmer module and native Flutter tokens from the standalone debug host. Production Compose defaults the Firebase bridge to off. See the [production configuration](#production-configuration) and [Firebase bridge](../backend/SUPERAPP_BRIDGE.md).
 
 ## Repository layout
 
@@ -35,35 +35,29 @@ deploy/          deployment and health-check scripts
 tests/           backend and frontend checks
 ```
 
-Python dependencies are defined by `backend/pyproject.toml` and locked in `backend/uv.lock`. Run backend tests with the backend virtual environment, not a separate root `.venv`.
+Python dependencies are defined by `backend/pyproject.toml` and locked in `backend/uv.lock`. Run backend tests with the backend virtual environment.
 
 ## Local setup
 
-Prerequisites: Python 3.12+, `uv`, Docker with Compose, a Telegram bot token, and Flutter when working on the coordinator client.
+Prerequisites: Python 3.12+, `uv`, Docker with Compose, a Telegram bot token, and Flutter when working on the Events client. Run these commands from the repository root so the backend reads the root environment file.
 
 ```bash
 cp .env.example .env
 docker compose -f docker/docker-compose.yml up -d postgres redis
 
-cd backend
-uv sync --frozen
-source .venv/bin/activate
-alembic -c alembic.ini upgrade head
-PYTHONPATH=. python3 -m scripts.seed_categories
+(cd backend && uv sync --frozen)
+backend/.venv/bin/alembic -c backend/alembic.ini upgrade head
+PYTHONPATH=backend backend/.venv/bin/python scripts/seed_categories.py
 ```
 
 Run the processes in separate terminals:
 
 ```bash
-cd backend
-source .venv/bin/activate
-python3 -m app.main
+PYTHONPATH=backend backend/.venv/bin/python -m app.main
 ```
 
 ```bash
-cd backend
-source .venv/bin/activate
-uvicorn app.web.main:web_app --reload --host 0.0.0.0 --port 8000
+PYTHONPATH=backend backend/.venv/bin/uvicorn app.web.main:web_app --reload --port 8000
 ```
 
 For standalone Flutter development, use `LOG_LEVEL=DEBUG` and `FLUTTER_NATIVE_AUTH_ENABLED=true` only in the isolated development environment. See [flutter_events/README.md](../flutter_events/README.md).
@@ -79,13 +73,13 @@ Start from [`.env.example`](../.env.example). Production requires, at minimum:
 - real SMTP configuration; `EMAIL_HOST` is required by production Compose and console email is not a production delivery mode
 - `LOG_LEVEL` other than `DEBUG`, with `FLUTTER_DEV_CORS`, `FLUTTER_DEV_DOCS`, and `FLUTTER_NATIVE_AUTH_ENABLED` unset or false
 
-Enable the NUmer Firebase bridge only after the cutover checklist in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md): `FIREBASE_AUTH_ENABLED=true` requires `FIREBASE_PROJECT_ID` and, unless `LOG_LEVEL=DEBUG`, `ACCOUNT_EVENTS_SECRET`; both services refuse to start without them, and `deploy/setup-server.sh` checks both. The `user_identities` and `20261128_0001` migrations must be applied first.
+Enable the NUmer Firebase bridge only after the cutover checklist in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md): `FIREBASE_AUTH_ENABLED=true` requires `FIREBASE_PROJECT_ID` and, unless `LOG_LEVEL=DEBUG`, `ACCOUNT_EVENTS_SECRET`; both services refuse to start without them, and `deploy/setup-server.sh` checks both. Apply revisions `20261127_0001` (user identities) and `20261128_0001` (account events) before enabling the bridge.
 
 Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, verification codes, reset codes, or personal data in source, CI output, or issue reports.
 
 ## Account events
 
-NUmer calls `POST https://<events host>/internal/v1/account-events` on the web service when a NUmer account is deleted. The ingress routes the whole hostname to the web service, so only the signature protects the endpoint. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It accepts only a body signed in `X-Numer-Signature` with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and at most five minutes from server time, and answers 204. A missing or wrong signature gets 401, an unset secret 503, and a failed transaction 500, which NUmer retries for 72 hours. What is deleted and what stays is in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md#account-deletion).
+NUmer sends signed account events to the web service's account events endpoint at `POST /internal/v1/account-events`. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It accepts only a body signed in `X-Numer-Signature` with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and at most five minutes from server time, and answers 204. Event IDs are recorded once, including for `account.disabled`, which only records the event. A missing or wrong signature gets 401, an unset secret 503, and a failed transaction 500, which NUmer retries for 72 hours. What is deleted and what stays is in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md#account-deletion).
 
 An `account.deleted` event for another issuer is acknowledged and logged as `account deletion ignored for another issuer: <event id>`. That usually means `FIREBASE_PROJECT_ID` is wrong. NUmer does not resend an acknowledged event, so after fixing the project id, find those lines in the web logs and handle each account by hand: the event id is `deleted_<uid>`, and the account is the `user_identities` row with that `provider_subject` under the correct issuer. Apply the rules in SUPERAPP_BRIDGE.md to it. Handled event ids stay in `processed_account_events`. A database backup taken before a deletion still holds the deleted user until it ages out, and restoring it brings them back; NUmer does not resend a delivered event.
 
@@ -93,7 +87,7 @@ An `account.deleted` event for another issuer is acknowledged and logged as `acc
 
 The GitHub Actions deployment connects to the configured server checkout and runs [deploy/deploy.sh](../deploy/deploy.sh). The script:
 
-1. validates required tools and configuration
+1. checks migration safety and validates Compose configuration
 2. fetches/builds the target application images
 3. runs `alembic upgrade head` using the new image
 4. starts or updates the Compose services without removing the existing containers first
@@ -111,7 +105,7 @@ docker compose \
   up -d --build
 ```
 
-The server must already provide the external `wished_wished-app` network and route the application hostname to `events_bot_web:8000` through its ingress proxy.
+The ingress proxy uses the external Compose network to reach the `events-web` service.
 
 ## Health and readiness
 
@@ -136,7 +130,7 @@ Event synchronization jobs are durable PostgreSQL rows. Workers claim them with 
 
 Reminder rows are also claimed with row locks. Delivery success, failure, and event-driven cancellation are persisted. Telegram has no application idempotency key, so a crash after Telegram accepts a request but before the database commit can cause duplicate delivery. Later dashboard refreshes reconcile stored message state; operators should inspect failed/stale jobs rather than deleting records.
 
-Pending Telegram link codes live at `telegram_link:<code>` (JSON with the NUmer issuer, subject and verified email, 600 seconds). The web service writes them and the bot reads and deletes them, so both need the same Redis database.
+Pending Telegram link codes live at `telegram_link:<code>` for 600 seconds. Each record has the NUmer issuer, subject and verified email if available. The web service writes them and the bot reads and consumes them, so both need the same Redis database.
 
 Redis loss invalidates sessions, ephemeral staged covers and pending Telegram link codes, interrupts SSE/pub-sub, and temporarily affects rate limiting and caches. Authentication paths fail closed with `503` when their Redis protection is unavailable. Durable event and audit state remains in PostgreSQL.
 
@@ -148,14 +142,14 @@ Read-only operational inspection:
 
 ```bash
 docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml ps
-docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml logs --tail=200 web bot
+docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml logs --tail=200 events-web bot
 bash deploy/deploy-healthcheck.sh
 ```
 
-Application rollback to a known compatible reference:
+Set `KNOWN_GOOD_REF` to a known compatible reference before rolling back:
 
 ```bash
-git checkout <known-good-reference>
+git checkout "$KNOWN_GOOD_REF"
 bash deploy/deploy.sh
 ```
 
@@ -167,17 +161,17 @@ The `20261128_0001` migration (account events) only adds a table and the removed
 docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml exec -T backup /usr/local/bin/backup.sh once
 ```
 
-A missing `ACCOUNT_EVENTS_SECRET` with the bridge enabled stops the deploy at the migration step, before anything changes. If the deploy fails after the migration, prefer fixing forward. To return to the previous release instead, downgrade with the image of this release, then deploy the previous reference. The downgrade refuses while any event belongs to the removed user, that is after a deletion was handled; restore the backup in that case.
+A missing `ACCOUNT_EVENTS_SECRET` with the bridge enabled prevents the migration from running. If the deploy fails after the migration, prefer fixing forward. To return to the previous release, set `CURRENT_RELEASE_REF` and `PREVIOUS_RELEASE_REF`. Downgrade with the current release image, then deploy the previous reference. The downgrade refuses while an event belongs to the removed user. Restore the backup in that case.
 
 ```bash
-git checkout <this release>
+git checkout "$CURRENT_RELEASE_REF"
 docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml build events-web
 docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml run --rm events-web alembic -c backend/alembic.ini downgrade 20261127_0001
-git checkout <previous reference>
+git checkout "$PREVIOUS_RELEASE_REF"
 bash deploy/deploy.sh
 ```
 
-The repository assumes external PostgreSQL backup, restore testing, and host-level recovery procedures. It does not contain a complete automated backup system. A production owner must define retention, encryption, restore-time targets, and periodic restore drills before release.
+The production backup service writes scheduled PostgreSQL dumps to a host-mounted directory, checks that each dump can be listed, and expires older dumps after a successful backup. The production owner handles off-host copies, encryption, restore-time targets and restore drills.
 
 ## Verification commands
 
@@ -185,14 +179,15 @@ Backend:
 
 ```bash
 cd backend
-uv sync --frozen
-PYTHONPATH=. pytest ../tests/backend
-alembic -c alembic.ini current --check-heads
+uv sync --frozen --extra dev --no-install-project
+.venv/bin/pytest ../tests/backend --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=30 -q
 ```
 
 Frontend:
 
 ```bash
+cd frontend
+npm ci
 npm test
 ```
 
@@ -202,9 +197,8 @@ Flutter:
 cd flutter_events
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test
-flutter analyze
-flutter test
-flutter build apk --debug
+flutter analyze --no-pub
+flutter test --no-pub
 ```
 
-CI performs backend, frontend, Flutter, migration, and container checks. Passing checks demonstrate only the covered behavior; staging is still required for SMTP, Telegram permissions/rate limits, multi-instance recovery, and ingress behavior.
+See [CI](../.github/workflows/ci.yml) for the remaining checks, including real PostgreSQL integration, migration safety, container validation and a conditional Android release build. Passing checks demonstrate only the covered behavior; staging is still required for SMTP, Telegram permissions/rate limits, multi-instance recovery, and ingress behavior.
