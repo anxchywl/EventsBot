@@ -1,8 +1,8 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
-import '../core/localization.dart';
+import '../l10n/events_strings.dart';
 
 /// Mirrors the backend FlutterEventItem schema.
 class EventModel {
@@ -116,19 +116,19 @@ class EventModel {
   String get statusLabel {
     switch (status) {
       case 'approved':
-        return AppLocalizations.get('approvedLabel');
+        return EventsL10n.current.approvedLabel;
       case 'pending':
-        return AppLocalizations.get('pendingLabel');
+        return EventsL10n.current.pendingLabel;
       case 'needs_changes':
-        return AppLocalizations.get('needsChangesLabel');
+        return EventsL10n.current.needsChangesLabel;
       case 'resubmitted':
-        return AppLocalizations.get('resubmitted');
+        return EventsL10n.current.resubmitted;
       case 'rejected':
-        return AppLocalizations.get('rejectedLabel');
+        return EventsL10n.current.rejectedLabel;
       case 'cancelled':
-        return AppLocalizations.get('cancelledLabel');
+        return EventsL10n.current.cancelledLabel;
       case 'archived':
-        return AppLocalizations.get('archivedLabel');
+        return EventsL10n.current.archivedLabel;
       default:
         return status;
     }
@@ -137,26 +137,26 @@ class EventModel {
   static String? _resolveUrl(String? url) {
     if (url == null) return null;
     if (url.startsWith('http')) return url;
-    return '$kBaseUrl$url';
+    return '${EventsApi.baseUrl}$url';
   }
 
-  Color get statusColor {
+  Color statusColor(BuildContext context) {
     switch (status) {
       case 'approved':
-        return AppColors.success;
+        return AppColors.of(context).success;
       case 'pending':
-        return AppColors.grey;
+        return AppColors.of(context).grey;
       case 'needs_changes':
-        return AppColors.warning;
+        return AppColors.of(context).warning;
       case 'resubmitted':
-        return AppColors.primary;
+        return AppColors.of(context).primary;
       case 'rejected':
-        return AppColors.error;
+        return AppColors.of(context).error;
       case 'cancelled':
       case 'archived':
-        return AppColors.grey;
+        return AppColors.of(context).grey;
       default:
-        return AppColors.grey;
+        return AppColors.of(context).grey;
     }
   }
 }

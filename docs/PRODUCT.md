@@ -5,18 +5,22 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 ## Product surfaces
 
 - **Telegram Mini App:** student discovery, event details, favorites, registration links, sharing, reminders, reviews, friends, privacy settings, and the web admin area.
-- **Flutter standalone development host:** coordinator event creation, ownership-based management, requested changes, published-event update drafts, and administrator moderation.
+- **NUmer Events module:** event discovery, host reminders, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics tabs. The standalone host is for development.
 - **Telegram bot:** group connection, permission checks, category selection, dashboard recreation, and dashboard event pages.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.
 
 Event submission and moderation bot routers exist in the source tree but are not registered by the current bot startup. Flutter is the active management surface.
 
-Inside NUmer, the university superapp, the Flutter feature signs in with the user's NUmer Firebase account. The bridge stays off until it is enabled by configuration; standalone developer authentication remains the development setup. A NUmer user whose verified `@nu.edu.kz` address matches one verified account joins that account; the Flutter role comes from the NUmer token on every request, not from the stored role.
+The Flutter feature uses NUmer's Firebase account in the host. For a new identity, the bridge can attach a verified NU email to exactly one verified local account if that account has no identity from the same issuer. The Flutter role comes from the NUmer token on each request.
+
+A NUmer user can also link the Telegram account they already use with the bot. NUmer opens a one-time bot link that works for 10 minutes. The bot shows the masked NUmer email when available and links only after the user presses Link. Afterwards the events and requests made in Telegram belong to the linked account in NUmer. Its favorites remain available in the Mini App. Linking never moves an administrator role, and a NUmer account that already has its own events, favorites, reminders, reviews or friends here is never merged; the bot says so and nothing changes. There is no unlink. Linking is optional: without it a student still browses events and submits requests in NUmer.
+
+Deleting a NUmer-only account removes its sign-in, favorites, reminders, reviews, friends, privacy settings and unpublished submissions. Previously published events, including archived events and events cancelled after approval, keep their organizer name and move to “Removed user”. For a linked Telegram or password account, deletion removes only the NUmer identity. See the [deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion).
 
 ## Roles and identity
 
 - A Telegram user exchanges fresh, correctly signed Telegram `initData` for a revocable Mini App session.
-- A university-email user registers with an `@nu.edu.kz` address, verifies that same stored address, and signs in with a password.
+- A university-email user registers with an NU email address, verifies that same stored address, and signs in with a password.
 - Telegram and email credentials resolve to one user record when linked through supported flows.
 - Standalone Flutter native authentication is accepted only when `FLUTTER_NATIVE_AUTH_ENABLED=true` and `LOG_LEVEL=DEBUG`.
 - Regular users can mutate only their own event drafts, reviews, friendships, reminders, favorites, and profile settings.
@@ -46,7 +50,7 @@ Rules:
 - Only approved, non-deleted events are public in the Mini App, direct detail routes, registration links, Telegram pages, and dashboards.
 - Editing an approved event creates a child draft. The published parent stays visible until an administrator approves the draft, then the draft is merged into the parent and retired.
 - Rejected or cancelled events are unpublished. Scheduled reminders are cancelled when an event is rejected, cancelled, or deleted.
-- Deletion is a soft retirement, not a database hard delete. Moderation, audit, and analytics history remains available for authorized reporting.
+- Ordinary event deletion is a soft retirement that retains moderation, audit and analytics history. Deleting a NUmer-only account hard-deletes that account's unpublished submissions.
 - Concurrent moderator decisions are serialized. A stale second decision receives a conflict response and cannot overwrite the first result silently.
 - Event changes create durable synchronization jobs in the same database transaction as the state mutation.
 
@@ -55,9 +59,9 @@ Rules:
 - Search and filters operate only on approved events and support bounded pagination.
 - Opening an event records an interaction. A user may review only an approved event they have interacted with.
 - One user has at most one rating and one comment per event; a later submission updates that review.
-- Favorites, reminder creation, registration clicks, shares, and attendance analytics are server-authoritative.
+- The Mini App backend records favorites, reminder creation, registration clicks and shares. The registration count reflects recorded clicks.
 - Reminder creation rejects unavailable or ended events and prevents duplicates for the same event and offset.
-- A registration click is recorded before the user is sent to the stored HTTPS URL. If an organizer's external URL later fails, the application can report the click but cannot guarantee the third-party site remains available.
+- The Mini App opens the organizer's external link and sends the click to the backend separately.
 - Notifications and deep links targeting a deleted, rejected, or inaccessible event must resolve to an unavailable state without exposing event content.
 
 ## Friends and privacy
@@ -67,7 +71,7 @@ Rules:
 - Invite tokens are unguessable bearer links. Anyone holding a valid unrevoked link can claim it; the owner must revoke a link that was shared unintentionally. The product does not promise recipient-bound public invites.
 - `show_profile_to_friends=false` hides the profile from search and returns a restricted public summary to other users.
 - Friend-list visibility supports public, friends-only, and private.
-- Attendance visibility is enforced on the server before friend attendance data is returned.
+- The server builds the friends-going list from favorites and checks each friend's favorites visibility setting.
 - Friend and request collections are bounded and paginated.
 
 ## Telegram groups and dashboards
@@ -77,7 +81,7 @@ Rules:
 - Category filters determine which approved events appear in each dashboard.
 - An event mutation enqueues a durable sync job; the worker updates event pages and schedules dashboard refreshes.
 - A manually deleted dashboard is recreated on the next refresh or by `/dashboard` and the stored message ID is replaced.
-- Loss of bot membership deactivates the chat. A pin failure records `can_pin_messages=false` and remains observable without discarding the newly sent dashboard.
+- The bot removes the chat and its chat-scoped analytics on a membership removal update. A pin failure records `can_pin_messages=false` and keeps the newly sent dashboard.
 - Sync jobs use database claiming and a five-minute processing lease so multiple application instances do not process an active job simultaneously. An expired lease is returned to pending after a worker crash.
 - Telegram delivery is at-least-once. A crash after Telegram accepts a request but before the database acknowledgement can produce a duplicate message; reconciliation must use stored message IDs and subsequent refreshes.
 
@@ -87,13 +91,13 @@ Rules:
 - Successful deliveries become `sent`; terminal delivery failures become `failed`; event retirement cancels scheduled reminders.
 - A process crash after Telegram accepts a reminder but before the transaction commits can still cause a duplicate delivery. This is an external acknowledgement boundary, not an exactly-once guarantee.
 - The Mini App compares a database-backed sync version and listens for SSE updates.
-- SSE connections use short-lived, one-time stream tickets rather than placing long-lived session tokens in URLs.
+- Mini App SSE connections use short-lived, one-time stream tickets. Flutter's separate updates stream uses a bearer token in the authorization header.
 - Reconnect creates a new ticket and triggers normal refresh/version reconciliation, so missed or duplicate signals do not become the source of truth.
 - Flutter clears session-scoped private cache when identity changes or a session expires and refetches server-authoritative state after mutations.
 
 ## Append-only records
 
-- `event_analytics`, `moderation_logs`, and `audit_logs` are application-level append-only records.
+- Ordinary event operations retain `event_analytics`, `moderation_logs`, and `audit_logs`. Chat removal deletes chat-scoped analytics, and hard-deleting unpublished submissions during account deletion cascades to their analytics and moderation logs.
 - Event retirement must not cascade-delete these records.
 - Administrative deletion of a review is a moderated soft deletion where supported; the associated audit record is retained.
 - Analytics counters are derived from recorded actions and must not be treated as authentication or authorization evidence.
@@ -109,7 +113,7 @@ Rules:
 | Two administrators moderate one event | Serialize with the database lock; the stale action receives `409 Conflict`. |
 | Reminder belongs to rejected/deleted event | Cancel it before delivery. |
 | Notification targets unavailable event | Show unavailable/not found without private event data. |
-| Registration link fails after publication | Preserve application state and show recoverable navigation; external availability is not guaranteed. |
+| Registration link fails after publication | The event detail stays available. The click is recorded independently of the external site's availability. |
 | Verification/reset code replay | Reject after first successful use. |
 | Opposite-direction friend requests | Resolve under one pair lock without duplicate requests or friendships. |
 | Public invite claimed by unintended user | Claim is valid for the bearer; owner can revoke unused links. Recipient-bound invites are not promised. |
@@ -131,11 +135,11 @@ Rules:
 | `/api/reminders` | current user's reminders |
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
-| `/api/flutter/auth` | Flutter session resolution and debug-only standalone native auth |
-| `/api/flutter/events` | coordinator event lifecycle and administrator moderation |
+| `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and debug-only standalone native auth |
+| `/api/flutter/events` | approved discovery, submissions, administrator moderation and the updates stream |
 | `/api/flutter/analytics` | authorized event analytics |
 | `/health`, `/health/ready` | liveness and dependency readiness |
 
 ## Durable data ownership
 
-PostgreSQL is the source of truth for users, roles, events, moderation, chats, dashboards, favorites, reminders, reviews, analytics, friendships, privacy, and sync jobs. Redis data is disposable support state: sessions, rate limits, caches, SSE pub/sub, and staged cover bytes/tokens. Telegram message IDs stored in PostgreSQL link durable application state to external Telegram messages.
+PostgreSQL is the source of truth for users, roles, events, moderation, chats, dashboards, favorites, reminders, reviews, analytics, friendships, privacy, and sync jobs. Redis data is disposable support state: sessions, rate limits, caches, SSE pub/sub, staged cover bytes/tokens, and pending Telegram link codes. Telegram message IDs stored in PostgreSQL link durable application state to external Telegram messages.

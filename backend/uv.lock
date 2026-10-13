@@ -643,7 +643,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1.0" },
     { name = "greenlet", specifier = ">=3.0,<4.0" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10.0" },
-    { name = "numer-identity", git = "https://github.com/anxchywl/NUmer?subdirectory=backend%2Fnumer_identity&tag=identity-v0.1.0" },
+    { name = "numer-identity", git = "https://github.com/anxchywl/NUmer?subdirectory=backend%2Fnumer_identity&tag=identity-v0.2.0" },
     { name = "pillow", specifier = ">=10.0,<11.0" },
     { name = "pydantic-settings", specifier = ">=2.6,<3.0" },
     { name = "pyjwt", specifier = ">=2.8,<3.0" },
@@ -1240,8 +1240,8 @@ wheels = [
 
 [[package]]
 name = "numer-identity"
-version = "0.1.0"
-source = { git = "https://github.com/anxchywl/NUmer?subdirectory=backend%2Fnumer_identity&tag=identity-v0.1.0#b59240a29461980df9c6dd85f03777ab985e28bb" }
+version = "0.2.0"
+source = { git = "https://github.com/anxchywl/NUmer?subdirectory=backend%2Fnumer_identity&tag=identity-v0.2.0#bb3c98b0b2a6e3048445e688c432c1ecc26e066a" }
 dependencies = [
     { name = "httpx" },
     { name = "pyjwt", extra = ["crypto"] },

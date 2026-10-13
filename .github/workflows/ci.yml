@@ -63,7 +63,7 @@ jobs:
 
       - name: Type check security-critical modules
         working-directory: backend
-        run: .venv/bin/mypy app/web/auth.py app/services/security.py app/services/telegram_links.py --ignore-missing-imports --check-untyped-defs
+        run: .venv/bin/mypy app/web/auth.py app/services/security.py app/services/telegram_links.py app/services/telegram_account_links.py --ignore-missing-imports --check-untyped-defs
 
       - name: Security scan
         working-directory: backend
@@ -170,7 +170,7 @@ jobs:
              [ "$comparison_sha" = "0000000000000000000000000000000000000000" ] || \
              ! git cat-file -e "$comparison_sha^{commit}"; then
             echo "release_build=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$comparison_sha" "$GITHUB_SHA" -- flutter_events app_ui; then
+          elif git diff --quiet "$comparison_sha" "$GITHUB_SHA" -- flutter_events; then
             echo "release_build=false" >> "$GITHUB_OUTPUT"
           else
             echo "release_build=true" >> "$GITHUB_OUTPUT"

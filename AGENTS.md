@@ -2,6 +2,9 @@
 
 Rules for AI models working in this repo.
 
+NUmer mounts the online Events module from the EventsBot tag pinned in the host's
+package manifest. The Telegram bot and Mini App also run independently.
+
 **Sources of truth:**
 
 - Product rules and features: `docs/PRODUCT.md`
@@ -20,30 +23,89 @@ backend/app/
   web/
     routers/       # FastAPI route handlers
     schemas.py     # Pydantic request/response models
-    auth.py        # session validation — required on protected endpoints
+    auth.py        # Mini App session validation
   db/              # async engine and session setup
   middlewares/     # aiogram middleware
   config.py        # all env settings — no hardcoded values elsewhere
-  localization.py  # all user-facing strings — no inline text in handlers
+  localization.py  # shared bot text
   main.py          # bot entrypoint
 backend/alembic/   # migrations — run after every model change
 frontend/static/   # Mini App static assets
+flutter_events/    # Events feature and standalone development host
 tests/backend/     # backend tests
 tests/frontend/    # frontend tests
+tests/integration/ # real PostgreSQL tests
 ```
 
 Data flow: `Handler → Service → SQLAlchemy model → PostgreSQL`  
-Web flow: `Router → auth check → Service → SQLAlchemy model → PostgreSQL`
+Web flow: auth dependency → route → services and SQLAlchemy → PostgreSQL
 
 ---
 
+## NUmer host
+
+- The host imports the public entries `flutter_events/lib/app.dart` and
+  `flutter_events/lib/events_host.dart`. The package keeps its own layering and
+  never imports NUmer.
+- NUmer owns identity, locale, theme and navigation chrome. It passes the API
+  base URL and opens `EventsFeature` with `EventsChrome.host`. The feature draws
+  Events and My requests tabs, plus Requests and Analytics for administrators.
+  Keep initialization lazy.
+- NUmer supplies the reminder implementation for Upcoming and notifications.
+  `initialEventToken` opens a specific event. `requestEventsTelegramLink` and
+  `eventsTelegramLinked` support the host's Telegram menu while Events is mounted.
+- Keep `numer_ui` pinned by git tag (`numer-ui-v<version>`) in
+  `flutter_events/pubspec.yaml`. Make shared token and component changes in
+  the NUmer repository. Follow NUmer's DESIGN.md sections 1 and 9. New UI uses
+  Numer tokens and components. Existing compatibility colours resolve through
+  the host's colour scheme using the section 9 mapping. Add no colours, radii,
+  fonts or icon packages. Give every icon-only control a tooltip or semantics label.
+
+## Identity and account events
+
+- `EventsHostSession` in `flutter_events/lib/core/host_session.dart` supplies
+  `idToken({forceRefresh})`, `accountId` and `onSessionExpired`. Await the
+  provider before every authenticated request and keep the Firebase ID token
+  only for that request. Key session state on the Firebase uid. An account
+  switch clears the previous account's cached data.
+- The HTTP client calls `onSessionExpired` once on a 401 for the current
+  account. If it returns true, retry once with a fresh provider call. If it
+  returns false or the retry also returns 401, expire the Events session.
+- The production Flutter identity adapter uses `numer_identity` in
+  `backend/app/web/firebase_bridge.py`. Enable it with
+  `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID`. Outside debug it also
+  requires `ACCOUNT_EVENTS_SECRET`. The backend refuses Flutter development
+  flags, including native Flutter authentication, unless `LOG_LEVEL=DEBUG`.
+  Telegram and university email remain separate Mini App sign-in methods.
+- `backend/app/web/routers/account_events.py` accepts signed account events and
+  records processed event IDs so delivery is idempotent. `account.disabled`
+  is recorded only. `account.deleted` removes a NUmer-only account and its
+  identity, private data and unpublished submissions. Previously published
+  events keep their organizer and move to the “Removed user” row. A linked
+  Telegram or password account keeps its data and loses only the NUmer
+  identity. See the [deletion rules](backend/SUPERAPP_BRIDGE.md#account-deletion).
+
+## Verification
+
+Run the checks in `.github/workflows/ci.yml` before reporting. The backend
+coverage floor is 30%. The jobs also check real PostgreSQL integration,
+Mini App and Flutter tests, migration safety and the production image. The
+Android release build runs when the workflow detects Flutter changes.
+Use `flutter_test` with hand-written fakes and mirror the source tree for new
+Flutter tests.
+
 ## General
 
-- Write all code, comments, and commit messages in English.
+- Write all code, comments, documentation and commit messages in English.
 - Keep changes minimal — only touch what the task requires.
 - Do not add features, abstractions, or error handling that was not asked for.
 - Do not create new files unless editing an existing one is not possible.
-- Do not leave debug prints, temporary variables, or commented-out code.
+- Do not leave debug prints, temporary variables, commented-out code or emoji.
+- Where this file is silent, apply the relevant rows of NUmer's DECISIONS.md
+  section F. This repository keeps its existing layering and CI checks.
+- Keep one source of truth for each subject. Update affected documentation in
+  the same commit.
+- Keep secrets out of code and Dart defines. The owner runs any server work.
 
 ## Comments
 
@@ -54,6 +116,7 @@ Rules:
 - All comments lowercase, no period or punctuation at the end.
 - One line maximum — no multi-line comment blocks.
 - Do not explain what the code does, only why it exists if that is not clear.
+- Fix existing comments only in files already touched by the task.
 
 ```python
 # bad
@@ -76,7 +139,8 @@ Rules:
 
 - `snake_case` for all Python identifiers.
 - Short but descriptive — `get_user_events`, not `fetch` or `get_all_user_events_from_the_database`.
-- Handler files should mirror what they handle — `moderation.py` contains moderation handlers.
+- Handler files should mirror what they handle. Use NUmer's Dart file naming
+  rules for the Flutter package.
 
 ## Database
 
@@ -89,21 +153,29 @@ Rules:
 
 - Handlers in `backend/app/handlers/` should be thin — delegate logic to `backend/app/services/`.
 - Do not query the database directly in handlers.
-- Send all user-facing text through `app/localization.py` or consistent inline strings — do not mix styles.
+- Use `backend/app/localization.py` or consistent inline strings for bot text.
+  Keep Flutter ARB strings in `flutter_events/lib/l10n/arb/` in English,
+  Russian and Kazakh, with matching keys and NUmer's copy rules.
 
 ## API
 
 - All routes belong under `backend/app/web/routers/`.
 - Validate all input with Pydantic schemas from `backend/app/web/schemas.py`.
 - Return consistent JSON response shapes — do not vary the structure between endpoints.
-- Protected endpoints require the session check from `app/web/auth.py`.
+- Use the auth dependency appropriate to the surface. Mini App routes use
+  `backend/app/web/auth.py`, Flutter routes use `backend/app/web/flutter_auth.py`,
+  and account events verify the delivery signature.
 
 ## Commits
 
-- Lowercase imperative phrase: `fix reminder query`, `add share endpoint`, `remove unused import`.
-- No period at the end.
+- Use a conventional prefix (`feat`, `fix`, `refactor`, `docs`, `chore`, `test`)
+  and a lowercase imperative subject with no trailing period.
 - No issue or ticket numbers unless asked.
-- Describe what changed and why if the reason is not obvious from the diff.
+- Use a subject line only, with no trailers.
+
+## Known debt
+
+- A second 401 on a realtime reconnect can trigger another refresh instead of expiring the session. [flutter_events/lib/core/realtime_updates.dart:107](flutter_events/lib/core/realtime_updates.dart#L107)
 
 ## What Not To Do
 

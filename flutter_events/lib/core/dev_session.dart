@@ -71,7 +71,7 @@ Future<void> ensureDevSession() async {
     if (AuthStore.isLoggedIn) {
       final token = AuthStore.token!;
       try {
-        final profile = await bootstrapSession(token);
+        final profile = await bootstrapSession();
         await AuthStore.save(
           token: token,
           role: profile.role,

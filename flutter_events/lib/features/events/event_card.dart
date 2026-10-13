@@ -1,6 +1,7 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
+import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../shared/event_cover_image.dart';
 
@@ -52,12 +53,16 @@ class EventCard extends StatelessWidget {
       if (diff.isNegative) return null;
 
       final minutes = diff.inMinutes;
-      if (minutes < 60) return '${minutes < 1 ? 1 : minutes}m';
+      if (minutes < 60) {
+        return EventsL10n.current.durationMinutes(
+          '${minutes < 1 ? 1 : minutes}',
+        );
+      }
 
       final hours = diff.inHours;
-      if (hours < 24) return '${hours}h';
+      if (hours < 24) return EventsL10n.current.durationHours('$hours');
 
-      return '${diff.inDays}d';
+      return EventsL10n.current.durationDays('${diff.inDays}');
     } catch (_) {
       return null;
     }
@@ -106,15 +111,17 @@ class EventCard extends StatelessWidget {
                             width: 24,
                             height: 24,
                             decoration: BoxDecoration(
-                              color: AppColors.black.withValues(alpha: 0.35),
+                              color: AppColors.of(
+                                context,
+                              ).black.withValues(alpha: 0.35),
                               shape: BoxShape.circle,
                             ),
                             child: AppIcon(
                               AppIcons.heart,
                               size: 13,
                               color: isFavorite
-                                  ? AppColors.error
-                                  : AppColors.white,
+                                  ? AppColors.of(context).error
+                                  : AppColors.of(context).white,
                             ),
                           ),
                         ),
@@ -133,11 +140,11 @@ class EventCard extends StatelessWidget {
                             children: [
                               _Pill(
                                 background: isMutedPending
-                                    ? AppColors.fieldBackground
-                                    : AppColors.primaryLight,
+                                    ? AppColors.of(context).fieldBackground
+                                    : AppColors.of(context).primaryLight,
                                 foreground: isMutedPending
-                                    ? AppColors.grey
-                                    : AppColors.primary,
+                                    ? AppColors.of(context).grey
+                                    : AppColors.of(context).primary,
                                 label: event.category,
                               ),
                               const Spacer(),
@@ -173,19 +180,19 @@ class EventCard extends StatelessWidget {
                 horizontal: AppSpacing.md,
               ),
               color: isMutedPending
-                  ? AppColors.fieldBackground
-                  : (statusColorOverride ?? event.statusColor).withValues(
-                      alpha: 0.12,
-                    ),
+                  ? AppColors.of(context).fieldBackground
+                  : (statusColorOverride ?? event.statusColor(context))
+                        .withValues(alpha: 0.12),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       statusLabelOverride ?? event.statusLabel,
-                      style: AppTextStyles.bodySmall.copyWith(
+                      style: AppTextStyles.of(context).bodySmall.copyWith(
                         color: isMutedPending
-                            ? AppColors.grey
-                            : (statusColorOverride ?? event.statusColor),
+                            ? AppColors.of(context).grey
+                            : (statusColorOverride ??
+                                  event.statusColor(context)),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -233,7 +240,7 @@ class _EventCardText extends StatelessWidget {
           Text(
             event.organizerName,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
+              color: AppColors.of(context).textSecondary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -241,7 +248,7 @@ class _EventCardText extends StatelessWidget {
           Text(
             event.location,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
+              color: AppColors.of(context).textSecondary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -267,7 +274,7 @@ class _TimeUntilLabel extends StatelessWidget {
     return Text(
       text,
       style: theme.textTheme.bodySmall?.copyWith(
-        color: AppColors.textSecondary,
+        color: AppColors.of(context).textSecondary,
         fontWeight: FontWeight.w500,
       ),
     );
@@ -298,7 +305,7 @@ class _Pill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: AppTextStyles.badge.copyWith(color: foreground),
+        style: AppTextStyles.of(context).badge.copyWith(color: foreground),
       ),
     );
   }

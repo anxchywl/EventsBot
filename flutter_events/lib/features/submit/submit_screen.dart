@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -13,11 +13,10 @@ import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
 import '../../core/event_draft_store.dart';
 import '../../core/exceptions.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/category_model.dart';
 import '../../models/event_model.dart';
 import '../shared/app_feedback.dart';
-import '../shared/loading_skeleton.dart';
 import 'event_form_validation.dart';
 
 enum _SubmitViewMode {
@@ -73,13 +72,14 @@ class _SubmitScreenState extends State<SubmitScreen>
 
   final _scrollController = ScrollController();
 
-  final _titleFocus = FocusNode();
-  final _descriptionFocus = FocusNode();
-  final _organizerFocus = FocusNode();
-  final _locationFocus = FocusNode();
-  final _registrationFocus = FocusNode();
-  final _itEquipmentFocus = FocusNode();
-  final _materialsFocus = FocusNode();
+  late final NumerSheetFocusMode _focus;
+  late final FocusNode _titleFocus = _focus.nodeFor('title');
+  late final FocusNode _descriptionFocus = _focus.nodeFor('description');
+  late final FocusNode _organizerFocus = _focus.nodeFor('organizer');
+  late final FocusNode _locationFocus = _focus.nodeFor('location');
+  late final FocusNode _registrationFocus = _focus.nodeFor('registration');
+  late final FocusNode _itEquipmentFocus = _focus.nodeFor('itEquipment');
+  late final FocusNode _materialsFocus = _focus.nodeFor('materials');
 
   _SubmitViewMode _viewMode = _SubmitViewMode.form;
   int _currentStep = 0;
@@ -115,6 +115,7 @@ class _SubmitScreenState extends State<SubmitScreen>
   @override
   void initState() {
     super.initState();
+    _focus = NumerSheetFocusMode();
     WidgetsBinding.instance.addObserver(this);
     _clientRequestId = createEventRequestId();
     _initialOrganizer = AuthStore.firstName ?? '';
@@ -215,7 +216,7 @@ class _SubmitScreenState extends State<SubmitScreen>
   Future<void> _handlePop(bool didPop, bool? result) async {
     if (didPop || !mounted) return;
     if (_submitting) {
-      _showMessage(AppLocalizations.get('submissionInProgress'));
+      _showMessage(EventsL10n.current.submissionInProgress);
       return;
     }
     if (_viewMode != _SubmitViewMode.form) {
@@ -227,16 +228,16 @@ class _SubmitScreenState extends State<SubmitScreen>
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.get('unsavedChanges')),
-        content: Text(AppLocalizations.get('unsavedChangesMessage')),
+        title: Text(EventsL10n.current.unsavedChanges),
+        content: Text(EventsL10n.current.unsavedChangesMessage),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(AppLocalizations.get('keepEditing')),
+            child: Text(EventsL10n.current.keepEditing),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(AppLocalizations.get('discard')),
+            child: Text(EventsL10n.current.discard),
           ),
         ],
       ),
@@ -334,16 +335,16 @@ class _SubmitScreenState extends State<SubmitScreen>
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.get('restoreDraft')),
-        content: Text(AppLocalizations.get('restoreDraftMessage')),
+        title: Text(EventsL10n.current.restoreDraft),
+        content: Text(EventsL10n.current.restoreDraftMessage),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(AppLocalizations.get('startFresh')),
+            child: Text(EventsL10n.current.startFresh),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(AppLocalizations.get('restore')),
+            child: Text(EventsL10n.current.restore),
           ),
         ],
       ),
@@ -442,15 +443,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     return TimeOfDay(hour: h, minute: m);
   }
 
-  FocusNode? _activeFocus;
-  bool get _isEditing {
-    if (_activeFocus == null) return false;
-    final isMobile =
-        Theme.of(context).platform == TargetPlatform.android ||
-        Theme.of(context).platform == TargetPlatform.iOS;
-    if (!isMobile) return false;
-    return MediaQuery.of(context).viewInsets.bottom > 0;
-  }
+  bool get _isEditing => _focus.isTyping;
 
   void _setupFocusTracking() {
     final nodes = [
@@ -465,14 +458,8 @@ class _SubmitScreenState extends State<SubmitScreen>
     for (var node in nodes) {
       node.addListener(() {
         if (!mounted) return;
-        setState(() {
-          if (node.hasFocus) {
-            _activeFocus = node;
-          } else if (_activeFocus == node) {
-            _activeFocus = null;
-          }
-        });
-
+        // the pop guard reads the fields, so leaving one rebuilds it
+        setState(() {});
         if (node.hasFocus) {
           Future.delayed(const Duration(milliseconds: 300), () {
             if (!mounted || !node.hasFocus) return;
@@ -509,13 +496,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     _materialsController.dispose();
     _categoryController.dispose();
     _scrollController.dispose();
-    _titleFocus.dispose();
-    _descriptionFocus.dispose();
-    _organizerFocus.dispose();
-    _locationFocus.dispose();
-    _registrationFocus.dispose();
-    _itEquipmentFocus.dispose();
-    _materialsFocus.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -612,37 +593,37 @@ class _SubmitScreenState extends State<SubmitScreen>
   String? _validateTitle(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.title,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Title',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.title,
   );
 
   String? _validateDescription(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.description,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Description',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.description,
     allowLineBreaks: true,
   );
 
   String? _validateOrganizer(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.organizer,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Organizer',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.organizer,
   );
 
   String? _validateLocation(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.location,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Location',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.location,
   );
 
   String? _validateDate(String? value) {
     return validateEventDate(
       _date,
       now: DateTime.now(),
-      missingMessage: AppLocalizations.get('specifyDate'),
+      missingMessage: EventsL10n.current.specifyDate,
     );
   }
 
@@ -651,7 +632,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       date: _date,
       startTime: _time,
       now: DateTime.now(),
-      missingMessage: AppLocalizations.get('specifyTime'),
+      missingMessage: EventsL10n.current.specifyTime,
     );
   }
 
@@ -659,7 +640,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     return validateEventEndTime(
       startTime: _time,
       endTime: _endTime,
-      missingMessage: AppLocalizations.get('specifyEndTime'),
+      missingMessage: EventsL10n.current.specifyEndTime,
     );
   }
 
@@ -693,7 +674,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       if (validateOptionalEventText(
             _itEquipmentController.text,
             maxLength: EventFormLimits.resource,
-            fieldName: 'IT equipment',
+            fieldName: EventsL10n.current.itEquipment,
             allowLineBreaks: true,
           ) !=
           null) {
@@ -702,7 +683,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       if (validateOptionalEventText(
             _materialsController.text,
             maxLength: EventFormLimits.resource,
-            fieldName: 'Materials',
+            fieldName: EventsL10n.current.materials,
             allowLineBreaks: true,
           ) !=
           null) {
@@ -740,15 +721,20 @@ class _SubmitScreenState extends State<SubmitScreen>
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const AppIcon(AppIcons.warning, color: AppColors.warning),
-        title: const Text('Time conflict'),
+        icon: AppIcon(AppIcons.warning, color: AppColors.of(context).warning),
+        title: Text(EventsL10n.current.timeConflictTitle),
         content: Text(
-          '"${conflict.title}" is already booked at ${conflict.location} '
-          'on this date ($timeRange). '
-          'Please choose a different time or location.',
+          EventsL10n.current.timeConflictBody(
+            conflict.title,
+            conflict.location,
+            timeRange,
+          ),
         ),
         actions: [
-          AppTextButton(text: 'OK', onPressed: () => Navigator.pop(ctx)),
+          AppTextButton(
+            text: EventsL10n.current.close,
+            onPressed: () => Navigator.pop(ctx),
+          ),
         ],
       ),
     );
@@ -787,7 +773,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     // this is the authoritative guard.
     if (_submitting) return;
     if (_coverUploading) {
-      _showMessage(AppLocalizations.get('coverStillUploading'));
+      _showMessage(EventsL10n.current.coverStillUploading);
       return;
     }
     int? invalidStep;
@@ -803,7 +789,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _formKeys[stepToReview].currentState?.validate();
       });
-      _showMessage('Please review the highlighted fields');
+      _showMessage(EventsL10n.current.reviewHighlightedFields);
       return;
     }
     setState(() => _submitting = true);
@@ -844,7 +830,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     } on ApiException catch (e) {
       _showMessage(e.message);
     } catch (_) {
-      _showMessage(AppLocalizations.get('somethingWentWrong'));
+      _showMessage(EventsL10n.current.somethingWentWrong);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -867,21 +853,24 @@ class _SubmitScreenState extends State<SubmitScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AppIcon(
+              AppIcon(
                 AppIcons.checkCircle,
-                color: AppColors.success,
+                color: AppColors.of(context).success,
                 size: 64,
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                AppLocalizations.get('moderationTimeframe'),
+                EventsL10n.current.moderationTimeframe,
                 textAlign: TextAlign.center,
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(color: AppColors.of(context).grey),
               ),
               const SizedBox(height: AppSpacing.xl),
               AppPrimaryButton(
+                width: double.infinity,
                 size: AppButtonSize.medium,
-                text: 'Yay!',
+                text: EventsL10n.current.done,
                 onPressed: () => Navigator.pop(context, true),
               ),
             ],
@@ -899,82 +888,72 @@ class _SubmitScreenState extends State<SubmitScreen>
   String get _currentTitle {
     switch (_viewMode) {
       case _SubmitViewMode.form:
-        return AppLocalizations.get(_isResubmit ? 'editEvent' : 'newEvent');
+        return _isResubmit
+            ? EventsL10n.current.editEvent
+            : EventsL10n.current.newEvent;
       case _SubmitViewMode.datePicker:
-        return AppLocalizations.get('date');
+        return EventsL10n.current.date;
       case _SubmitViewMode.timePicker:
-        return AppLocalizations.get('time');
+        return EventsL10n.current.time;
       case _SubmitViewMode.endTimePicker:
-        return AppLocalizations.get('endTime');
+        return EventsL10n.current.endTime;
       case _SubmitViewMode.categoryPicker:
-        return AppLocalizations.get('category');
+        return EventsL10n.current.category;
       case _SubmitViewMode.success:
-        return AppLocalizations.get('sent');
+        return EventsL10n.current.sent;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    late final Widget content;
-    if (widget.asSheet) {
-      content = Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: ClipRRect(
-          borderRadius: AppSpacing.borderRadiusTopSheet,
-          child: Material(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.grey.withValues(alpha: 0.35),
-                      borderRadius: AppSpacing.borderRadiusRound,
-                    ),
-                  ),
-                  _buildFocusAnim(
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Center(
-                        child: Text(
-                          _currentTitle,
-                          style: AppTextStyles.titleMedium,
-                        ),
-                      ),
-                    ),
-                    !_isEditing,
-                  ),
-                  Flexible(child: _buildBodyContainer()),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    } else {
-      content = Scaffold(
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    _focus.setKeyboardVisible(keyboard > 0);
+    return PopScope<bool>(
+      canPop: _canPop,
+      onPopInvokedWithResult: _handlePop,
+      child: ListenableBuilder(
+        listenable: _focus,
+        builder: (context, _) => _buildChrome(keyboard),
+      ),
+    );
+  }
+
+  Widget _buildChrome(double keyboard) {
+    if (!widget.asSheet) {
+      return Scaffold(
         appBar: AppAppBar(showBackButton: true, title: _currentTitle),
         body: _buildBodyContainer(),
       );
     }
-
-    return PopScope<bool>(
-      canPop: _canPop,
-      onPopInvokedWithResult: _handlePop,
-      child: content,
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildFocusAnim(
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Center(
+                  child: Text(
+                    _currentTitle,
+                    style: AppTextStyles.of(context).titleMedium,
+                  ),
+                ),
+              ),
+              !_isEditing,
+            ),
+            Flexible(child: _buildBodyContainer()),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildBodyContainer() {
     if (_categoriesLoading) {
-      return const AppPanelSkeleton(cards: 4);
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
     if (_categoriesError != null) {
       return Center(
@@ -986,8 +965,9 @@ class _SubmitScreenState extends State<SubmitScreen>
               Text(_categoriesError!, textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.df),
               AppSecondaryButton(
+                width: double.infinity,
                 size: AppButtonSize.medium,
-                text: AppLocalizations.get('retry'),
+                text: EventsL10n.current.retry,
                 onPressed: _loadCategories,
               ),
             ],
@@ -1070,11 +1050,8 @@ class _SubmitScreenState extends State<SubmitScreen>
       firstDate: now,
       lastDate: lastDate,
     );
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
-    final textSub = AppColors.textSecondary;
+    final textPrimary = AppColors.of(context).textPrimary;
+    final textSub = AppColors.of(context).textSecondary;
     return KeyedSubtree(
       key: key,
       child: Padding(
@@ -1086,8 +1063,8 @@ class _SubmitScreenState extends State<SubmitScreen>
             Theme(
               data: Theme.of(context).copyWith(
                 colorScheme: Theme.of(context).colorScheme.copyWith(
-                  primary: AppColors.primary,
-                  onPrimary: AppColors.white,
+                  primary: AppColors.of(context).primary,
+                  onPrimary: AppColors.of(context).white,
                   onSurface: textPrimary,
                   onSurfaceVariant: textSub,
                 ),
@@ -1109,8 +1086,9 @@ class _SubmitScreenState extends State<SubmitScreen>
             ),
             const SizedBox(height: AppSpacing.df),
             AppPrimaryButton(
+              width: double.infinity,
               size: AppButtonSize.medium,
-              text: 'OK',
+              text: EventsL10n.current.done,
               onPressed: () {
                 setState(() {
                   _date = pickerDate;
@@ -1181,8 +1159,9 @@ class _SubmitScreenState extends State<SubmitScreen>
             ),
             const SizedBox(height: AppSpacing.md),
             AppPrimaryButton(
+              width: double.infinity,
               size: AppButtonSize.medium,
-              text: 'OK',
+              text: EventsL10n.current.done,
               onPressed: () {
                 setState(() {
                   if (isEnd) {
@@ -1215,8 +1194,6 @@ class _SubmitScreenState extends State<SubmitScreen>
   }
 
   Widget _buildCategoryPickerView({Key? key}) {
-    final theme = Theme.of(context);
-    final isLight = theme.brightness == Brightness.light;
     return KeyedSubtree(
       key: key,
       child: Padding(
@@ -1226,71 +1203,47 @@ class _SubmitScreenState extends State<SubmitScreen>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_categoriesLoading)
-              const AppSheetSkeleton(rows: 3)
+              const NumerSkeleton(rows: 3)
             else if (_categoriesError != null)
               Center(
                 child: Text(
                   _categoriesError!,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.error,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyMedium.copyWith(color: AppColors.of(context).error),
                 ),
               )
             else
-              Align(
-                alignment: Alignment.center,
-                child: Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  alignment: WrapAlignment.center,
+              RadioGroup<int>(
+                groupValue: _categoryId,
+                onChanged: (id) {
+                  final category = _categories
+                      .where((category) => category.id == id)
+                      .firstOrNull;
+                  if (category == null) return;
+                  setState(() {
+                    _categoryId = category.id;
+                    _categoryController.text = category.name;
+                    _viewMode = _SubmitViewMode.form;
+                  });
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final category in _categories)
-                      ChoiceChip(
-                        label: Text(category.name),
-                        selected: _categoryId == category.id,
-                        onSelected: (selected) {
-                          if (selected) {
-                            setState(() {
-                              _categoryId = category.id;
-                              _categoryController.text = category.name;
-                              _viewMode = _SubmitViewMode.form;
-                            });
-                          }
-                        },
-                        selectedColor: AppColors.primary.withValues(
-                          alpha: 0.15,
-                        ),
-                        checkmarkColor: AppColors.primary,
-                        backgroundColor: isLight
-                            ? AppColors.fieldBackground
-                            : AppColors.surfaceDark,
-                        labelStyle: AppTextStyles.labelLarge.copyWith(
-                          color: _categoryId == category.id
-                              ? AppColors.primary
-                              : (isLight
-                                    ? AppColors.textPrimary
-                                    : AppColors.textPrimaryDark),
-                          fontWeight: _categoryId == category.id
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppSpacing.borderRadiusSm,
-                          side: BorderSide(
-                            color: _categoryId == category.id
-                                ? AppColors.primary
-                                : AppColors.transparent,
-                            width: 1,
-                          ),
-                        ),
+                      RadioListTile<int>(
+                        contentPadding: EdgeInsets.zero,
+                        value: category.id,
+                        title: Text(category.name),
                       ),
                   ],
                 ),
               ),
             const SizedBox(height: AppSpacing.lg),
             AppPrimaryButton(
+              width: double.infinity,
               size: AppButtonSize.medium,
-              text: 'OK',
+              text: EventsL10n.current.done,
               onPressed: () => setState(() => _viewMode = _SubmitViewMode.form),
             ),
           ],
@@ -1322,9 +1275,9 @@ class _SubmitScreenState extends State<SubmitScreen>
   Widget _buildProgress() {
     final theme = Theme.of(context);
     final labels = [
-      AppLocalizations.get('dateTimeTab'),
-      AppLocalizations.get('basicTab'),
-      AppLocalizations.get('resourcesTab'),
+      EventsL10n.current.dateTimeTab,
+      EventsL10n.current.basicTab,
+      EventsL10n.current.resourcesTab,
     ];
     return _buildFocusAnim(
       Column(
@@ -1336,7 +1289,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             margin: const EdgeInsets.symmetric(horizontal: AppSpacing.df),
             decoration: BoxDecoration(
               borderRadius: AppSpacing.borderRadiusRound,
-              color: AppColors.fieldBackground,
+              color: AppColors.of(context).fieldBackground,
             ),
             child: Row(
               children: [
@@ -1345,7 +1298,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: AppSpacing.borderRadiusRound,
-                      color: AppColors.primary,
+                      color: AppColors.of(context).primary,
                     ),
                   ),
                 ),
@@ -1366,8 +1319,8 @@ class _SubmitScreenState extends State<SubmitScreen>
                     duration: const Duration(milliseconds: 200),
                     style: theme.textTheme.bodySmall!.copyWith(
                       color: i == _currentStep
-                          ? AppColors.primary
-                          : AppColors.grey,
+                          ? AppColors.of(context).primary
+                          : AppColors.of(context).grey,
                       fontWeight: i == _currentStep
                           ? FontWeight.bold
                           : FontWeight.normal,
@@ -1404,50 +1357,47 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _titleController,
               focusNode: _titleFocus,
-              label: AppLocalizations.get('title'),
+              label: EventsL10n.current.title,
               maxLength: EventFormLimits.title,
               validator: _validateTitle,
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _titleFocus.hasFocus,
-            focusNode: _titleFocus,
+            !_focus.hides('title'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
             AppTextField(
               controller: _descriptionController,
               focusNode: _descriptionFocus,
-              label: AppLocalizations.get('description'),
+              label: EventsL10n.current.description,
               maxLines: 4,
               maxLength: EventFormLimits.description,
               validator: _validateDescription,
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _descriptionFocus.hasFocus,
-            focusNode: _descriptionFocus,
+            !_focus.hides('description'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
             AppTextField(
               controller: _organizerController,
               focusNode: _organizerFocus,
-              label: AppLocalizations.get('organizer'),
+              label: EventsL10n.current.organizer,
               maxLength: EventFormLimits.organizer,
               validator: _validateOrganizer,
               textCapitalization: TextCapitalization.words,
             ),
-            !_isEditing || _organizerFocus.hasFocus,
-            focusNode: _organizerFocus,
+            !_focus.hides('organizer'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
             AppTextField(
               controller: _categoryController,
-              label: AppLocalizations.get('category'),
+              label: EventsL10n.current.category,
               readOnly: true,
               onTap: _pickCategory,
               validator: (_) => _categoryId == null
-                  ? AppLocalizations.get('selectCategory')
+                  ? EventsL10n.current.selectCategory
                   : null,
             ),
             !_isEditing,
@@ -1488,7 +1438,9 @@ class _SubmitScreenState extends State<SubmitScreen>
           const SizedBox(height: AppSpacing.sm),
           Text(
             _coverError!,
-            style: AppTextStyles.bodySmall.copyWith(color: AppColors.error),
+            style: AppTextStyles.of(
+              context,
+            ).bodySmall.copyWith(color: AppColors.of(context).error),
           ),
         ],
         const SizedBox(height: AppSpacing.sm),
@@ -1514,18 +1466,16 @@ class _SubmitScreenState extends State<SubmitScreen>
         ),
         if (_coverUploading)
           Container(
-            color: AppColors.black.withValues(alpha: 0.45),
+            color: AppColors.of(context).black.withValues(alpha: 0.45),
             alignment: Alignment.center,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const AppLoader(),
-                const SizedBox(height: AppSpacing.sm),
                 Text(
-                  AppLocalizations.get('uploading'),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.white,
-                  ),
+                  EventsL10n.current.uploading,
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodySmall.copyWith(color: AppColors.of(context).white),
                 ),
               ],
             ),
@@ -1535,20 +1485,25 @@ class _SubmitScreenState extends State<SubmitScreen>
   }
 
   Widget _buildCoverPlaceholder() {
-    final isLight = Theme.of(context).brightness == Brightness.light;
     return GestureDetector(
       onTap: _coverUploading ? null : _startPickCover,
       child: Container(
-        color: isLight ? AppColors.fieldBackground : AppColors.surfaceDark,
+        color: AppColors.of(context).fieldBackground,
         alignment: Alignment.center,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AppIcon(AppIcons.image, color: AppColors.grey, size: 40),
+            AppIcon(
+              AppIcons.image,
+              color: AppColors.of(context).grey,
+              size: 40,
+            ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              AppLocalizations.get('addCover'),
-              style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+              EventsL10n.current.addCover,
+              style: AppTextStyles.of(
+                context,
+              ).bodySmall.copyWith(color: AppColors.of(context).grey),
             ),
           ],
         ),
@@ -1563,8 +1518,9 @@ class _SubmitScreenState extends State<SubmitScreen>
           children: [
             Expanded(
               child: AppSecondaryButton(
+                width: double.infinity,
                 size: AppButtonSize.small,
-                text: AppLocalizations.get('addCover'),
+                text: EventsL10n.current.addCover,
                 onPressed: _coverUploading ? null : _startPickCover,
               ),
             ),
@@ -1577,10 +1533,11 @@ class _SubmitScreenState extends State<SubmitScreen>
       children: [
         Expanded(
           child: AppSecondaryButton(
+            width: double.infinity,
             size: AppButtonSize.small,
             text: _coverError != null
-                ? AppLocalizations.get('retry')
-                : AppLocalizations.get('replace'),
+                ? EventsL10n.current.retry
+                : EventsL10n.current.replace,
             onPressed: _coverUploading
                 ? null
                 : (_coverError != null
@@ -1591,8 +1548,9 @@ class _SubmitScreenState extends State<SubmitScreen>
         const SizedBox(width: AppSpacing.md),
         Expanded(
           child: AppSecondaryButton(
+            width: double.infinity,
             size: AppButtonSize.small,
-            text: AppLocalizations.get('remove'),
+            text: EventsL10n.current.remove,
             onPressed: _coverUploading ? null : _confirmRemoveCover,
           ),
         ),
@@ -1641,7 +1599,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _coverError = AppLocalizations.get('coverPickFailed'));
+      setState(() => _coverError = EventsL10n.current.coverPickFailed);
       return;
     }
     if (picked == null) return;
@@ -1650,7 +1608,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     if (sniff == null) {
       if (!mounted) return;
       setState(() {
-        _coverError = AppLocalizations.get('coverUnsupported');
+        _coverError = EventsL10n.current.coverUnsupported;
       });
       return;
     }
@@ -1696,7 +1654,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       setState(() {
         _coverUploading = false;
         _coverRef = null;
-        _coverError = AppLocalizations.get('coverUploadFailed');
+        _coverError = EventsL10n.current.coverUploadFailed;
       });
     }
   }
@@ -1710,12 +1668,12 @@ class _SubmitScreenState extends State<SubmitScreen>
           children: [
             ListTile(
               leading: const AppIcon(AppIcons.image),
-              title: Text(AppLocalizations.get('gallery')),
+              title: Text(EventsL10n.current.gallery),
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
             ListTile(
               leading: const AppIcon(AppIcons.camera),
-              title: Text(AppLocalizations.get('camera')),
+              title: Text(EventsL10n.current.camera),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
           ],
@@ -1746,7 +1704,7 @@ class _SubmitScreenState extends State<SubmitScreen>
         : Image.network(widget.initialEvent!.coverUrl!, fit: BoxFit.contain);
     showDialog<void>(
       context: context,
-      barrierColor: AppColors.black.withValues(alpha: 0.9),
+      barrierColor: AppColors.of(context).black.withValues(alpha: 0.9),
       builder: (ctx) => GestureDetector(
         onTap: () => Navigator.pop(ctx),
         child: Center(
@@ -1761,59 +1719,8 @@ class _SubmitScreenState extends State<SubmitScreen>
     );
   }
 
-  Widget _buildFocusAnim(Widget child, bool isVisible, {FocusNode? focusNode}) {
-    final showDone = _isEditing && focusNode != null && focusNode.hasFocus;
-
-    final content = focusNode != null
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: child),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.fastOutSlowIn,
-                child: showDone
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: AppSpacing.sm),
-                        child: AppTextButton(
-                          text: AppLocalizations.get('done'),
-                          onPressed: () {
-                            focusNode.unfocus();
-                          },
-                        ),
-                      )
-                    : const SizedBox(width: 0),
-              ),
-            ],
-          )
-        : child;
-
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.fastOutSlowIn,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        layoutBuilder: (currentChild, previousChildren) {
-          return Stack(
-            alignment: Alignment.topCenter,
-            children: <Widget>[
-              ...previousChildren.map(
-                (c) => Positioned(top: 0, left: 0, right: 0, child: c),
-              ),
-              ?currentChild,
-            ],
-          );
-        },
-        child: isVisible
-            ? content
-            : const SizedBox(
-                key: ValueKey('hidden'),
-                width: double.infinity,
-                height: 0,
-              ),
-      ),
-    );
+  Widget _buildFocusAnim(Widget child, bool isVisible) {
+    return NumerFocusFold(hidden: !isVisible, child: child);
   }
 
   Widget _stepPlaceTime() {
@@ -1825,7 +1732,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _dateController,
-              label: AppLocalizations.get('date'),
+              label: EventsL10n.current.date,
               readOnly: true,
               onTap: _pickDate,
               validator: _validateDate,
@@ -1836,7 +1743,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _timeController,
-              label: AppLocalizations.get('time'),
+              label: EventsL10n.current.time,
               readOnly: true,
               onTap: _pickTime,
               validator: _validateTime,
@@ -1847,7 +1754,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _endTimeController,
-              label: AppLocalizations.get('endTime'),
+              label: EventsL10n.current.endTime,
               readOnly: true,
               onTap: _pickEndTime,
               validator: _validateEndTime,
@@ -1859,28 +1766,26 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _locationController,
               focusNode: _locationFocus,
-              label: AppLocalizations.get('place'),
+              label: EventsL10n.current.place,
               maxLength: EventFormLimits.location,
               validator: _validateLocation,
               textCapitalization: TextCapitalization.words,
             ),
-            !_isEditing || _locationFocus.hasFocus,
-            focusNode: _locationFocus,
+            !_focus.hides('location'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
             AppTextField(
               controller: _registrationController,
               focusNode: _registrationFocus,
-              label: AppLocalizations.get('registrationUrl'),
+              label: EventsL10n.current.registrationUrl,
               keyboardType: TextInputType.url,
               maxLength: EventFormLimits.registrationUrl,
               errorText: _validateRegistrationUrl(_registrationController.text),
               onChanged: (_) => setState(() {}),
               validator: _validateRegistrationUrl,
             ),
-            !_isEditing || _registrationFocus.hasFocus,
-            focusNode: _registrationFocus,
+            !_focus.hides('registration'),
           ),
         ],
       ),
@@ -1897,40 +1802,38 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _itEquipmentController,
               focusNode: _itEquipmentFocus,
-              label: AppLocalizations.get('itEquipment'),
-              hint: AppLocalizations.get('itEquipmentHint'),
+              label: EventsL10n.current.itEquipment,
+              hint: EventsL10n.current.itEquipmentHint,
               maxLines: 3,
               maxLength: EventFormLimits.resource,
               validator: (value) => validateOptionalEventText(
                 value,
                 maxLength: EventFormLimits.resource,
-                fieldName: 'IT equipment',
+                fieldName: EventsL10n.current.itEquipment,
                 allowLineBreaks: true,
               ),
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _itEquipmentFocus.hasFocus,
-            focusNode: _itEquipmentFocus,
+            !_focus.hides('itEquipment'),
           ),
           _buildFocusAnim(const SizedBox(height: AppSpacing.df), !_isEditing),
           _buildFocusAnim(
             AppTextField(
               controller: _materialsController,
               focusNode: _materialsFocus,
-              label: AppLocalizations.get('materials'),
-              hint: AppLocalizations.get('materialsHint'),
+              label: EventsL10n.current.materials,
+              hint: EventsL10n.current.materialsHint,
               maxLines: 3,
               maxLength: EventFormLimits.resource,
               validator: (value) => validateOptionalEventText(
                 value,
                 maxLength: EventFormLimits.resource,
-                fieldName: 'Materials',
+                fieldName: EventsL10n.current.materials,
                 allowLineBreaks: true,
               ),
               textCapitalization: TextCapitalization.sentences,
             ),
-            !_isEditing || _materialsFocus.hasFocus,
-            focusNode: _materialsFocus,
+            !_focus.hides('materials'),
           ),
         ],
       ),
@@ -1938,57 +1841,69 @@ class _SubmitScreenState extends State<SubmitScreen>
   }
 
   Widget _buildBottomBar() {
-    return _buildFocusAnim(
-      SafeArea(
-        top: false,
-        child: AnimatedBuilder(
-          animation: Listenable.merge([
-            _locationController,
-            _registrationController,
-            _titleController,
-            _descriptionController,
-            _organizerController,
-            _itEquipmentController,
-            _materialsController,
-          ]),
-          builder: (context, child) {
-            final isValid = _isStepValid(_currentStep);
-            return Padding(
-              padding: AppSpacing.screenPadding,
-              child: Row(
-                children: [
-                  if (_currentStep > 0) ...[
-                    Expanded(
-                      child: AppSecondaryButton(
-                        size: AppButtonSize.medium,
-                        text: AppLocalizations.get('back'),
-                        onPressed: _submitting
-                            ? null
-                            : () {
-                                setState(() => _currentStep--);
-                                _scheduleDraftSave();
-                              },
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                  ],
+    return Padding(
+      padding: _isEditing ? AppSpacing.screenPadding : EdgeInsets.zero,
+      child: NumerFocusActions(
+        isTyping: _isEditing,
+        doneLabel: EventsL10n.current.done,
+        onDone: _focus.release,
+        actions: _buildStepActions(),
+      ),
+    );
+  }
+
+  Widget _buildStepActions() {
+    return SafeArea(
+      top: false,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([
+          _locationController,
+          _registrationController,
+          _titleController,
+          _descriptionController,
+          _organizerController,
+          _itEquipmentController,
+          _materialsController,
+        ]),
+        builder: (context, child) {
+          final isValid = _isStepValid(_currentStep);
+          return Padding(
+            padding: AppSpacing.screenPadding,
+            child: Row(
+              children: [
+                if (_currentStep > 0) ...[
                   Expanded(
-                    child: AppPrimaryButton(
+                    child: AppSecondaryButton(
+                      width: double.infinity,
                       size: AppButtonSize.medium,
-                      text: _currentStep < 2
-                          ? AppLocalizations.get('next')
-                          : AppLocalizations.get('sendRequest'),
-                      isLoading: _submitting,
-                      onPressed: isValid ? _onPrimary : null,
+                      text: EventsL10n.current.back,
+                      onPressed: _submitting
+                          ? null
+                          : () {
+                              setState(() => _currentStep--);
+                              _scheduleDraftSave();
+                            },
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.md),
                 ],
-              ),
-            );
-          },
-        ),
+                Expanded(
+                  child: AppPrimaryButton(
+                    width: double.infinity,
+                    loadingHint: EventsL10n.current.loading,
+                    size: AppButtonSize.medium,
+                    text: _currentStep < 2
+                        ? EventsL10n.current.next
+                        : EventsL10n.current.sendRequest,
+                    isLoading: _submitting,
+                    onPressed: isValid ? _onPrimary : null,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
-      !_isEditing,
     );
   }
 }

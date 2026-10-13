@@ -1,3 +1,4 @@
+from app.models.account_event import ProcessedAccountEvent
 from app.models.analytics import EventAnalytics
 from app.models.chat import Chat, ChatCategorySetting, DashboardMessage
 from app.models.club import Club
@@ -37,6 +38,7 @@ __all__ = (
     "Friendship",
     "ModerationLog",
     "PrivacySettings",
+    "ProcessedAccountEvent",
     "Rating",
     "Reminder",
     "User",

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import time
 import unittest
@@ -36,6 +37,7 @@ from app.web.flutter_auth import (  # noqa: E402
     role_of,
 )
 from app.web.routers.flutter_auth import (  # noqa: E402
+    create_telegram_link,
     require_native_flutter_auth,
     session_profile,
 )
@@ -123,6 +125,7 @@ class SessionProfileTest(unittest.TestCase):
             role="admin",
             first_name="Coordinator",
             is_verified=True,
+            telegram_id=-7,
         )
 
         profile = _run(session_profile(user=user))
@@ -131,7 +134,14 @@ class SessionProfileTest(unittest.TestCase):
         self.assertEqual(profile.role, "admin")
         self.assertEqual(profile.first_name, "Coordinator")
         self.assertTrue(profile.is_verified)
+        self.assertFalse(profile.telegram_linked)
         self.assertNotIn("token", profile.model_dump())
+
+    def test_reports_a_linked_telegram_account(self):
+        user = SimpleNamespace(
+            id=8, role="user", first_name=None, is_verified=False, telegram_id=4242
+        )
+        self.assertTrue(_run(session_profile(user=user)).telegram_linked)
 
 
 class RequireUserTest(unittest.TestCase):
@@ -341,6 +351,77 @@ class EffectiveRoleTest(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             _run(require_flutter_admin(user=user))
         self.assertEqual(ctx.exception.status_code, 403)
+
+
+class TelegramLinkEndpointTest(unittest.TestCase):
+    def setUp(self):
+        self.redis = SimpleNamespace(set=AsyncMock(return_value=True))
+        for patcher in (
+            patch("app.web.routers.flutter_auth.get_redis", return_value=self.redis),
+            patch(
+                "app.web.routers.flutter_auth.get_bot_username",
+                AsyncMock(return_value="events_test_bot"),
+            ),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _bridged(self, telegram_id=-3, email="aruzhan@nu.edu.kz"):
+        claims = valid_claims(PROJECT_ID, "firebase-uid-1", time.time(), email=email)
+        verified = _run(
+            FirebaseVerifier(
+                project_id=PROJECT_ID,
+                key_source=StaticKeySource({"test": PUBLIC_KEY}),
+                require_verified_email=False,
+            ).verify(sign_token(claims, PRIVATE_KEY))
+        )
+        return SimpleNamespace(id=3, telegram_id=telegram_id, firebase_claims=verified)
+
+    def _status(self, user):
+        with self.assertRaises(HTTPException) as ctx:
+            _run(create_telegram_link(user=user))
+        return ctx.exception
+
+    def test_native_flutter_token_is_forbidden(self):
+        error = self._status(SimpleNamespace(id=9, telegram_id=-9))
+        self.assertEqual(error.status_code, 403)
+        self.assertEqual(error.detail, "Firebase session required")
+        self.redis.set.assert_not_awaited()
+
+    def test_linked_user_is_a_conflict(self):
+        error = self._status(self._bridged(telegram_id=4242))
+        self.assertEqual(error.status_code, 409)
+        self.assertEqual(error.detail, "Telegram already linked")
+        self.redis.set.assert_not_awaited()
+
+    def test_missing_bot_username_is_unavailable(self):
+        with patch(
+            "app.web.routers.flutter_auth.get_bot_username",
+            AsyncMock(return_value=None),
+        ):
+            error = self._status(self._bridged())
+        self.assertEqual(error.status_code, 503)
+        self.redis.set.assert_not_awaited()
+
+    def test_bridged_user_gets_a_bot_deep_link(self):
+        response = _run(create_telegram_link(user=self._bridged()))
+
+        self.assertTrue(
+            response.url.startswith("https://t.me/events_test_bot?start=link_")
+        )
+        self.assertEqual(response.expires_in, 600)
+        code = response.url.rpartition("start=link_")[2]
+        key, value = self.redis.set.await_args.args
+        self.assertEqual(key, f"telegram_link:{code}")
+        self.assertEqual(
+            json.loads(value),
+            {
+                "issuer": f"https://securetoken.google.com/{PROJECT_ID}",
+                "subject": "firebase-uid-1",
+                "email": "aruzhan@nu.edu.kz",
+            },
+        )
+        self.assertEqual(self.redis.set.await_args.kwargs, {"ex": 600, "nx": True})
 
 
 if __name__ == "__main__":

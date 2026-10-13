@@ -1,4 +1,4 @@
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 
 /// Dashboard period options for the analytics period selector.
 enum PeriodType { last7, last30, last90, thisMonth, thisYear, allTime, custom }
@@ -81,20 +81,20 @@ class AnalyticsPeriod {
   String get label {
     switch (type) {
       case PeriodType.last7:
-        return AppLocalizations.get('last7Days');
+        return EventsL10n.current.last7Days;
       case PeriodType.last30:
-        return AppLocalizations.get('last30Days');
+        return EventsL10n.current.last30Days;
       case PeriodType.last90:
-        return AppLocalizations.get('last90Days');
+        return EventsL10n.current.last90Days;
       case PeriodType.thisMonth:
-        return AppLocalizations.get('thisMonth');
+        return EventsL10n.current.thisMonth;
       case PeriodType.thisYear:
-        return AppLocalizations.get('thisYear');
+        return EventsL10n.current.thisYear;
       case PeriodType.allTime:
-        return AppLocalizations.get('allTime');
+        return EventsL10n.current.allTime;
       case PeriodType.custom:
         final s = customStart, e = customEnd;
-        if (s == null || e == null) return AppLocalizations.get('customRange');
+        if (s == null || e == null) return EventsL10n.current.customRange;
         return '${_fmt(s)} → ${_fmt(e)}';
     }
   }

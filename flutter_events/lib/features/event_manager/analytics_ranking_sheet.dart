@@ -1,8 +1,7 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/localization.dart';
-import '../shared/loading_skeleton.dart';
+import '../../l10n/events_strings.dart';
 
 /// One option in a capped selection sheet.
 class SelectionOption<T> {
@@ -69,7 +68,7 @@ Future<T?> showCappedSelection<T>({
                   option.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyLarge.copyWith(
+                  style: AppTextStyles.of(context).bodyLarge.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -79,12 +78,12 @@ Future<T?> showCappedSelection<T>({
                         option.subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.grey,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).bodySmall.copyWith(color: AppColors.of(context).grey),
                       ),
                 trailing: selected
-                    ? const Icon(Icons.check, color: AppColors.primary)
+                    ? Icon(Icons.check, color: AppColors.of(context).primary)
                     : null,
                 onTap: () => Navigator.of(ctx).pop(option.value),
               );
@@ -228,7 +227,7 @@ class _RankingSheetState extends State<_RankingSheet> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const AppSheetSkeleton();
+      return const NumerSkeleton();
     }
     if (_error != null) {
       return Padding(
@@ -236,10 +235,11 @@ class _RankingSheetState extends State<_RankingSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(AppLocalizations.get('failedToLoad')),
+            Text(EventsL10n.current.failedToLoad),
             const SizedBox(height: AppSpacing.md),
             AppSecondaryButton(
-              text: AppLocalizations.get('retry'),
+              width: double.infinity,
+              text: EventsL10n.current.retry,
               onPressed: _reload,
             ),
           ],
@@ -251,8 +251,10 @@ class _RankingSheetState extends State<_RankingSheet> {
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Center(
           child: Text(
-            AppLocalizations.get('nothingYet'),
-            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+            EventsL10n.current.nothingYet,
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(color: AppColors.of(context).grey),
           ),
         ),
       );
@@ -302,8 +304,8 @@ class _RankTile extends StatelessWidget {
             width: 24,
             child: Text(
               '$rank',
-              style: AppTextStyles.bodyMedium.copyWith(
-                color: AppColors.grey,
+              style: AppTextStyles.of(context).bodyMedium.copyWith(
+                color: AppColors.of(context).grey,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -316,9 +318,9 @@ class _RankTile extends StatelessWidget {
                   row.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyMedium.copyWith(fontWeight: FontWeight.w600),
                 ),
                 if (row.caption != null) ...[
                   const SizedBox(height: 2),
@@ -326,9 +328,9 @@ class _RankTile extends StatelessWidget {
                     row.caption!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.grey,
-                    ),
+                    style: AppTextStyles.of(
+                      context,
+                    ).bodySmall.copyWith(color: AppColors.of(context).grey),
                   ),
                 ],
               ],
@@ -337,9 +339,9 @@ class _RankTile extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Text(
             row.value,
-            style: AppTextStyles.bodyMedium.copyWith(
+            style: AppTextStyles.of(context).bodyMedium.copyWith(
               fontWeight: FontWeight.w700,
-              color: AppColors.primary,
+              color: AppColors.of(context).primary,
             ),
           ),
         ],

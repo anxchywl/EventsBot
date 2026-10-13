@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:app_ui/app_ui.dart';
 import 'package:events_feature/app.dart';
 import 'package:events_feature/core/api_client.dart';
 import 'package:events_feature/core/auth_store.dart';
 import 'package:events_feature/core/cache_store.dart';
+import 'package:events_feature/core/constants.dart';
 import 'package:events_feature/core/dev_session.dart';
 import 'package:events_feature/core/event_draft_store.dart';
 import 'package:events_feature/core/exceptions.dart';
@@ -17,7 +17,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_host.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +28,8 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     resetEventsFeatureRuntimeForTesting();
+    EventsApi.baseUrl = 'http://events.test';
+    AuthStore.useHost(null);
     await AuthStore.init();
     await CacheStore.init();
   });
@@ -158,25 +163,18 @@ void main() {
       expect(tester.widget<Semantics>(semantics).excludeSemantics, isTrue);
     }
     final search = find.byWidgetPredicate(
-      (widget) => widget is Tooltip && widget.message == 'Search',
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Search events',
       skipOffstage: false,
     );
     expect(search, findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is Tooltip && widget.message == 'Sorting',
-        skipOffstage: false,
-      ),
-      findsOneWidget,
-    );
-    final searchControl = find.descendant(
-      of: search,
-      matching: find.byType(InkWell, skipOffstage: false),
+    final sortRow = find.byWidgetPredicate(
+      (widget) => widget is NumerRow && widget.title == 'Sorting',
       skipOffstage: false,
     );
-    expect(searchControl, findsOneWidget);
-    expect(tester.getSize(searchControl).width, greaterThanOrEqualTo(40));
-    expect(tester.getSize(searchControl).height, greaterThanOrEqualTo(40));
+    expect(sortRow, findsOneWidget);
+    expect(tester.getSize(sortRow).height, greaterThanOrEqualTo(48));
     await _disposeShell(tester);
   });
 
@@ -221,7 +219,8 @@ void main() {
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     final navigation = scaffold.bottomNavigationBar! as Container;
     final decoration = navigation.decoration! as BoxDecoration;
-    expect(decoration.color, AppColors.surfaceDark);
+    final context = tester.element(find.byType(Scaffold).first);
+    expect(decoration.color, AppColors.of(context).surfaceDark);
     await _disposeShell(tester);
   });
 
@@ -372,35 +371,23 @@ void main() {
   testWidgets('host session resolves its authoritative role before mounting', (
     tester,
   ) async {
+    final host = FakeHost(tokens: ['numer-token']);
     setApiClientForTesting(
       MockClient((request) async {
-        expect(request.headers['authorization'], 'Bearer jas-wallet-token');
+        expect(request.headers['authorization'], 'Bearer numer-token');
         if (request.url.path == '/api/flutter/auth/session') {
-          return http.Response(
-            jsonEncode({
-              'user_id': 17,
-              'role': 'admin',
-              'first_name': 'Aruzhan',
-              'is_verified': true,
-            }),
-            200,
-          );
+          return _profile(17, 'admin');
         }
         return http.Response('[]', 200);
       }),
     );
 
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: EventsFeature(
-          session: EventsHostSession(accessToken: 'jas-wallet-token'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_hostApp(host.session));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(AuthStore.token, 'jas-wallet-token');
+    expect(EventsApi.baseUrl, 'http://events.test');
+    expect(AuthStore.token, isNull);
     expect(AuthStore.userId, 17);
     expect(AuthStore.role, 'admin');
     expect(
@@ -416,7 +403,7 @@ void main() {
   testWidgets('expired host session is reported once without a retry loop', (
     tester,
   ) async {
-    var expiryCalls = 0;
+    final host = FakeHost();
     setApiClientForTesting(
       MockClient(
         (_) async =>
@@ -424,106 +411,163 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EventsFeature(
-          session: const EventsHostSession(accessToken: 'expired-token'),
-          onSessionExpired: () => expiryCalls++,
-        ),
-      ),
-    );
+    await tester.pumpWidget(_hostApp(host.session));
     await tester.pump();
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    expect(
-      find.text(
-        'Your Jas Wallet session has expired. Reopen Events to continue.',
-      ),
-      findsOneWidget,
-    );
-    expect(expiryCalls, 1);
+    expect(find.text(_expiredMessage), findsOneWidget);
+    expect(host.expiryCalls, 1);
     await tester.pump(const Duration(seconds: 1));
-    expect(expiryCalls, 1);
+    expect(host.expiryCalls, 1);
   });
 
-  testWidgets('blank host sessions are rejected without an API request', (
+  testWidgets('a blank host token is rejected once and shown as expired', (
     tester,
   ) async {
     var requests = 0;
-    var expiryCalls = 0;
+    final host = FakeHost(tokens: ['   ']);
     setApiClientForTesting(
-      MockClient((_) async {
+      MockClient((request) async {
         requests++;
-        return http.Response('{}', 200);
+        expect(request.headers['authorization'], 'Bearer    ');
+        return http.Response(jsonEncode({'detail': 'Invalid session'}), 401);
       }),
     );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EventsFeature(
-          session: const EventsHostSession(accessToken: '   '),
-          onSessionExpired: () => expiryCalls++,
-        ),
-      ),
-    );
-    await tester.pump();
+    await tester.pumpWidget(_hostApp(host.session));
+    await tester.pumpAndSettle();
 
-    expect(requests, 0);
-    expect(expiryCalls, 1);
-    expect(
-      find.text(
-        'Your Jas Wallet session has expired. Reopen Events to continue.',
-      ),
-      findsOneWidget,
-    );
+    expect(requests, 1);
+    expect(host.expiryCalls, 1);
+    expect(find.text(_expiredMessage), findsOneWidget);
   });
 
-  testWidgets('blank replacement invalidates an in-flight host bootstrap', (
+  testWidgets('a replacement account invalidates an in-flight bootstrap', (
     tester,
   ) async {
     final requestStarted = Completer<void>();
     final releaseResponse = Completer<void>();
+    final oldHost = FakeHost(accountId: 'uid-old', tokens: ['old-token']);
+    final newHost = FakeHost(accountId: 'uid-new', tokens: ['new-token']);
     setApiClientForTesting(
-      MockClient((_) async {
+      MockClient((request) async {
+        if (request.headers['authorization'] != 'Bearer old-token') {
+          return http.Response(jsonEncode({'detail': 'Invalid session'}), 401);
+        }
         requestStarted.complete();
         await releaseResponse.future;
-        return http.Response(
-          jsonEncode({
-            'user_id': 17,
-            'role': 'admin',
-            'first_name': 'Aruzhan',
-            'is_verified': true,
-          }),
-          200,
-        );
+        return _profile(17, 'admin');
       }),
     );
 
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: EventsFeature(
-          session: EventsHostSession(accessToken: 'old-host-token'),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_hostApp(oldHost.session));
     await requestStarted.future;
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: EventsFeature(session: EventsHostSession(accessToken: '   ')),
-      ),
-    );
+    await tester.pumpWidget(_hostApp(newHost.session));
     releaseResponse.complete();
     await tester.pumpAndSettle();
 
-    expect(AuthStore.token, isNull);
-    expect(
-      find.text(
-        'Your Jas Wallet session has expired. Reopen Events to continue.',
-      ),
-      findsOneWidget,
+    expect(AuthStore.userId, isNull);
+    expect(oldHost.expiryCalls, 0);
+    expect(newHost.expiryCalls, 1);
+    expect(find.text(_expiredMessage), findsOneWidget);
+  });
+
+  testWidgets('a new token for the same account does not bootstrap again', (
+    tester,
+  ) async {
+    var bootstraps = 0;
+    final first = FakeHost(tokens: ['first-token']);
+    final second = FakeHost(tokens: ['second-token']);
+    setApiClientForTesting(
+      MockClient((request) async {
+        if (request.url.path == '/api/flutter/auth/session') {
+          bootstraps++;
+          return _profile(17, 'user');
+        }
+        return http.Response('[]', 200);
+      }),
     );
+
+    await tester.pumpWidget(_hostApp(first.session));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpWidget(_hostApp(second.session));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(bootstraps, 1);
+    expect(identical(AuthStore.host, second.session), isTrue);
+    expect(AuthStore.userId, 17);
+
+    await tester.pumpWidget(const SizedBox());
+    await AuthStore.clear();
+  });
+
+  testWidgets('another account clears the stored profile and bootstraps', (
+    tester,
+  ) async {
+    var bootstraps = 0;
+    final releaseSecond = Completer<void>();
+    final first = FakeHost(accountId: 'uid-1', tokens: ['first-token']);
+    final second = FakeHost(accountId: 'uid-2', tokens: ['second-token']);
+    setApiClientForTesting(
+      MockClient((request) async {
+        if (request.url.path != '/api/flutter/auth/session') {
+          return http.Response('[]', 200);
+        }
+        bootstraps++;
+        if (request.headers['authorization'] == 'Bearer first-token') {
+          return _profile(17, 'admin');
+        }
+        await releaseSecond.future;
+        return _profile(18, 'user');
+      }),
+    );
+
+    await tester.pumpWidget(_hostApp(first.session));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(AuthStore.userId, 17);
+
+    await tester.pumpWidget(_hostApp(second.session));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(bootstraps, 2);
+    expect(AuthStore.userId, isNull);
+    expect(AuthStore.role, isNull);
+
+    releaseSecond.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(AuthStore.userId, 18);
+    expect(AuthStore.role, 'user');
+
+    await tester.pumpWidget(const SizedBox());
+    await AuthStore.clear();
+  });
+
+  testWidgets('disposing the feature releases its host session', (
+    tester,
+  ) async {
+    final host = FakeHost();
+    setApiClientForTesting(
+      MockClient((request) async {
+        if (request.url.path == '/api/flutter/auth/session') {
+          return _profile(17, 'user');
+        }
+        return http.Response('[]', 200);
+      }),
+    );
+
+    await tester.pumpWidget(_hostApp(host.session));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(identical(AuthStore.host, host.session), isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(AuthStore.host, isNull);
+    expect(AuthStore.isLoggedIn, isFalse);
+    await AuthStore.clear();
   });
 
   test('a late 401 cannot clear a replacement session', () async {
@@ -554,7 +598,7 @@ void main() {
     );
 
     await expectLater(
-      bootstrapSession('host-token'),
+      bootstrapSession(),
       throwsA(
         isA<NetworkException>().having(
           (error) => error.message,
@@ -643,6 +687,36 @@ void main() {
   });
 }
 
+const _expiredMessage =
+    'Your NUmer session has ended. Go back and open Events again.';
+
+Widget _hostApp(EventsHostSession session) {
+  return MaterialApp(
+    theme: _theme,
+    home: EventsFeature(
+      session: session,
+      baseUrl: Uri.parse('http://events.test/'),
+    ),
+  );
+}
+
+http.Response _profile(int userId, String role) {
+  return http.Response(
+    jsonEncode({
+      'user_id': userId,
+      'role': role,
+      'first_name': 'Aruzhan',
+      'is_verified': true,
+    }),
+    200,
+  );
+}
+
+final ThemeData _theme = NumerTheme.build(
+  seed: Colors.indigo,
+  brightness: Brightness.light,
+);
+
 Future<void> _pumpShell(
   WidgetTester tester, {
   required Size size,
@@ -672,7 +746,7 @@ Future<void> _pumpShell(
 
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(brightness: brightness),
+      theme: NumerTheme.build(seed: Colors.indigo, brightness: brightness),
       home: MediaQuery(
         data: MediaQueryData(size: size, textScaler: textScaler),
         child: const AppShell(),
@@ -714,6 +788,7 @@ Future<void> _pumpSubmitRoute(
 
   await tester.pumpWidget(
     MaterialApp(
+      theme: _theme,
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(

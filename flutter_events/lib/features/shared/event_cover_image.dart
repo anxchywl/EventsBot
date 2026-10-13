@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -40,5 +40,5 @@ class _MutedCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const ColoredBox(color: AppColors.fieldBackground);
+      ColoredBox(color: AppColors.of(context).fieldBackground);
 }

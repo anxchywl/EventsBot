@@ -13,6 +13,7 @@ from app.handlers import (
     categories_router,
     event_pages_router,
     start_router,
+    telegram_link_router,
 )
 from app.middlewares import DatabaseSessionMiddleware
 
@@ -121,6 +122,8 @@ async def main() -> None:
     # event management and moderation bot flows live in the flutter app;
     # the bot keeps the broadcast/dashboard flows: group setup + category
     # chooser (categories) and dashboard event pages (event_pages).
+    # before start_router so its generic deep-link handler never sees link_ payloads
+    dispatcher.include_router(telegram_link_router)
     dispatcher.include_router(start_router)
     dispatcher.include_router(event_pages_router)
     dispatcher.include_router(categories_router)

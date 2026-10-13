@@ -6,14 +6,16 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart' show MediaType;
 
+import '../l10n/events_strings.dart';
 import '../models/analytics_model.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
 import 'auth_store.dart';
 import 'constants.dart';
 import 'exceptions.dart';
+import 'host_session.dart';
 
-import 'localization.dart';
+part 'api_request.dart';
 
 /// Result of a successful login or registration.
 class AuthResult {
@@ -48,12 +50,14 @@ class SessionProfile {
     required this.firstName,
     required this.userId,
     required this.isVerified,
+    this.telegramLinked = false,
   });
 
   final String role;
   final String? firstName;
   final int userId;
   final bool isVerified;
+  final bool telegramLinked;
 
   factory SessionProfile.fromJson(Map<String, dynamic> json) {
     return SessionProfile(
@@ -61,78 +65,9 @@ class SessionProfile {
       firstName: json['first_name'] as String?,
       userId: json['user_id'] as int,
       isVerified: json['is_verified'] as bool,
+      telegramLinked: json['telegram_linked'] as bool? ?? false,
     );
   }
-}
-
-Uri _uri(String path, [Map<String, String>? query]) {
-  final base = Uri.parse('$kBaseUrl$path');
-  if (query == null || query.isEmpty) return base;
-  return base.replace(queryParameters: query);
-}
-
-Map<String, String> _headers({bool auth = false}) {
-  final headers = {'Content-Type': 'application/json'};
-  if (auth) {
-    final token = AuthStore.token;
-    if (token != null) headers['Authorization'] = 'Bearer $token';
-  }
-  return headers;
-}
-
-http.Client _client = http.Client();
-final Expando<String> _requestTokens = Expando<String>();
-const _kTimeout = Duration(seconds: 10);
-
-@visibleForTesting
-void setApiClientForTesting(http.Client client) {
-  _client.close();
-  _client = client;
-}
-
-Future<http.Response> _get(Uri uri, {Map<String, String>? headers}) =>
-    _request(() => _client.get(uri, headers: headers), headers);
-
-Future<http.Response> _post(
-  Uri uri, {
-  Map<String, String>? headers,
-  Object? body,
-}) => _request(() => _client.post(uri, headers: headers, body: body), headers);
-
-Future<http.Response> _patch(
-  Uri uri, {
-  Map<String, String>? headers,
-  Object? body,
-}) => _request(() => _client.patch(uri, headers: headers, body: body), headers);
-
-Future<http.Response> _delete(Uri uri, {Map<String, String>? headers}) =>
-    _request(() => _client.delete(uri, headers: headers), headers);
-
-Future<http.Response> _request(
-  Future<http.Response> Function() send,
-  Map<String, String>? headers,
-) async {
-  try {
-    final response = await send().timeout(_kTimeout);
-    _rememberRequestToken(response, headers);
-    return response;
-  } on TimeoutException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
-  } on SocketException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
-  } on http.ClientException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
-  }
-}
-
-void _rememberRequestToken(
-  http.Response response,
-  Map<String, String>? headers,
-) {
-  final authorization = headers?['Authorization'];
-  if (authorization == null || !authorization.startsWith('Bearer ')) return;
-  final token = authorization.substring(7).trim();
-  if (token.isNotEmpty) _requestTokens[response] = token;
 }
 
 bool _isOk(int code) => code >= 200 && code < 300;
@@ -152,10 +87,10 @@ Never _throwFor(http.Response response) {
           ? first['msg'].toString()
           : detail.toString();
     } else {
-      message = AppLocalizations.get('somethingWentWrong');
+      message = EventsL10n.current.somethingWentWrong;
     }
   } catch (_) {
-    message = AppLocalizations.get('somethingWentWrong');
+    message = EventsL10n.current.somethingWentWrong;
   }
 
   switch (response.statusCode) {
@@ -174,24 +109,27 @@ Never _throwFor(http.Response response) {
   }
 }
 
-Future<SessionProfile> bootstrapSession(String token) async {
-  final response = await _get(
-    _uri('/api/flutter/auth/session'),
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $token',
-    },
-  );
+Future<SessionProfile> bootstrapSession() async {
+  final response = await _get(_uri('/api/flutter/auth/session'), auth: true);
   if (!_isOk(response.statusCode)) _throwFor(response);
   return SessionProfile.fromJson(
     jsonDecode(response.body) as Map<String, dynamic>,
   );
 }
 
+Future<Uri> requestTelegramLink() async {
+  final response = await _post(
+    _uri('/api/flutter/auth/telegram-link'),
+    auth: true,
+  );
+  if (!_isOk(response.statusCode)) _throwFor(response);
+  final body = jsonDecode(response.body) as Map<String, dynamic>;
+  return Uri.parse(body['url'] as String);
+}
+
 Future<AuthResult> login(String email, String password) async {
   final response = await _post(
     _uri('/api/flutter/auth/login'),
-    headers: _headers(),
     body: jsonEncode({'email': email, 'password': password}),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
@@ -205,7 +143,6 @@ Future<AuthResult> register(
 ) async {
   final response = await _post(
     _uri('/api/flutter/auth/register'),
-    headers: _headers(),
     body: jsonEncode({
       'email': email,
       'password': password,
@@ -235,7 +172,7 @@ Future<List<EventModel>> fetchMyEvents() async {
 Future<Map<String, dynamic>> fetchOwnerEventAnalytics(int eventId) async {
   final response = await _get(
     _uri('/api/flutter/events/$eventId/analytics', null),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   return jsonDecode(response.body) as Map<String, dynamic>;
@@ -258,7 +195,7 @@ Future<List<EventModel>> _fetchEventPages(
   for (var offset = 0; offset <= 10000; offset += pageSize) {
     final response = await _get(
       _uri(path, {...baseQuery, 'limit': '$pageSize', 'offset': '$offset'}),
-      headers: _headers(auth: true),
+      auth: true,
     );
     if (!_isOk(response.statusCode)) _throwFor(response);
     final page = _decodeEventList(response.body);
@@ -271,7 +208,7 @@ Future<List<EventModel>> _fetchEventPages(
 Future<List<CategoryModel>> fetchCategories() async {
   final response = await _get(
     _uri('/api/flutter/events/categories'),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   final list = jsonDecode(response.body) as List<dynamic>;
@@ -281,10 +218,7 @@ Future<List<CategoryModel>> fetchCategories() async {
 }
 
 Future<EventModel> fetchEvent(int id) async {
-  final response = await _get(
-    _uri('/api/flutter/events/$id'),
-    headers: _headers(auth: true),
-  );
+  final response = await _get(_uri('/api/flutter/events/$id'), auth: true);
   if (!_isOk(response.statusCode)) _throwFor(response);
   return EventModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
 }
@@ -294,39 +228,36 @@ Future<String> uploadCover({
   required String filename,
   String? contentType,
 }) async {
-  final request = http.MultipartRequest(
-    'POST',
-    _uri('/api/flutter/events/cover'),
+  final uri = _uri('/api/flutter/events/cover');
+  final response = await _request(
+    (headers) async {
+      final request = http.MultipartRequest('POST', uri);
+      final authorization = headers['Authorization'];
+      if (authorization != null) {
+        request.headers['Authorization'] = authorization;
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          bytes,
+          filename: filename,
+          contentType: contentType != null
+              ? MediaType.parse(contentType)
+              : null,
+        ),
+      );
+      return http.Response.fromStream(await _client.send(request));
+    },
+    auth: true,
+    timeout: _kUploadTimeout,
   );
-  final token = AuthStore.token;
-  if (token != null) request.headers['Authorization'] = 'Bearer $token';
-  request.files.add(
-    http.MultipartFile.fromBytes(
-      'file',
-      bytes,
-      filename: filename,
-      contentType: contentType != null ? MediaType.parse(contentType) : null,
-    ),
-  );
-  http.StreamedResponse streamed;
-  try {
-    streamed = await _client.send(request).timeout(const Duration(seconds: 60));
-  } on TimeoutException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
-  } on SocketException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
-  } on http.ClientException {
-    throw NetworkException(AppLocalizations.get('networkUnavailable'));
-  }
-  final response = await http.Response.fromStream(streamed);
-  _rememberRequestToken(response, request.headers);
   if (!_isOk(response.statusCode)) _throwFor(response);
   final body = jsonDecode(response.body) as Map<String, dynamic>;
   final ref = body['cover_ref'];
   if (ref is! String || ref.isEmpty) {
     throw ApiException(
       response.statusCode,
-      AppLocalizations.get('somethingWentWrong'),
+      EventsL10n.current.somethingWentWrong,
     );
   }
   return ref;
@@ -335,7 +266,7 @@ Future<String> uploadCover({
 Future<EventModel> submitEvent(Map<String, dynamic> body) async {
   final response = await _post(
     _uri('/api/flutter/events'),
-    headers: _headers(auth: true),
+    auth: true,
     body: jsonEncode(body),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
@@ -346,7 +277,7 @@ Future<EventModel> resubmitEvent(int id, Map<String, dynamic> fields) async {
   // POST /api/flutter/events/{id}/resubmit
   final response = await _post(
     _uri('/api/flutter/events/$id/resubmit'),
-    headers: _headers(auth: true),
+    auth: true,
     body: jsonEncode(fields),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
@@ -360,7 +291,7 @@ Future<EventModel> updateEventStatus(
 ) async {
   final response = await _patch(
     _uri('/api/flutter/events/$id/status'),
-    headers: _headers(auth: true),
+    auth: true,
     body: jsonEncode({'status': status, 'comment': comment}),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
@@ -370,7 +301,7 @@ Future<EventModel> updateEventStatus(
 Future<EventModel> cancelEvent(int id, {String? comment}) async {
   final response = await _post(
     _uri('/api/flutter/events/$id/cancel'),
-    headers: _headers(auth: true),
+    auth: true,
     body: jsonEncode({'comment': comment}),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
@@ -378,17 +309,14 @@ Future<EventModel> cancelEvent(int id, {String? comment}) async {
 }
 
 Future<void> deleteEvent(int id) async {
-  final response = await _delete(
-    _uri('/api/flutter/events/$id'),
-    headers: _headers(auth: true),
-  );
+  final response = await _delete(_uri('/api/flutter/events/$id'), auth: true);
   if (!_isOk(response.statusCode)) _throwFor(response);
 }
 
 Future<EventModel> patchEvent(int id, {String? endTime}) async {
   final response = await _patch(
     _uri('/api/flutter/events/$id'),
-    headers: _headers(auth: true),
+    auth: true,
     body: jsonEncode({'event_end_time': endTime}),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
@@ -441,7 +369,7 @@ Future<Map<String, dynamic>> _getJson(
 ) async {
   final response = await _get(
     _uri(path, query.isEmpty ? null : query),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   return jsonDecode(response.body) as Map<String, dynamic>;
@@ -467,7 +395,7 @@ Future<AnalyticsModeration> fetchAnalyticsModeration(
         'thresholds': thresholds.map((h) => '$h').toList(),
       },
     ),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   return AnalyticsModeration.fromJson(
@@ -499,7 +427,7 @@ Future<List<RankedEvent>> fetchAnalyticsTop(
       'limit': '$limit',
       'offset': '$offset',
     }),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   final list = jsonDecode(response.body) as List<dynamic>;
@@ -524,7 +452,7 @@ Future<List<AnalyticsCategory>> fetchAnalyticsCategories(
 ) async {
   final response = await _get(
     _uri('/api/flutter/analytics/categories', filters.toQuery()),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   final list = jsonDecode(response.body) as List<dynamic>;
@@ -544,7 +472,7 @@ Future<List<AnalyticsOrganizer>> fetchAnalyticsOrganizers(
       'limit': '$limit',
       'offset': '$offset',
     }),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   final list = jsonDecode(response.body) as List<dynamic>;
@@ -571,7 +499,7 @@ Future<List<EventReview>> fetchEventReviews(
       'limit': '$limit',
       'offset': '$offset',
     }),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   final list = jsonDecode(response.body) as List<dynamic>;
@@ -592,7 +520,7 @@ Future<List<AnalyticsEventOption>> fetchAnalyticsEvents({
   }
   final response = await _get(
     _uri('/api/flutter/analytics/events', query),
-    headers: _headers(auth: true),
+    auth: true,
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   final list = jsonDecode(response.body) as List<dynamic>;

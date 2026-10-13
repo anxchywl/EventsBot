@@ -1,13 +1,9 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/localization.dart';
+import '../../l10n/events_formats.dart';
+import '../../l10n/events_strings.dart';
 import 'analytics_period.dart';
-
-String _fmtDate(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}.'
-    '${d.month.toString().padLeft(2, '0')}.'
-    '${d.year}';
 
 /// Opens the period picker as a bottom sheet.
 /// Returns null if dismissed without a choice (preserving the current period).
@@ -186,12 +182,10 @@ class _PeriodListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
+    final textPrimary = AppColors.of(context).textPrimary;
     final divider = isLight
-        ? AppColors.black.withValues(alpha: 0.06)
-        : AppColors.white.withValues(alpha: 0.06);
+        ? AppColors.of(context).black.withValues(alpha: 0.06)
+        : AppColors.of(context).white.withValues(alpha: 0.06);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -199,7 +193,7 @@ class _PeriodListView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
           child: Text(
-            AppLocalizations.get('period'),
+            EventsL10n.current.period,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 17,
@@ -221,8 +215,8 @@ class _PeriodListView extends StatelessWidget {
               current.customStart != null &&
               current.customEnd != null;
           final label = hasRange
-              ? '${AppLocalizations.get('customRange')} '
-                    '(${_fmtDate(current.customStart!)} – ${_fmtDate(current.customEnd!)})'
+              ? '${EventsL10n.current.customRange} '
+                    '(${formatDate(current.customStart!)} – ${formatDate(current.customEnd!)})'
               : AnalyticsPeriod(type).label;
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -271,8 +265,8 @@ class _PeriodTileState extends State<_PeriodTile> {
   Widget build(BuildContext context) {
     final isLight = Theme.of(context).brightness == Brightness.light;
     final pressed = isLight
-        ? AppColors.black.withValues(alpha: 0.04)
-        : AppColors.white.withValues(alpha: 0.04);
+        ? AppColors.of(context).black.withValues(alpha: 0.04)
+        : AppColors.of(context).white.withValues(alpha: 0.04);
 
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
@@ -283,7 +277,7 @@ class _PeriodTileState extends State<_PeriodTile> {
       onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 80),
-        color: _pressed ? pressed : AppColors.transparent,
+        color: _pressed ? pressed : AppColors.of(context).transparent,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         child: Row(
           children: [
@@ -301,9 +295,13 @@ class _PeriodTileState extends State<_PeriodTile> {
               ),
             ),
             if (widget.isSelected)
-              const Icon(Icons.check, size: 18, color: AppColors.primary)
+              Icon(Icons.check, size: 18, color: AppColors.of(context).primary)
             else if (widget.isCustom)
-              const Icon(Icons.chevron_right, size: 18, color: AppColors.grey),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: AppColors.of(context).grey,
+              ),
           ],
         ),
       ),
@@ -354,12 +352,9 @@ class _CustomRangeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
-    final textSub = AppColors.textSecondary;
-    final surface = isLight ? AppColors.fieldBackground : AppColors.surfaceDark;
+    final textPrimary = AppColors.of(context).textPrimary;
+    final textSub = AppColors.of(context).textSecondary;
+    final surface = AppColors.of(context).fieldBackground;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -370,6 +365,7 @@ class _CustomRangeView extends StatelessWidget {
           child: Row(
             children: [
               IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 onPressed: onBack,
                 icon: Icon(
                   Icons.arrow_back_ios_new,
@@ -380,7 +376,7 @@ class _CustomRangeView extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  AppLocalizations.get('customRange'),
+                  EventsL10n.current.customRange,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16,
@@ -402,7 +398,7 @@ class _CustomRangeView extends StatelessWidget {
             children: [
               Expanded(
                 child: _DateTab(
-                  label: 'From',
+                  label: EventsL10n.current.periodFrom,
                   date: start,
                   isActive: selectingStart,
                   textPrimary: textPrimary,
@@ -418,13 +414,13 @@ class _CustomRangeView extends StatelessWidget {
                   Icons.arrow_forward,
                   size: 16,
                   color: (start != null && end != null)
-                      ? AppColors.primary
+                      ? AppColors.of(context).primary
                       : textSub,
                 ),
               ),
               Expanded(
                 child: _DateTab(
-                  label: 'To',
+                  label: EventsL10n.current.periodTo,
                   date: end,
                   // Dim the To-tab if From isn't picked yet
                   isActive: !selectingStart,
@@ -448,8 +444,8 @@ class _CustomRangeView extends StatelessWidget {
         Theme(
           data: Theme.of(context).copyWith(
             colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: AppColors.primary,
-              onPrimary: AppColors.white,
+              primary: AppColors.of(context).primary,
+              onPrimary: AppColors.of(context).white,
               onSurface: textPrimary,
               onSurfaceVariant: textSub,
             ),
@@ -466,7 +462,8 @@ class _CustomRangeView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
           child: AppPrimaryButton(
-            text: AppLocalizations.get('apply'),
+            width: double.infinity,
+            text: EventsL10n.current.apply,
             onPressed: (start != null && end != null) ? onApply : null,
           ),
         ),
@@ -509,11 +506,11 @@ class _DateTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = AppColors.primary.withValues(alpha: 0.10);
+    final accent = AppColors.of(context).primary.withValues(alpha: 0.10);
     final labelActiveColor = dimmed
         ? textSub.withValues(alpha: 0.35)
         : isActive
-        ? AppColors.primary
+        ? AppColors.of(context).primary
         : textSub;
 
     return GestureDetector(
@@ -537,8 +534,8 @@ class _DateTab extends StatelessWidget {
               borderRadius: AppSpacing.borderRadiusMd,
               border: Border.all(
                 color: isActive
-                    ? AppColors.primary.withValues(alpha: 0.45)
-                    : AppColors.transparent,
+                    ? AppColors.of(context).primary.withValues(alpha: 0.45)
+                    : AppColors.of(context).transparent,
                 width: 1.5,
               ),
             ),
@@ -571,7 +568,7 @@ class _DateTab extends StatelessWidget {
                     child: Transform.translate(
                       offset: Offset(0, _lerp(6, 0, t)),
                       child: Text(
-                        date != null ? _fmtDate(date!) : '',
+                        date != null ? formatDate(date!) : '',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,

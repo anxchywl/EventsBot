@@ -3,23 +3,23 @@
 Student Events is a campus event discovery and management platform with four current surfaces:
 
 - a Telegram Mini App for students to discover and interact with events
-- a standalone Flutter development host for coordinators to create, moderate, and manage events
+- a Flutter Events module in NUmer for discovery, requests, moderation and analytics, with a standalone development host
 - a Telegram bot for connecting groups, choosing dashboard categories, and opening event pages
 - a web admin interface for users, groups, reviews, statistics, and audit history
 
 Approved events are published to the Mini App and to auto-updating Telegram group dashboards. PostgreSQL is the durable source of truth; Redis supports sessions, rate limits, caches, realtime delivery, and staged uploads.
 
-Inside NUmer, the university superapp, the Flutter feature authenticates with the user's Firebase ID token through the NUmer Firebase bridge, which stays off until `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. Standalone developer authentication remains the development setup.
+The NUmer module uses the host's Firebase identity. See the [production configuration](./docs/INFRASTRUCTURE.md#production-configuration) for bridge settings.
 
 ## Current user journeys
 
-- Students authenticate from Telegram or with a verified `@nu.edu.kz` account, then browse, search, filter, favorite, register, share, set reminders, review, and manage friends.
-- Coordinators use the standalone Flutter host in development to submit events, respond to requested changes, edit published events through a new moderation draft, and manage their events.
+- Students authenticate from Telegram or with a verified NU email account, then browse, search, filter, favorite, register, share, set reminders, review, and manage friends.
+- NUmer users submit events, respond to requested changes, edit their published events through a new moderation draft, and manage their requests.
 - Administrators use Flutter for moderation and the Mini App admin area for user, group, review, statistics, and audit operations.
-- Telegram group administrators add the bot, grant the required permissions, choose event categories, and receive one pinned dashboard message.
+- Telegram group administrators add the bot, grant the required permissions, choose event categories, and receive one dashboard message, pinned when the bot has permission.
 - Background workers deliver reminders and synchronize approved event state to Telegram messages and dashboards.
 
-Only approved, non-deleted events are visible to regular users. Event deletion is a soft retirement so append-only moderation, audit, and analytics records remain intact.
+Public discovery shows approved, non-deleted events. Flutter users can also view their own submissions. Ordinary event deletion retains moderation, audit and analytics records through soft retirement.
 
 ## System map
 
@@ -27,7 +27,9 @@ Only approved, non-deleted events are visible to regular users. Event deletion i
 flowchart LR
     Student["Student"] --> MiniApp["Telegram Mini App"]
     Student --> EmailAuth["NU email authentication"]
-    Coordinator["Coordinator or administrator"] --> Flutter["Standalone Flutter development host"]
+    Student --> NUmer["NUmer Events module"]
+    Coordinator["Administrator"] --> NUmer
+    Flutter["Standalone Flutter development host"]
     GroupAdmin["Telegram group administrator"] --> Bot["Telegram bot"]
     Admin["Administrator"] --> AdminWeb["Mini App admin interface"]
 
@@ -54,7 +56,7 @@ flowchart LR
     API --> SMTP["SMTP verification and reset delivery"]
     Redis --> MiniApp
 
-    NUmer["NUmer host"] -. "Firebase ID token" .-> API
+    NUmer -->|"Firebase ID token"| API
 ```
 
 End-to-end state flow:
@@ -74,10 +76,10 @@ client or Telegram update
 ## Telegram group setup
 
 1. Add the bot to a Telegram group or channel.
-2. Grant Delete Messages, Edit Messages, and Pin Messages permissions.
+2. Grant Delete Messages and Edit Messages permissions. Grant Pin Messages where available.
 3. Let the bot register the group and verify its permissions.
 4. Choose the event categories to display.
-5. The bot creates and pins the dashboard.
+5. The bot creates the dashboard and attempts to pin it.
 6. Use `/dashboard` to recreate a manually deleted dashboard and `/categories` to change filters.
 
 Current bot commands:
@@ -100,7 +102,7 @@ Event submission and moderation bot routers remain in the repository for histori
 | Database | PostgreSQL, async SQLAlchemy, Alembic |
 | Ephemeral state | Redis |
 | Mini App | Vanilla JavaScript and CSS |
-| Coordinator feature | Flutter with the local `app_ui` package |
+| Events feature | Flutter with the NUmer `numer_ui` package |
 | Runtime | Docker Compose |
 
 ```text
@@ -108,7 +110,6 @@ events_bot/
   backend/         Python application and Alembic migrations
   frontend/        Telegram Mini App assets
   flutter_events/  Flutter feature and standalone development host
-  app_ui/          shared Flutter presentation package
   docs/            canonical product and infrastructure references
   docker/          development and production containers
   deploy/          deployment and health-check scripts
@@ -117,31 +118,26 @@ events_bot/
 
 ## Local development
 
-Prerequisites: Python 3.12+, `uv`, Docker with Compose, Flutter for the coordinator client, and a Telegram bot token.
+Prerequisites: Python 3.12+, `uv`, Docker with Compose, Flutter for the Events client, and a Telegram bot token. Run these commands from the repository root.
 
 ```bash
 cp .env.example .env
 docker compose -f docker/docker-compose.yml up -d postgres redis
 
-cd backend
-uv sync
-source .venv/bin/activate
-alembic -c alembic.ini upgrade head
-python3 -m app.main
+(cd backend && uv sync --frozen)
+backend/.venv/bin/alembic -c backend/alembic.ini upgrade head
+PYTHONPATH=backend backend/.venv/bin/python -m app.main
 ```
 
 Run the API separately when developing the Mini App or Flutter feature:
 
 ```bash
-cd backend
-source .venv/bin/activate
-uvicorn app.web.main:web_app --reload --host 0.0.0.0 --port 8000
+PYTHONPATH=backend backend/.venv/bin/uvicorn app.web.main:web_app --reload --port 8000
 ```
 
 Detailed references:
 
 - [Product behavior and business rules](./docs/PRODUCT.md)
 - [Infrastructure, deployment, and recovery](./docs/INFRASTRUCTURE.md)
-- [Flutter development and future host contract](./flutter_events/README.md)
+- [Flutter development and host integration](./flutter_events/README.md)
 - [Repository rules](./AGENTS.md)
-- [Flutter UI package](./app_ui/README.md)

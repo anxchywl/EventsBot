@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 /// Shows a concise, consistent floating snackbar for lifecycle feedback.
@@ -16,10 +16,12 @@ void showEventFeedback(BuildContext context, String message) {
       SnackBar(
         content: Text(
           message,
-          style: AppTextStyles.bodySmall.copyWith(color: AppColors.white),
+          style: AppTextStyles.of(
+            context,
+          ).bodySmall.copyWith(color: AppColors.of(context).white),
         ),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.error,
+        backgroundColor: AppColors.of(context).error,
         duration: const Duration(seconds: 3),
         margin: const EdgeInsets.all(AppSpacing.df),
         shape: RoundedRectangleBorder(borderRadius: HomeRadius.cardBR),

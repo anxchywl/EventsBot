@@ -1,20 +1,21 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/cache_store.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../events/event_card.dart';
 import '../events/event_detail_screen.dart';
 import '../shared/stale_banner.dart';
-import '../shared/loading_skeleton.dart';
 
 /// Club Head request tracking: the full history of the user's own event
 /// requests with the coordinator's decision comment on each status change.
 class MyEventsScreen extends StatefulWidget {
-  const MyEventsScreen({super.key});
+  const MyEventsScreen({super.key, this.hostChrome = false});
+
+  final bool hostChrome;
 
   @override
   State<MyEventsScreen> createState() => _MyEventsScreenState();
@@ -112,14 +113,16 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = AppLocalizations.get('myRequests');
+    final title = EventsL10n.current.myRequests;
     return Scaffold(
       body: ScrollConfiguration(
         behavior: ScrollConfiguration.of(
           context,
         ).copyWith(physics: const ClampingScrollPhysics()),
         child: NestedScrollView(
-          headerSliverBuilder: (ctx, _) => [AppSliverAppBar(title: title)],
+          headerSliverBuilder: (ctx, _) => [
+            if (!widget.hostChrome) AppSliverAppBar(title: title),
+          ],
           body: _buildBody(context),
         ),
       ),
@@ -128,7 +131,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
   Widget _buildBody(BuildContext context) {
     if (_loading) {
-      return const AppPanelSkeleton();
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
 
     if (_error != null) {
@@ -145,7 +148,8 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
                     Text(_error!, textAlign: TextAlign.center),
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
-                      text: AppLocalizations.get('retry'),
+                      width: double.infinity,
+                      text: EventsL10n.current.retry,
                       onPressed: () => _refresh(force: true),
                     ),
                   ],
@@ -165,7 +169,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
             child: Center(
               child: Padding(
                 padding: AppSpacing.screenPadding,
-                child: Text(AppLocalizations.get('noBookings')),
+                child: Text(EventsL10n.current.noBookings),
               ),
             ),
           ),

@@ -6,8 +6,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.db.redis import get_redis
 from app.db.session import get_session
 from app.models.user import User
+from app.services.telegram_account_links import LINK_TTL_SECONDS, create_link_code
+from app.web.firebase_bridge import verified_email
 from app.web.flutter_auth import (
     create_flutter_token,
     require_flutter_user,
@@ -18,7 +21,9 @@ from app.web.schemas import (
     FlutterLoginRequest,
     FlutterRegisterRequest,
     FlutterSessionResponse,
+    TelegramLinkResponse,
 )
+from app.web.telegram import get_bot_username
 
 router = APIRouter(prefix="/api/flutter/auth", tags=["flutter-auth"])
 
@@ -51,6 +56,7 @@ def _session_response(user: User) -> FlutterSessionResponse:
         role=role_of(user),
         first_name=user.first_name,
         is_verified=user.is_verified,
+        telegram_linked=user.telegram_id > 0,
     )
 
 
@@ -59,6 +65,30 @@ async def session_profile(
     user: User = Depends(require_flutter_user),
 ) -> FlutterSessionResponse:
     return _session_response(user)
+
+
+@router.post("/telegram-link", response_model=TelegramLinkResponse)
+async def create_telegram_link(
+    user: User = Depends(require_flutter_user),
+) -> TelegramLinkResponse:
+    claims = getattr(user, "firebase_claims", None)
+    if claims is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Firebase session required")
+    if user.telegram_id > 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Telegram already linked")
+    bot_username = await get_bot_username()
+    if bot_username is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Telegram unavailable")
+    code = await create_link_code(
+        get_redis(),
+        issuer=claims.issuer,
+        subject=claims.uid,
+        email=verified_email(claims),
+    )
+    return TelegramLinkResponse(
+        url=f"https://t.me/{bot_username}?start=link_{code}",
+        expires_in=LINK_TTL_SECONDS,
+    )
 
 
 @router.post(
