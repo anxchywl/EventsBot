@@ -75,23 +75,6 @@ web_app = FastAPI(
     openapi_url="/openapi.json" if _settings.flutter_dev_docs else None,
 )
 
-_cors_origins = ["https://web.telegram.org", "https://k.snek.sh"]
-if _settings.flutter_dev_cors:
-    _cors_origins += ["http://localhost:*", "http://10.0.2.2:*"]
-
-web_app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=[
-        "Authorization",
-        "Content-Type",
-        "X-Telegram-Init-Data",
-        "X-Language",
-        "X-Theme",
-    ],
-)
 web_app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 web_app.include_router(events_router)
 web_app.include_router(favorites_router)
@@ -106,28 +89,6 @@ web_app.include_router(flutter_auth_router)
 web_app.include_router(flutter_events_router)
 web_app.include_router(flutter_analytics_router)
 web_app.include_router(account_events_router)
-
-
-# set browser security headers for the mini app
-@web_app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-
-    # restrict framing to telegram clients
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Strict-Transport-Security"] = (
-        "max-age=31536000; includeSubDomains"
-    )
-    response.headers["Content-Security-Policy"] = (
-        "frame-ancestors https://*.telegram.org https://*.telegram.me;"
-    )
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-
-    # cache static assets aggressively after versioned urls
-    if request.url.path.startswith("/static/"):
-        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-
-    return response
 
 
 # protect auth and realtime endpoints from burst traffic
@@ -297,6 +258,47 @@ class RequestBodyLimit:
 
 
 web_app.add_middleware(RequestBodyLimit)
+
+_cors_origins = ["https://web.telegram.org", "https://k.snek.sh"]
+if _settings.flutter_dev_cors:
+    _cors_origins += ["http://localhost:*", "http://10.0.2.2:*"]
+
+web_app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Telegram-Init-Data",
+        "X-Language",
+        "X-Theme",
+    ],
+)
+
+
+@web_app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Strict-Transport-Security"] = (
+        "max-age=31536000; includeSubDomains"
+    )
+    response.headers["Content-Security-Policy"] = (
+        "frame-ancestors https://*.telegram.org https://*.telegram.me;"
+    )
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    # versioned asset urls can be cached for a year
+    if (
+        request.url.path.startswith("/static/")
+        and response.status_code != status.HTTP_413_CONTENT_TOO_LARGE
+    ):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+
+    return response
 
 
 async def _rl(

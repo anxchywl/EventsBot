@@ -60,12 +60,14 @@ rollback() {
     fi
 
     local healthcheck
-    healthcheck=$(<deploy/deploy-healthcheck.sh)
+    healthcheck=$(mktemp)
+    trap 'rm -f -- "${healthcheck}"' EXIT
+    cp deploy/deploy-healthcheck.sh "${healthcheck}"
     log "Rolling back to ${PREVIOUS_REF}..."
     git checkout --quiet "${PREVIOUS_REF}"
     compose build
     compose up -d --remove-orphans
-    bash -s -- --skip-alembic <<< "${healthcheck}"
+    bash "${healthcheck}" --skip-alembic </dev/null
     record_deployed_ref "${PREVIOUS_REF}"
     err "Deployment rolled back to ${PREVIOUS_REF}; database migrations were not downgraded"
 }

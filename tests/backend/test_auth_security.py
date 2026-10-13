@@ -49,6 +49,7 @@ def test_smtp_logs_omit_recipient_and_provider_error(send, caplog, mock_settings
         with pytest.raises(RuntimeError, match="SMTP error"):
             send(address, "123456")
 
+    assert "SMTPRecipientsRefused" in caplog.text
     assert address not in caplog.text
 
 

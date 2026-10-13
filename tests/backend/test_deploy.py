@@ -16,6 +16,8 @@ def release(tmp_path):
     (tmp_path / "scripts/check-migrations.sh").write_text("exit 0\n")
     (tmp_path / "compose.yml").touch()
     (tmp_path / "test.env").touch()
+    healthcheck_tmp = tmp_path / "tmp"
+    healthcheck_tmp.mkdir()
     for name, script in {
         "git": """\
 case "$*" in
@@ -38,8 +40,10 @@ case "$*" in
     *' alembic -c backend/alembic.ini current --check-heads') exit "${HEADS_EXIT:-0}" ;;
     *' ps -q '*) echo container ;;
     'inspect '*) echo healthy ;;
+    *' exec -T postgres pg_isready '*) cat >/dev/null ;;
     *' redis sh -c '*) echo PONG ;;
     *' events-web python -') cat >/dev/null ;;
+    *' logs --since 2m events-web bot') printf '%s\\n' "${STARTUP_LOG:-}" ;;
 esac
 """,
     }.items():
@@ -51,6 +55,7 @@ esac
         env = {
             **os.environ,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "TMPDIR": str(healthcheck_tmp),
             "COMPOSE_FILE": "compose.yml",
             "COMPOSE_PROJECT_NAME": "events-test",
             "ENV_FILE": "test.env",
@@ -62,9 +67,11 @@ esac
             ["bash", "deploy/deploy.sh"],
             cwd=tmp_path,
             env=env,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
         )
+        assert not list(healthcheck_tmp.iterdir())
         return result, (tmp_path / "calls").read_text()
 
     return deploy, tmp_path / "deployed-ref"
@@ -104,12 +111,25 @@ def test_failed_head_check_rolls_back_to_last_healthy_ref(release):
     result, calls = deploy(HEADS_EXIT="1")
 
     assert result.returncode != 0
-    assert "checkout known-good" in calls
-    assert "checkout bootstrap" not in calls
+    _, rollback_calls = calls.split("checkout known-good\n", 1)
+    assert " exec -T postgres pg_isready " in rollback_calls
+    assert " exec -T redis sh -c " in rollback_calls
+    assert " exec -T events-web python -" in rollback_calls
+    assert " logs --since 2m events-web bot" in rollback_calls
     assert calls.count(" current --check-heads") == 1
-    assert calls.count(" events-web python -") == 2
+    assert "Health verification passed." in result.stdout
     assert "Deployment rolled back to known-good" in result.stderr
     assert deployed_ref.read_text().strip() == "known-good"
+
+
+def test_rollback_rejects_critical_startup_logs(release):
+    deploy, deployed_ref = release
+    deployed_ref.write_text("known-good\n")
+    result, _ = deploy(HEADS_EXIT="1", STARTUP_LOG="Application startup failed")
+
+    assert result.returncode != 0
+    assert "startup logs contain critical errors" in result.stderr
+    assert "Deployment rolled back" not in result.stderr
 
 
 def test_without_a_deployed_ref_rollback_does_not_guess(release):

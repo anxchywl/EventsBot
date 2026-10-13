@@ -2,6 +2,8 @@
 
 Technical architecture, configuration, deployment, and recovery reference. Product rules are in [PRODUCT.md](./PRODUCT.md).
 
+> **A push to Events `main` deploys to production after CI passes.** [GitHub Actions deploy job](../.github/workflows/ci.yml#L264-L286)
+
 ## Runtime map
 
 ```mermaid
@@ -71,7 +73,9 @@ Start from [`.env.example`](../.env.example). Production requires, at minimum:
 - `ADMIN_IDS`, public Mini App URL settings, and trusted proxy addresses appropriate to the deployment
 - a Telegram media storage chat when cover uploads are enabled
 - a real SMTP `EMAIL_HOST`. `EMAIL_HOST=console` requires `APP_ENV=development`. SMTP delivery logs omit recipients and server error text.
-- `APP_ENV=production`, which production Compose sets for both application services. Keep `FLUTTER_DEV_CORS`, `FLUTTER_DEV_DOCS`, and `FLUTTER_NATIVE_AUTH_ENABLED` unset or false.
+- `APP_ENV=production`, which production Compose sets for both application services.
+
+Before the first deploy of this release, check the production `.env`. Replace `EMAIL_HOST=console` with the production SMTP host and remove all `FLUTTER_DEV_*` settings and the native-auth flag `FLUTTER_NATIVE_AUTH_ENABLED`. Production startup fails if console email or a Flutter development or native-auth flag is enabled.
 
 Only the exact value `APP_ENV=development` enables development settings. An unset, empty or unrecognized value uses production guards. `LOG_LEVEL` controls logging verbosity.
 
@@ -83,7 +87,7 @@ Secrets must remain in the deployment environment or secret store. Do not place 
 
 NUmer sends signed account events to the web service's account events endpoint at `POST /internal/v1/account-events`. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It requires an `X-Numer-Signature` header signed with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and a timestamp within five minutes of server time. A missing, wrong or expired signature returns 401. An unset secret returns 503, and a failed transaction returns 500. The [account deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion) cover successful delivery and which data is removed.
 
-The web service caps request bodies at 150,000 bytes on every path, including account events. Flutter cover uploads allow `MEDIA_MAX_UPLOAD_BYTES` plus 16,384 bytes for multipart overhead. The service counts incoming bytes and returns 413 as soon as the body exceeds its limit.
+The web service caps request bodies at 150,000 bytes, including on the account events endpoint. Flutter cover uploads allow `MEDIA_MAX_UPLOAD_BYTES` plus 16,384 bytes for multipart overhead. The service returns 413 as soon as the body exceeds its limit. CORS preflight requests are answered before the service reads the body.
 
 An `account.deleted` event for another issuer returns 503 without a processed record. The warning `account deletion ignored for another issuer: <event id>` identifies the delivery to check against `FIREBASE_PROJECT_ID`. NUmer retries failed deliveries for 72 hours and alerts if they remain undelivered.
 

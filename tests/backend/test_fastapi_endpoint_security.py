@@ -6,6 +6,9 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 from unittest.mock import AsyncMock, patch
 
+import httpx
+import pytest
+
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("MINIAPP_SESSION_TTL_SECONDS", "86400")
 
@@ -93,6 +96,24 @@ def test_body_limit_stops_reading_at_the_first_oversized_chunk():
         )
         assert status == 413, (method, path)
         assert json.loads(body) == {"detail": "Request body too large"}
+
+
+@pytest.mark.anyio
+async def test_oversized_request_has_cors_and_security_headers():
+    origin = "https://web.telegram.org"
+    transport = httpx.ASGITransport(app=web_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/events", content=b"x" * 150_001, headers={"Origin": origin}
+        )
+
+    assert response.status_code == 413
+    assert response.headers["Access-Control-Allow-Origin"] == origin
+    assert response.headers["Access-Control-Allow-Credentials"] == "true"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors" in response.headers["Content-Security-Policy"]
+    assert "max-age=31536000" in response.headers["Strict-Transport-Security"]
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
 
 
 def test_flutter_mutations_check_current_token_email_and_leave_reads_open():

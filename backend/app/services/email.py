@@ -262,8 +262,8 @@ def send_verification_email(
                     )
                 smtp.send_message(msg)
         logger.info("Successfully sent verification email")
-    except Exception:
-        logger.error("Failed to send verification email")
+    except Exception as exc:
+        logger.error("Failed to send verification email (%s)", type(exc).__name__)
         raise RuntimeError(
             "Failed to send verification email due to SMTP error"
         ) from None
@@ -467,8 +467,8 @@ def send_password_reset_email(email: str, code: str, lang: str = "en") -> None:
                     )
                 smtp.send_message(msg)
         logger.info("Successfully sent password reset email")
-    except Exception:
-        logger.error("Failed to send password reset email")
+    except Exception as exc:
+        logger.error("Failed to send password reset email (%s)", type(exc).__name__)
         raise RuntimeError(
             "Failed to send password reset email due to SMTP error"
         ) from None
