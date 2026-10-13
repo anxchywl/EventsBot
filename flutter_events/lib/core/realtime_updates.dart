@@ -45,7 +45,7 @@ class RealtimeUpdates {
     }
   }
 
-  Future<void> _connect() async {
+  Future<void> _connect({String? refreshedAccountId}) async {
     if (_closed || !AuthStore.isLoggedIn || EventsApi.baseUrl.isEmpty) return;
     final host = AuthStore.host;
     _connecting = true;
@@ -63,7 +63,7 @@ class RealtimeUpdates {
           await AuthStore.expireIfCurrent(token);
           return;
         }
-        await _onHostUnauthorized(host);
+        await _onHostUnauthorized(host, refreshedAccountId: refreshedAccountId);
         return;
       }
       if (response.statusCode != HttpStatus.ok) {
@@ -104,18 +104,23 @@ class RealtimeUpdates {
     }
   }
 
-  Future<void> _onHostUnauthorized(EventsHostSession host) async {
+  Future<void> _onHostUnauthorized(
+    EventsHostSession host, {
+    String? refreshedAccountId,
+  }) async {
     if (AuthStore.host?.accountId != host.accountId) return;
-    final refreshed = await host.onSessionExpired();
-    if (AuthStore.host?.accountId != host.accountId) return;
-    if (refreshed) {
-      _scheduleReconnect();
-      return;
+    if (refreshedAccountId != host.accountId) {
+      final refreshed = await host.onSessionExpired();
+      if (AuthStore.host?.accountId != host.accountId) return;
+      if (refreshed) {
+        _scheduleReconnect(refreshedAccountId: host.accountId);
+        return;
+      }
     }
     await AuthStore.expireHost();
   }
 
-  void _scheduleReconnect() {
+  void _scheduleReconnect({String? refreshedAccountId}) {
     _linesSub?.cancel();
     _linesSub = null;
     _client?.close(force: true);
@@ -129,7 +134,7 @@ class RealtimeUpdates {
     _reconnectTimer = Timer(Duration(milliseconds: backoffMs), () {
       _reconnectTimer = null;
       if (_closed || _linesSub != null || _connecting) return;
-      unawaited(_connect());
+      unawaited(_connect(refreshedAccountId: refreshedAccountId));
     });
   }
 

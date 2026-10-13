@@ -22,7 +22,8 @@ Deleting a NUmer-only account removes its sign-in, favorites, reminders, reviews
 - A Telegram user exchanges fresh, correctly signed Telegram `initData` for a revocable Mini App session.
 - A university-email user registers with an NU email address, verifies that same stored address, and signs in with a password.
 - Telegram and email credentials resolve to one user record when linked through supported flows.
-- Standalone Flutter native authentication is accepted only when `FLUTTER_NATIVE_AUTH_ENABLED=true` and `LOG_LEVEL=DEBUG`.
+- Standalone Flutter native authentication requires `APP_ENV=development` and `FLUTTER_NATIVE_AUTH_ENABLED=true`.
+- NUmer users can read Events with any valid Firebase token. Event writes, cover uploads and Telegram linking require a verified email in the current token.
 - Regular users can mutate only their own event drafts, reviews, friendships, reminders, favorites, and profile settings.
 - Administrator access is determined on the server. Client-provided role values are never authoritative.
 - Logout revokes the current session. Password reset revokes existing sessions for the account.
@@ -135,7 +136,7 @@ Rules:
 | `/api/reminders` | current user's reminders |
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
-| `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and debug-only standalone native auth |
+| `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and development-only standalone native auth |
 | `/api/flutter/events` | approved discovery, submissions, administrator moderation and the updates stream |
 | `/api/flutter/analytics` | authorized event analytics |
 | `/health`, `/health/ready` | liveness and dependency readiness |

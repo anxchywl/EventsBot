@@ -5,9 +5,16 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.prod.yml}"
 COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-events_bot}"
 ENV_FILE="${ENV_FILE:-.env}"
 TIMEOUT_SECONDS="${HEALTHCHECK_TIMEOUT_SECONDS:-120}"
+SKIP_ALEMBIC=false
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 err() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] ERROR: $*" >&2; exit 1; }
+
+case "${1:-}" in
+    --skip-alembic) SKIP_ALEMBIC=true ;;
+    '') ;;
+    *) err "Unknown healthcheck option" ;;
+esac
 
 [ -f "${COMPOSE_FILE}" ] || err "Compose file not found: ${COMPOSE_FILE}"
 
@@ -72,8 +79,10 @@ if "<html" not in html.lower() and "<!doctype html" not in html.lower():
     raise SystemExit("mini app shell did not load")
 PY
 
-log "Verifying Alembic state..."
-compose exec -T events-web alembic -c backend/alembic.ini current --check-heads >/dev/null
+if [ "${SKIP_ALEMBIC}" != "true" ]; then
+    log "Verifying Alembic state..."
+    compose exec -T events-web alembic -c backend/alembic.ini current --check-heads >/dev/null
+fi
 
 log "Checking startup logs..."
 if compose logs --since 2m events-web bot | grep -Eiq 'traceback|telegram polling conflict detected|application startup failed'; then

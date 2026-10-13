@@ -14,6 +14,7 @@ from app.web.firebase_bridge import verified_email
 from app.web.flutter_auth import (
     create_flutter_token,
     require_flutter_user,
+    require_flutter_write_user,
     role_of,
 )
 from app.web.schemas import (
@@ -69,7 +70,7 @@ async def session_profile(
 
 @router.post("/telegram-link", response_model=TelegramLinkResponse)
 async def create_telegram_link(
-    user: User = Depends(require_flutter_user),
+    user: User = Depends(require_flutter_write_user),
 ) -> TelegramLinkResponse:
     claims = getattr(user, "firebase_claims", None)
     if claims is None:

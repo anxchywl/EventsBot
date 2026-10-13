@@ -2,12 +2,15 @@ import asyncio
 import json
 import os
 import unittest
+from types import SimpleNamespace
 from urllib.parse import urlsplit
+from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("MINIAPP_SESSION_TTL_SECONDS", "86400")
 
 from app.web.main import web_app  # noqa: E402
+from app.web.flutter_auth import require_flutter_user  # noqa: E402
 from app.web.realtime import (  # noqa: E402
     publish_miniapp_event,
     publish_review_deleted,
@@ -22,6 +25,7 @@ async def _asgi_request(
     headers: dict[str, str] | None = None,
     body: bytes = b"",
     content_type: str = "application/json",
+    chunks=None,
 ) -> tuple[int, bytes]:
     sent: list[dict] = []
     parsed = urlsplit(target)
@@ -46,6 +50,8 @@ async def _asgi_request(
     }
 
     async def receive():
+        if chunks is not None:
+            return next(chunks)
         return {"type": "http.request", "body": body, "more_body": False}
 
     async def send(message):
@@ -63,6 +69,81 @@ async def _asgi_request(
         if message["type"] == "http.response.body"
     )
     return status_code, response_body
+
+
+def test_body_limit_stops_reading_at_the_first_oversized_chunk():
+    for method, path, limit in (
+        ("POST", "/api/events", 150_000),
+        ("POST", "/api/flutter/auth/login", 150_000),
+        ("POST", "/internal/v1/account-events", 150_000),
+        ("DELETE", "/api/flutter/events/42", 150_000),
+        ("GET", "/", 150_000),
+        ("POST", "/api/flutter/events/cover", 5_000_000 + 16_384),
+    ):
+
+        def chunks():
+            yield {"type": "http.request", "body": b"x" * limit, "more_body": True}
+            yield {"type": "http.request", "body": b"x", "more_body": True}
+            raise AssertionError("body reading continued past the limit")
+
+        status, body = asyncio.run(
+            _asgi_request(
+                method, path, chunks=chunks(), headers={"Content-Length": "1"}
+            )
+        )
+        assert status == 413, (method, path)
+        assert json.loads(body) == {"detail": "Request body too large"}
+
+
+def test_flutter_mutations_check_current_token_email_and_leave_reads_open():
+    user = SimpleNamespace(
+        id=7,
+        role="admin",
+        telegram_id=-7,
+        first_name=None,
+        is_verified=True,
+        firebase_claims=SimpleNamespace(
+            email_verified=False, email="student@example.edu"
+        ),
+    )
+
+    async def session_user():
+        return user
+
+    with (
+        patch.dict(web_app.dependency_overrides, {require_flutter_user: session_user}),
+        patch("app.web.main._rl", new_callable=AsyncMock),
+    ):
+        for verified, email in ((False, "student@example.edu"), (True, None)):
+            user.firebase_claims.email_verified = verified
+            user.firebase_claims.email = email
+            for method, path in (
+                ("POST", "/api/flutter/events"),
+                ("POST", "/api/flutter/events/42/resubmit"),
+                ("POST", "/api/flutter/events/42/cancel"),
+                ("DELETE", "/api/flutter/events/42"),
+                ("PATCH", "/api/flutter/events/42"),
+                ("PATCH", "/api/flutter/events/42/status"),
+                ("POST", "/api/flutter/events/cover"),
+                ("POST", "/api/flutter/auth/telegram-link"),
+            ):
+                status, body = asyncio.run(_asgi_request(method, path, body=b"{}"))
+                assert status == 403, (method, path, body)
+                assert json.loads(body)["detail"] == "Verified email required"
+
+        status, _ = asyncio.run(_asgi_request("GET", "/api/flutter/auth/session"))
+        assert status == 200
+
+        user.firebase_claims.email = "student@example.edu"
+        status, _ = asyncio.run(
+            _asgi_request("POST", "/api/flutter/events", body=b"{}")
+        )
+        assert status == 422
+        user.role = "user"
+        status, _ = asyncio.run(
+            _asgi_request("PATCH", "/api/flutter/events/42/status", body=b"{}")
+        )
+        assert status == 403
 
 
 class FastAPIEndpointSecurityTest(unittest.TestCase):

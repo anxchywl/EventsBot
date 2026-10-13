@@ -7,12 +7,14 @@ import pytest
 from fastapi import HTTPException
 from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
+from smtplib import SMTPRecipientsRefused
 
 from app.models.user import User
 from app.models.event import Event
 from app.config import Settings
 from app.web.auth import MiniAppUser
 from app.web.schemas import UserResendRequest, UserVerifyRequest
+from app.services import email as mail
 
 
 @pytest.fixture
@@ -26,6 +28,81 @@ def mock_settings():
         bot_webhook_url="http://test",
         miniapp_url="http://test",
     )
+
+
+@pytest.mark.parametrize(
+    "send", [mail.send_verification_email, mail.send_password_reset_email]
+)
+def test_smtp_logs_omit_recipient_and_provider_error(send, caplog, mock_settings):
+    address = "student@example.edu"
+    smtp_settings = mock_settings.model_copy(update={"email_host": "smtp.example.edu"})
+    with (
+        patch.object(mail, "get_settings", return_value=smtp_settings),
+        patch.object(mail.smtplib, "SMTP") as smtp_client,
+        caplog.at_level("INFO", logger=mail.logger.name),
+    ):
+        smtp = smtp_client.return_value.__enter__.return_value
+        send(address, "123456")
+        assert smtp.send_message.call_args.args[0]["To"] == address
+
+        smtp.send_message.side_effect = SMTPRecipientsRefused({address: (550, address)})
+        with pytest.raises(RuntimeError, match="SMTP error"):
+            send(address, "123456")
+
+    assert address not in caplog.text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("action", ["Archive", "Restore"])
+async def test_admin_event_action_rechecks_admin_with_stale_state(
+    mock_settings, action
+):
+    from app.handlers import admin_panel
+
+    message = SimpleNamespace(from_user=SimpleNamespace(id=2), text=action)
+    state = SimpleNamespace(
+        get_data=AsyncMock(return_value={"manage_event_id": 10, "is_admin_edit": True})
+    )
+    session = AsyncMock()
+    with (
+        patch.object(admin_panel, "get_settings", return_value=mock_settings),
+        patch.object(admin_panel, "upsert_user_from_telegram") as upsert,
+        patch.object(admin_panel, "acquire_event_lock") as acquire,
+    ):
+        upsert.return_value = User(id=2, role="user")
+        await admin_panel.process_admin_archive_restore_event(message, session, state)
+
+    state.get_data.assert_not_awaited()
+    acquire.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("action", ["reject", "changes"])
+async def test_moderation_reason_buttons_recheck_admin(mock_settings, action):
+    from app.handlers import moderation
+
+    handler = getattr(moderation, f"process_{action}_button")
+    callback = SimpleNamespace(
+        from_user=SimpleNamespace(id=2),
+        data=f"mod_{action}_10",
+        message=SimpleNamespace(answer=AsyncMock()),
+        answer=AsyncMock(),
+    )
+    state = AsyncMock()
+    with (
+        patch.object(moderation, "get_settings", return_value=mock_settings),
+        patch.object(moderation, "check_bot_rate_limit", return_value=True),
+        patch.object(
+            moderation,
+            "upsert_user_from_telegram",
+            return_value=User(id=2, role="user"),
+        ),
+    ):
+        await handler(callback, state, session=AsyncMock())
+
+    callback.answer.assert_awaited_once_with("Unauthorized.", show_alert=True)
+    callback.message.answer.assert_not_awaited()
+    state.set_state.assert_not_awaited()
 
 
 @pytest.mark.anyio

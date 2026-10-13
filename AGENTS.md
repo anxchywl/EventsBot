@@ -73,9 +73,11 @@ Web flow: auth dependency → route → services and SQLAlchemy → PostgreSQL
   returns false or the retry also returns 401, expire the Events session.
 - The production Flutter identity adapter uses `numer_identity` in
   `backend/app/web/firebase_bridge.py`. Enable it with
-  `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID`. Outside debug it also
+  `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID`. Outside development it also
   requires `ACCOUNT_EVENTS_SECRET`. The backend refuses Flutter development
-  flags, including native Flutter authentication, unless `LOG_LEVEL=DEBUG`.
+  flags, including native Flutter authentication, unless `APP_ENV=development`.
+  NUmer users can read with any valid token. Flutter writes require a verified
+  email claim in the current token.
   Telegram and university email remain separate Mini App sign-in methods.
 - `backend/app/web/routers/account_events.py` accepts signed account events and
   records processed event IDs so delivery is idempotent. `account.disabled`
@@ -172,10 +174,6 @@ Rules:
   and a lowercase imperative subject with no trailing period.
 - No issue or ticket numbers unless asked.
 - Use a subject line only, with no trailers.
-
-## Known debt
-
-- A second 401 on a realtime reconnect can trigger another refresh instead of expiring the session. [flutter_events/lib/core/realtime_updates.dart:107](flutter_events/lib/core/realtime_updates.dart#L107)
 
 ## What Not To Do
 

@@ -35,6 +35,7 @@ async def start_firebase_bridge(settings: Settings) -> None:
         project_id=settings.firebase_project_id,
         key_source=key_source,
         roles_claim=settings.firebase_roles_claim,
+        # writes check the email claim after authentication so reads stay available
         require_verified_email=False,
     )
 

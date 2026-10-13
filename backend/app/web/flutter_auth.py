@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
-from app.web.firebase_bridge import try_firebase_user
+from app.web.firebase_bridge import try_firebase_user, verified_email
 
 FLUTTER_JWT_ALGORITHM = "HS256"
 FLUTTER_JWT_ISSUER = "nu-events-flutter"
@@ -53,7 +53,7 @@ def decode_flutter_token(token: str) -> dict:
     )
 
 
-# firebase bridge first, then native tokens only in a debug backend
+# firebase bridge first, then native tokens only in development
 async def require_flutter_user(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
@@ -104,3 +104,19 @@ async def require_flutter_admin(
     if not is_admin(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions")
     return user
+
+
+async def require_flutter_write_user(
+    user: User = Depends(require_flutter_user),
+) -> User:
+    # native development accounts have no standalone email verification flow
+    claims = getattr(user, "firebase_claims", None)
+    if claims is not None and verified_email(claims) is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Verified email required")
+    return user
+
+
+async def require_flutter_write_admin(
+    user: User = Depends(require_flutter_write_user),
+) -> User:
+    return await require_flutter_admin(user)

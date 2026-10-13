@@ -20,8 +20,8 @@ log() { echo "$(date -Iseconds) $*"; }
 
 run_once() {
     ts=$(date +%Y%m%d-%H%M%S)
-    out="$BACKUP_DIR/events_bot-$ts.dump"
-    tmp="$out.partial"
+    tmp=$(mktemp "$BACKUP_DIR/events_bot-$ts.partial.XXXXXX") || return 1
+    out="$BACKUP_DIR/events_bot-$ts-${tmp##*.}.dump"
 
     # -Fc keeps selective restore available via pg_restore. Written to .partial
     # first so a crash mid-dump cannot leave a truncated file sitting there
@@ -40,8 +40,7 @@ run_once() {
         return 1
     fi
 
-    mv "$tmp" "$out"
-    chmod 600 "$out"
+    mv "$tmp" "$out" || return 1
     log "backup ok: $(basename "$out") ($(du -h "$out" | cut -f1))"
 
     # Prune only after a new dump has been written and verified, so a failing
@@ -51,7 +50,7 @@ run_once() {
 
     # Leave any interrupted dumps from a previous crash behind rather than
     # accumulating them forever.
-    find "$BACKUP_DIR" -maxdepth 1 -name '*.partial' -mmin +120 -delete 2>/dev/null || true
+    find "$BACKUP_DIR" -maxdepth 1 -name '*.partial*' -mmin +120 -delete 2>/dev/null || true
     return 0
 }
 

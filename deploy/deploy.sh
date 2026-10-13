@@ -4,7 +4,6 @@ set -euo pipefail
 COMPOSE_FILE="${COMPOSE_FILE:-docker/docker-compose.prod.yml}"
 COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-events_bot}"
 ENV_FILE="${ENV_FILE:-.env}"
-PREVIOUS_REF="${DEPLOY_PREVIOUS_REF:-}"
 ROLLBACK_ENABLED="${ROLLBACK_ENABLED:-true}"
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
@@ -21,8 +20,13 @@ done
 [ -f "${ENV_FILE}" ] || err "Environment file not found: ${ENV_FILE}"
 
 CURRENT_REF=$(git rev-parse HEAD)
-if [ -z "${PREVIOUS_REF}" ]; then
-    PREVIOUS_REF=$(git rev-parse HEAD~1 2>/dev/null || true)
+DEPLOYED_REF_FILE=$(git rev-parse --git-path "events-deployed-${COMPOSE_PROJECT_NAME}")
+PREVIOUS_REF="${DEPLOY_PREVIOUS_REF:-}"
+if [ -f "${DEPLOYED_REF_FILE}" ]; then
+    PREVIOUS_REF=$(<"${DEPLOYED_REF_FILE}")
+fi
+if [ -n "${PREVIOUS_REF}" ]; then
+    PREVIOUS_REF=$(git rev-parse --verify "${PREVIOUS_REF}^{commit}")
 fi
 
 COMPOSE_ARGS=(-p "${COMPOSE_PROJECT_NAME}" -f "${COMPOSE_FILE}")
@@ -32,24 +36,39 @@ compose() {
     docker compose "${COMPOSE_ARGS[@]}" "$@"
 }
 
+record_deployed_ref() {
+    local pending_ref
+    pending_ref=$(mktemp "${DEPLOYED_REF_FILE}.XXXXXX")
+    printf '%s\n' "$1" > "${pending_ref}"
+    mv -f "${pending_ref}" "${DEPLOYED_REF_FILE}"
+}
+
+if [ ! -f "${DEPLOYED_REF_FILE}" ] && [ -n "${PREVIOUS_REF}" ] && [ "${PREVIOUS_REF}" != "${CURRENT_REF}" ]; then
+    record_deployed_ref "${PREVIOUS_REF}"
+fi
+
 rollback() {
     local exit_code="$1"
     local line_no="$2"
     trap - ERR
     log "Deployment failed at line ${line_no} with exit code ${exit_code}"
-    if [ "${ROLLBACK_ENABLED}" != "true" ] || [ -z "${PREVIOUS_REF}" ]; then
-        err "Rollback skipped because no previous ref is available"
+    if [ "${ROLLBACK_ENABLED}" != "true" ]; then
+        err "Rollback is disabled"
+    fi
+    if [ -z "${PREVIOUS_REF}" ] || [ "${PREVIOUS_REF}" = "${CURRENT_REF}" ]; then
+        err "Rollback skipped because no different deployed ref is available"
     fi
 
+    local healthcheck
+    healthcheck=$(<deploy/deploy-healthcheck.sh)
     log "Rolling back to ${PREVIOUS_REF}..."
     git checkout --quiet "${PREVIOUS_REF}"
     compose build
     compose up -d --remove-orphans
-    bash deploy/deploy-healthcheck.sh
+    bash -s -- --skip-alembic <<< "${healthcheck}"
+    record_deployed_ref "${PREVIOUS_REF}"
     err "Deployment rolled back to ${PREVIOUS_REF}; database migrations were not downgraded"
 }
-
-trap 'rollback "$?" "$LINENO"' ERR
 
 log "Deploying Events Bot ${CURRENT_REF} with ${COMPOSE_FILE}"
 
@@ -65,6 +84,11 @@ compose pull --quiet 2>/dev/null || true
 log "Building application images..."
 compose build
 
+log "Backing up PostgreSQL before migrations..."
+compose run --rm -T backup once
+
+trap 'rollback "$?" "$LINENO"' ERR
+
 log "Running database migrations..."
 compose run --rm events-web alembic -c backend/alembic.ini upgrade head
 
@@ -74,6 +98,7 @@ compose up -d --remove-orphans
 log "Running health verification..."
 bash deploy/deploy-healthcheck.sh
 
+record_deployed_ref "${CURRENT_REF}"
 trap - ERR
 log "Deployment complete."
 compose ps

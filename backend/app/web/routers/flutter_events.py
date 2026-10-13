@@ -63,7 +63,13 @@ from app.services.cover_storage import (
     stage_cover_bytes,
     validate_cover_bytes,
 )
-from app.web.flutter_auth import is_admin, require_flutter_admin, require_flutter_user
+from app.web.flutter_auth import (
+    is_admin,
+    require_flutter_admin,
+    require_flutter_user,
+    require_flutter_write_admin,
+    require_flutter_write_user,
+)
 from app.web.limiter import check_rate_limit
 from app.web.schemas import (
     FlutterCategoryItem,
@@ -200,7 +206,7 @@ def _serialize_event(event: Event) -> FlutterEventItem:
 @router.post("/cover")
 async def upload_cover(
     file: UploadFile = File(...),
-    user: User = Depends(require_flutter_user),
+    user: User = Depends(require_flutter_write_user),
 ) -> dict:
     await check_rate_limit(
         f"rate:flutter:{user.id}:cover_upload",
@@ -451,7 +457,7 @@ async def get_event(
 @router.post("", response_model=FlutterEventItem, status_code=201)
 async def submit_event(
     payload: FlutterEventCreate,
-    user: User = Depends(require_flutter_user),
+    user: User = Depends(require_flutter_write_user),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
     request_fingerprint: str | None = None
@@ -558,7 +564,7 @@ async def submit_event(
 async def resubmit_event(
     event_id: int,
     payload: FlutterEventResubmit,
-    user: User = Depends(require_flutter_user),
+    user: User = Depends(require_flutter_write_user),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
     event = await get_event_by_id(session, event_id)
@@ -814,7 +820,7 @@ async def _notify_reviewer_of_resubmission(session: AsyncSession, event: Event) 
 async def patch_event(
     event_id: int,
     payload: FlutterEventPatch,
-    user: User = Depends(require_flutter_admin),
+    user: User = Depends(require_flutter_write_admin),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
     event = await get_event_by_id(session, event_id)
@@ -886,7 +892,7 @@ async def patch_event(
 async def cancel_event(
     event_id: int,
     payload: FlutterEventCancel,
-    user: User = Depends(require_flutter_user),
+    user: User = Depends(require_flutter_write_user),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
     existing = await get_event_by_id(session, event_id)
@@ -936,7 +942,7 @@ async def cancel_event(
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_event(
     event_id: int,
-    user: User = Depends(require_flutter_user),
+    user: User = Depends(require_flutter_write_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     existing = await get_event_by_id(session, event_id)
@@ -974,7 +980,7 @@ async def delete_event(
 async def moderate_event(
     event_id: int,
     payload: FlutterEventStatusUpdate,
-    user: User = Depends(require_flutter_admin),
+    user: User = Depends(require_flutter_write_admin),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
     existing = await get_event_by_id(session, event_id)

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 import app.models  # noqa: F401
 from app.config import get_settings
@@ -140,18 +141,6 @@ async def rate_limit(request: Request, call_next):
     ):
         return await call_next(request)
 
-    # enforce body size limit on actual bytes, not client-supplied Content-Length
-    if request.method in {"POST", "PUT", "PATCH"}:
-        body = await request.body()
-        body_limit = 150_000
-        if request.url.path == "/api/flutter/events/cover":
-            body_limit = _settings.media_max_upload_bytes + 16_384
-        if len(body) > body_limit:
-            return JSONResponse(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                content={"detail": "Request body too large"},
-            )
-
     auth_header = request.headers.get("authorization")
     key = get_real_ip(request)
     if auth_header and auth_header.startswith("Bearer "):
@@ -264,6 +253,50 @@ async def rate_limit(request: Request, call_next):
             )
 
     return await call_next(request)
+
+
+class RequestBodyLimit:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = 150_000
+        if scope["path"] == "/api/flutter/events/cover":
+            limit = _settings.media_max_upload_bytes + 16_384
+
+        body: bytearray | None = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > limit:
+                response = JSONResponse(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    content={"detail": "Request body too large"},
+                )
+                await response(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        async def replay_body() -> Message:
+            nonlocal body
+            if body is None:
+                return await receive()
+            message = {"type": "http.request", "body": bytes(body), "more_body": False}
+            body = None
+            return message
+
+        await self.app(scope, replay_body, send)
+
+
+web_app.add_middleware(RequestBodyLimit)
 
 
 async def _rl(

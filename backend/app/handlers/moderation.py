@@ -213,14 +213,30 @@ def _get_moderation_reason_keyboard():
     return builder.as_markup(resize_keyboard=True)
 
 
+async def _authorize_reason_button(
+    callback: CallbackQuery, session: AsyncSession
+) -> bool:
+    if callback.from_user.id in get_settings().admin_ids:
+        return True
+    actor = await upsert_user_from_telegram(session, callback.from_user)
+    if actor.role == "admin":
+        return True
+    await callback.answer("Unauthorized.", show_alert=True)
+    return False
+
+
 # asks for a rejection reason
 # process reject button
 @router.callback_query(F.data.startswith("mod_reject_"))
-async def process_reject_button(callback: CallbackQuery, state: FSMContext):
+async def process_reject_button(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession
+):
     if not await check_bot_rate_limit(callback.from_user.id, "moderation", 120, 3600):
         await callback.answer(
             "Too many moderation actions. Try again later.", show_alert=True
         )
+        return
+    if not await _authorize_reason_button(callback, session):
         return
     event_id = int(callback.data.split("_")[2])
     await state.update_data(mod_event_id=event_id)
@@ -235,11 +251,15 @@ async def process_reject_button(callback: CallbackQuery, state: FSMContext):
 # asks for requested changes
 # process changes button
 @router.callback_query(F.data.startswith("mod_changes_"))
-async def process_changes_button(callback: CallbackQuery, state: FSMContext):
+async def process_changes_button(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession
+):
     if not await check_bot_rate_limit(callback.from_user.id, "moderation", 120, 3600):
         await callback.answer(
             "Too many moderation actions. Try again later.", show_alert=True
         )
+        return
+    if not await _authorize_reason_button(callback, session):
         return
     event_id = int(callback.data.split("_")[2])
     await state.update_data(mod_event_id=event_id)
