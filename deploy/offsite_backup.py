@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from configparser import ConfigParser, Error as ConfigError
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -34,7 +35,7 @@ def positive_count(name: str, default: str) -> int:
     return int(value)
 
 
-def stderr_tail(stderr: str | bytes) -> str:
+def stderr_tail(stderr: str | bytes, env: dict[str, str] | None = None) -> str:
     if isinstance(stderr, bytes):
         stderr = stderr.decode(errors="replace")
     stderr = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", stderr)
@@ -48,16 +49,21 @@ def stderr_tail(stderr: str | bytes) -> str:
             "BACKUP_S3_SECRET_ACCESS_KEY",
             "BACKUP_AGE_RECIPIENT",
             "BACKUP_AGE_IDENTITY_FILE",
-            "RESTORE_S3_ACCESS_KEY_ID",
-            "RESTORE_S3_SECRET_ACCESS_KEY",
-            "RESTORE_S3_SESSION_TOKEN",
+            "RESTORE_S3_CREDENTIALS_FILE",
+            "PGPASSWORD",
+        )
+    }
+    sensitive.update(
+        value
+        for name in (
             "AWS_ACCESS_KEY_ID",
             "AWS_SECRET_ACCESS_KEY",
             "AWS_SESSION_TOKEN",
             "AWS_SECURITY_TOKEN",
-            "PGPASSWORD",
         )
-    }
+        for environment in (os.environ, env or {})
+        if (value := environment.get(name))
+    )
     try:
         sensitive.add(urlsplit(os.environ.get("BACKUP_S3_ENDPOINT", "")).hostname or "")
     except ValueError:
@@ -80,7 +86,7 @@ def run(step: str, args: list[str], env: dict[str, str] | None = None) -> str:
             args, check=True, capture_output=True, text=True, env=env, timeout=900
         ).stdout
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        tail = stderr_tail(error.stderr or "")
+        tail = stderr_tail(error.stderr or "", env)
         detail = f": {tail}" if tail else ""
         raise OffsiteError(f"{step} failed{detail}") from None
     except (OSError, UnicodeError):
@@ -90,6 +96,25 @@ def run(step: str, args: list[str], env: dict[str, str] | None = None) -> str:
 def fingerprint(path: Path) -> tuple[int, str]:
     with path.open("rb") as file:
         return path.stat().st_size, hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def recovery_credentials() -> dict[str, str]:
+    config = ConfigParser(interpolation=None)
+    try:
+        with Path(required("RESTORE_S3_CREDENTIALS_FILE")).open() as file:
+            config.read_file(file)
+        profile = config["default"]
+        access_key = profile["aws_access_key_id"]
+        secret_key = profile["aws_secret_access_key"]
+        token = profile.get("aws_session_token")
+        if not access_key or not secret_key:
+            raise ValueError
+    except (OSError, ConfigError, KeyError, ValueError):
+        raise OffsiteError("invalid recovery credentials file") from None
+    credentials = {"AWS_ACCESS_KEY_ID": access_key, "AWS_SECRET_ACCESS_KEY": secret_key}
+    if token:
+        credentials["AWS_SESSION_TOKEN"] = token
+    return credentials
 
 
 class Storage:
@@ -102,15 +127,12 @@ class Storage:
             "--region",
             required("BACKUP_S3_REGION"),
         ]
-        credentials = "RESTORE" if recovery else "BACKUP"
         self.env = {
             key: value
             for key, value in os.environ.items()
             if not key.startswith("AWS_")
         }
         self.env.update(
-            AWS_ACCESS_KEY_ID=required(f"{credentials}_S3_ACCESS_KEY_ID"),
-            AWS_SECRET_ACCESS_KEY=required(f"{credentials}_S3_SECRET_ACCESS_KEY"),
             AWS_CONFIG_FILE=os.devnull,
             AWS_SHARED_CREDENTIALS_FILE=os.devnull,
             AWS_EC2_METADATA_DISABLED="true",
@@ -118,8 +140,13 @@ class Storage:
             AWS_REQUEST_CHECKSUM_CALCULATION="when_required",
             AWS_RESPONSE_CHECKSUM_VALIDATION="when_required",
         )
-        if recovery and (token := os.environ.get("RESTORE_S3_SESSION_TOKEN")):
-            self.env["AWS_SESSION_TOKEN"] = token
+        if recovery:
+            self.env.update(recovery_credentials())
+        else:
+            self.env.update(
+                AWS_ACCESS_KEY_ID=required("BACKUP_S3_ACCESS_KEY_ID"),
+                AWS_SECRET_ACCESS_KEY=required("BACKUP_S3_SECRET_ACCESS_KEY"),
+            )
 
     def call(self, step: str, *args: str) -> str:
         return run(step, [*self.command, *args], self.env)
@@ -228,7 +255,10 @@ def backup(source: Path, marker: Path) -> None:
             raise OffsiteError("download returned invalid LastModified") from None
         now = datetime.now(UTC)
         if now - modified > timedelta(hours=1):
-            print("BACKUP OFFSITE PRUNE SKIPPED: local clock is ahead of storage")
+            print(
+                "ERROR off-site backup: BACKUP OFFSITE PRUNE SKIPPED: local clock is ahead of storage",
+                file=sys.stderr,
+            )
         else:
             storage.prune(
                 key, (now - timedelta(days=days)).strftime(TIMESTAMP_FORMAT), keep

@@ -44,6 +44,27 @@ record_deployed_ref() {
     mv -f "${pending_ref}" "${DEPLOYED_REF_FILE}"
 }
 
+prune_release_images() {
+    # a same-ref redeploy cannot identify the previous distinct release
+    if [ -z "${PREVIOUS_REF}" ] || [ "${PREVIOUS_REF}" = "${CURRENT_REF}" ]; then
+        return 0
+    fi
+
+    local tags tag
+    if ! tags=$(docker image ls events-bot-web --format '{{.Tag}}'); then
+        log "WARNING: Could not list old Events web images" >&2
+        return 0
+    fi
+    while IFS= read -r tag; do
+        if [[ "${tag}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] &&
+            [ "${tag}" != "${CURRENT_REF}" ] && [ "${tag}" != "${PREVIOUS_REF}" ]; then
+            if ! docker image rm --no-prune "events-bot-web:${tag}"; then
+                log "WARNING: Could not remove old Events web image ${tag}" >&2
+            fi
+        fi
+    done <<< "${tags}"
+}
+
 if [ ! -f "${DEPLOYED_REF_FILE}" ] && [ -n "${PREVIOUS_REF}" ] && [ "${PREVIOUS_REF}" != "${CURRENT_REF}" ]; then
     record_deployed_ref "${PREVIOUS_REF}"
 fi
@@ -104,5 +125,6 @@ bash deploy/deploy-healthcheck.sh
 
 record_deployed_ref "${CURRENT_REF}"
 trap - ERR
+prune_release_images
 log "Deployment complete."
 compose ps

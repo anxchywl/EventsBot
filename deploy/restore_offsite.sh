@@ -50,6 +50,20 @@ stop_writers() {
     compose stop events-web bot backup
 }
 
+decrypt_dump() {
+    : "${BACKUP_AGE_IDENTITY_FILE:?set BACKUP_AGE_IDENTITY_FILE}"
+    [ -r "$BACKUP_AGE_IDENTITY_FILE" ] || fail 'the age identity file must be readable'
+    age --decrypt --identity "$BACKUP_AGE_IDENTITY_FILE" \
+        --output "$scratch/backup.dump" "$1"
+    postgres pg_restore --list < "$scratch/backup.dump" >/dev/null
+}
+
+shell_quote() {
+    printf "'"
+    printf '%s' "$1" | sed "s/'/'\\\\''/g"
+    printf "'"
+}
+
 if [ "$action" = prepare ] || [ "$action" = install ]; then
     [ -r "$env_file" ] || fail 'the production Compose environment file must be readable'
     ref_file=$(git -C "$repo" rev-parse --path-format=absolute --git-path "events-deployed-$project")
@@ -75,6 +89,8 @@ trap 'exit 143' TERM
 case "$action" in
     prepare)
         python3 "$repo/deploy/offsite_backup.py" download "$BACKUP_OBJECT_KEY" "$scratch/backup.age"
+        decrypt_dump "$scratch/backup.age"
+        rm -f "$scratch/backup.dump"
         live=$(live_database)
         case "$live" in
             ''|postgres|template0|template1|"$candidate"|"$previous")
@@ -151,13 +167,9 @@ PY
         live=$(live_database)
         [ "$(cat "$work/live-db")" = "$live" ] ||
             fail 'the live database name changed since prepare'
-        : "${BACKUP_AGE_IDENTITY_FILE:?set BACKUP_AGE_IDENTITY_FILE}"
-        [ -r "$BACKUP_AGE_IDENTITY_FILE" ] || fail 'the age identity file must be readable'
+        decrypt_dump "$work/backup.age"
 
         stop_writers
-        age --decrypt --identity "$BACKUP_AGE_IDENTITY_FILE" \
-            --output "$scratch/backup.dump" "$work/backup.age"
-        postgres pg_restore --list < "$scratch/backup.dump" >/dev/null
         postgres psql -X --dbname=postgres --set=ON_ERROR_STOP=1 --set=candidate="$candidate" <<'SQL'
 CREATE DATABASE :"candidate" TEMPLATE template0;
 SQL
@@ -171,6 +183,9 @@ SQL
 ALTER DATABASE :"live" RENAME TO :"previous";
 ALTER DATABASE :"candidate" RENAME TO :"live";
 SQL
-        printf '%s\n' 'Database swapped. Events services remain stopped.'
+        printf '%s\n' 'Database swapped. After offline verification, restart Events services:'
+        printf 'EVENTS_IMAGE_REF=%s docker compose --env-file %s -p %s -f %s up -d --no-deps --no-build --pull never events-web bot backup\n' \
+            "$(shell_quote "$EVENTS_IMAGE_REF")" "$(shell_quote "$env_file")" \
+            "$(shell_quote "$project")" "$(shell_quote "$compose_file")"
         ;;
 esac

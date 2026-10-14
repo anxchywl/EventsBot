@@ -1,11 +1,14 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 import yaml
@@ -52,7 +55,7 @@ def release(tmp_path):
     for name, script in {
         "git": """\
 case "$*" in
-    'rev-parse HEAD') echo candidate ;;
+    'rev-parse HEAD') echo "${TEST_CURRENT_REF:-candidate}" ;;
     'rev-parse --git-path '*) echo deployed-ref ;;
     'rev-parse --verify '*) printf '%s\\n' "${3%\\^\\{commit\\}}" ;;
     'rev-parse HEAD~1') echo wrong-parent ;;
@@ -76,6 +79,8 @@ case "$*" in
     *' redis sh -c '*) echo PONG ;;
     *' events-web python -') cat >/dev/null ;;
     *' logs --since 2m events-web bot') printf '%s\\n' "${STARTUP_LOG:-}" ;;
+    'image ls events-bot-web '*) printf '%s\\n' "${TEST_IMAGE_TAGS:-}" ;;
+    'image rm --no-prune '*) exit "${IMAGE_RM_EXIT:-0}" ;;
 esac
 """,
     }.items():
@@ -119,6 +124,35 @@ def test_deploy_backs_up_before_migration_and_records_healthy_ref(release):
     assert deployed_ref.read_text().strip() == "candidate"
 
 
+@pytest.mark.parametrize("remove_exit", ["0", "1"])
+def test_deploy_prunes_only_old_commit_tags_after_healthcheck(release, remove_exit):
+    deploy, deployed_ref = release
+    oldest, previous, current = (digit * 40 for digit in "abc")
+    deployed_ref.write_text(f"{previous}\n")
+    env = {
+        "TEST_CURRENT_REF": current,
+        "TEST_IMAGE_TAGS": "\n".join((oldest, previous, current, "local", "<none>")),
+        "IMAGE_RM_EXIT": remove_exit,
+    }
+
+    result, calls = deploy(**env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert deployed_ref.read_text().strip() == current
+    assert calls.index(" logs --since 2m events-web bot") < calls.index("image ls ")
+    assert [line for line in calls.splitlines() if line.startswith("image rm ")] == [
+        f"image rm --no-prune events-bot-web:{oldest}"
+    ]
+    assert ("Could not remove old Events web image" in result.stderr) == (
+        remove_exit == "1"
+    )
+
+    result, redeploy_calls = deploy(**env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert redeploy_calls.count("image ls ") == 1
+
+
 def test_failed_backup_stops_deploy_before_migration(release):
     deploy, deployed_ref = release
     deployed_ref.write_text("known-good\n")
@@ -127,6 +161,7 @@ def test_failed_backup_stops_deploy_before_migration(release):
     assert result.returncode != 0
     assert " upgrade head" not in calls
     assert "checkout " not in calls
+    assert "image ls " not in calls
     assert deployed_ref.read_text().strip() == "known-good"
 
 
@@ -525,6 +560,30 @@ def test_offsite_retention_keeps_newest_by_utc_key(offsite_backup, tmp_path, kee
     )
 
 
+@pytest.mark.parametrize(("retention", "pruned_ages"), [("", {31}), ("28", {29, 31})])
+def test_offsite_retention_checks_age_beyond_keep_floor(
+    offsite_backup, tmp_path, retention, pruned_ages
+):
+    backup, _, _ = offsite_backup
+    now = datetime.now(UTC)
+    keys = {
+        days: f"database/events_bot-{now - timedelta(days=days):%Y%m%d-%H%M%S}-a1b2c3.dump.age"
+        for days in (1, 29, 31)
+    }
+    objects = seed_objects(tmp_path, dict.fromkeys(keys.values(), now.isoformat()))
+
+    result = backup(BACKUP_REMOTE_KEEP="2", BACKUP_REMOTE_RETENTION_DAYS=retention)
+
+    assert "backup off-site verified" in result.stdout
+    assert set((tmp_path / "deleted").read_text().splitlines()) == {
+        OLD_KEY,
+        *(keys[days] for days in pruned_ages),
+    }
+    assert {days for days, key in keys.items() if (objects / key).is_file()} == (
+        keys.keys() - pruned_ages
+    )
+
+
 def test_clock_ahead_skips_pruning_after_verification(offsite_backup, tmp_path):
     backup, backups, _ = offsite_backup
     result = backup(
@@ -532,7 +591,7 @@ def test_clock_ahead_skips_pruning_after_verification(offsite_backup, tmp_path):
     )
 
     assert result.returncode == 0
-    assert "BACKUP OFFSITE PRUNE SKIPPED" in result.stdout
+    assert "ERROR off-site backup: BACKUP OFFSITE PRUNE SKIPPED" in result.stderr
     assert "backup off-site verified" in result.stdout
     assert (tmp_path / "calls").read_text().splitlines() == ["age", "cp", "get-object"]
     assert (tmp_path / "objects" / OLD_KEY).exists()
@@ -575,7 +634,11 @@ if command == "git":
 elif command == "aws":
     assert os.environ["AWS_ACCESS_KEY_ID"] == "<recovery-access>"
     assert os.environ["AWS_SECRET_ACCESS_KEY"] == "<recovery-secret>"
+    assert os.environ["AWS_SESSION_TOKEN"] == "<recovery-token>"
     assert args[args.index("--version-id") + 1] == "<object-version>"
+    if failure == "download":
+        sys.exit("denied: " + " ".join(os.environ[key] for key in
+                 ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")))
     Path(args[-1]).write_bytes(ciphertext)
     digest = "corrupt" if failure == "checksum" else hashlib.sha256(ciphertext).hexdigest()
     print(json.dumps({"ContentLength": len(ciphertext), "Metadata": {"sha256": digest}}))
@@ -584,6 +647,8 @@ elif command == "age":
     assert Path(args[-1]).read_bytes() == ciphertext
     Path(args[args.index("--output") + 1]).write_bytes(raw_dump)
     record("decrypt")
+    if failure in {"wrong key", "corrupt ciphertext"}:
+        sys.exit(failure)
 elif command == "node":
     assert Path.cwd() == Path(os.environ["NUMER_FUNCTIONS_DIR"])
     script = sys.stdin.read()
@@ -616,7 +681,11 @@ elif command == "docker":
         sys.stdout.buffer.write(raw_dump)
     elif "exec" in args and "pg_restore" in args:
         assert sys.stdin.buffer.read() == raw_dump
-        if "--list" not in args:
+        if "--list" in args:
+            record("check archive")
+            if failure == "invalid archive":
+                sys.exit(failure)
+        else:
             assert "--dbname=events_restore_candidate" in args
             assert {"--no-owner", "--exit-on-error", "--single-transaction"} <= set(args)
             record("stage dump")
@@ -647,15 +716,23 @@ def recovery(tmp_path, monkeypatch):
         command = tmp_path / name
         command.write_text(f"#!{sys.executable}\n{FAKE_RECOVERY}")
         command.chmod(0o755)
-    for name in ("production env", "private identity"):
+    for name in ("production's env", "private identity"):
         (tmp_path / name).touch()
+    credentials = tmp_path / "recovery credentials"
+    credentials.write_text(
+        "[default]\n"
+        "aws_access_key_id = <recovery-access>\n"
+        "aws_secret_access_key = <recovery-secret>\n"
+        "aws_session_token = <recovery-token>\n"
+    )
+    credentials.chmod(0o600)
     (tmp_path / "deployed-ref").write_text("known-good\n")
     functions = tmp_path / "functions checkout"
     functions.mkdir()
     for key, value in {
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "TEST_DIR": str(tmp_path),
-        "ENV_FILE": str(tmp_path / "production env"),
+        "ENV_FILE": str(tmp_path / "production's env"),
         "COMPOSE_PROJECT_NAME": "events_bot",
         "BACKUP_OBJECT_KEY": OLD_KEY,
         "BACKUP_OBJECT_VERSION_ID": "<object-version>",
@@ -665,8 +742,8 @@ def recovery(tmp_path, monkeypatch):
         "BACKUP_S3_REGION": "<region>",
         "BACKUP_S3_ACCESS_KEY_ID": "<backup-access>",
         "BACKUP_S3_SECRET_ACCESS_KEY": "<backup-secret>",
-        "RESTORE_S3_ACCESS_KEY_ID": "<recovery-access>",
-        "RESTORE_S3_SECRET_ACCESS_KEY": "<recovery-secret>",
+        "RESTORE_S3_CREDENTIALS_FILE": str(credentials),
+        "AWS_SESSION_TOKEN": "<unrelated-token>",
         "NUMER_FUNCTIONS_DIR": str(functions),
         "GCLOUD_PROJECT": "test-project",
     }.items():
@@ -697,13 +774,42 @@ def test_restore_uses_deployed_image_before_offline_database_swap(recovery):
         assert "caller-alive" in result.stdout
         assert result.returncode == 0, result.stdout + result.stderr
 
+    restart = next(
+        line
+        for line in result.stdout.splitlines()
+        if line.startswith("EVENTS_IMAGE_REF=")
+    )
+    assert shlex.split(restart) == [
+        "EVENTS_IMAGE_REF=abcdef0123456789abcdef0123456789abcdef01",
+        "docker",
+        "compose",
+        "--env-file",
+        os.environ["ENV_FILE"],
+        "-p",
+        "events_bot",
+        "-f",
+        str(DEPLOY_DIR.parent / "docker/docker-compose.prod.yml"),
+        "up",
+        "-d",
+        "--no-deps",
+        "--no-build",
+        "--pull",
+        "never",
+        "events-web",
+        "bot",
+        "backup",
+    ]
     assert (recovery.parent / "recovery-calls").read_text().splitlines() == [
+        "decrypt",
+        "check archive",
         "stop",
         "safety dump",
+        "check archive",
         "live ledger",
         "ledger",
-        "stop",
         "decrypt",
+        "check archive",
+        "stop",
         "create candidate",
         "stage dump",
         "image restore",
@@ -753,6 +859,67 @@ def test_restore_invalid_download_keeps_caller_alive_and_does_not_stop_services(
     assert "caller-alive" in result.stdout
     assert not (recovery.parent / "recovery-calls").exists()
     assert not list(recovery.glob(".restore.*"))
+
+
+@pytest.mark.parametrize(
+    "failure", ["wrong key", "corrupt ciphertext", "invalid archive"]
+)
+def test_restore_validates_snapshot_before_stopping_writers(
+    recovery, monkeypatch, failure
+):
+    monkeypatch.setenv("RESTORE_FAILURE", failure)
+
+    result = run_restore("prepare", recovery)
+
+    assert result.returncode != 0
+    assert failure in result.stderr
+    assert "stop" not in (recovery.parent / "recovery-calls").read_text().splitlines()
+    assert not list(recovery.iterdir())
+
+
+def test_recovery_storage_errors_redact_credentials_from_file(recovery, monkeypatch):
+    monkeypatch.setenv("RESTORE_FAILURE", "download")
+
+    result = run_restore("prepare", recovery)
+
+    assert result.returncode != 0
+    assert "download failed: denied: [redacted] [redacted] [redacted]" in result.stderr
+    assert not (recovery.parent / "recovery-calls").exists()
+
+
+def test_restore_checks_dump_revisions_before_migrations_or_replay(monkeypatch):
+    from alembic.config import Config
+    from sqlalchemy.engine import make_url
+
+    from app.services import restore_account_deletions as recovery
+
+    config = Config()
+    target_url = make_url("postgresql+asyncpg:///candidate")
+    revisions = ("unknown_revision",)
+    engine = MagicMock()
+    connection = engine.connect.return_value.__aenter__.return_value
+    connection.run_sync = AsyncMock(return_value=revisions)
+    engine.dispose = AsyncMock()
+    monkeypatch.setattr(recovery, "create_async_engine", Mock(return_value=engine))
+    check = Mock(side_effect=recovery.RestoreError("unknown revision"))
+    migrate = Mock()
+    current = Mock()
+    replay = AsyncMock()
+    monkeypatch.setattr(recovery, "check_dump_revisions", check)
+    monkeypatch.setattr(recovery.command, "upgrade", migrate)
+    monkeypatch.setattr(recovery.command, "current", current)
+    monkeypatch.setattr(recovery, "replay_deletions", replay)
+
+    with pytest.raises(recovery.RestoreError, match="unknown revision"):
+        asyncio.run(
+            recovery.restore(config, target_url, "test-issuer", ["deleted_test"])
+        )
+
+    check.assert_called_once_with(config, revisions)
+    migrate.assert_not_called()
+    current.assert_not_called()
+    replay.assert_not_awaited()
+    engine.dispose.assert_awaited_once()
 
 
 @pytest.mark.parametrize("revision", ["unknown_revision", "20261128_", None])

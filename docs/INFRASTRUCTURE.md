@@ -103,8 +103,9 @@ The GitHub Actions deployment connects to the configured server checkout and run
 4. runs `alembic upgrade head` using the new image
 5. starts or updates the Compose services without removing the existing containers first
 6. runs readiness and migration-head checks, then records the healthy commit in the checkout's Git metadata
+7. removes older per-commit web image tags after a healthy deployment with a known, different previous release
 
-Deployments build the web image as `events-bot-web:<commit>`. Keep the recorded deployed ref's image available locally for offline recovery.
+Deployments build the web image as `events-bot-web:<commit>`. Cleanup keeps the current and previous deployed commits for recovery and rollback. It skips same-commit redeploys and deployments without a known previous release. Docker removal is non-forced, and cleanup failures produce warnings after the deployment has succeeded.
 
 The application source is not modified to create cache-busting versions during deployment. Static URLs must be versioned by committed application behavior or image contents.
 
@@ -163,7 +164,7 @@ If migration, service startup or health verification fails, the script rebuilds 
 
 The backup service checks each scheduled and pre-deploy dump with `pg_restore --list` before moving it into `BACKUP_LOCAL_PATH`. `BACKUP_RETENTION_DAYS` controls local rotation and defaults to 14. The service encrypts each verified dump with age, uploads it under `database/`, then downloads the ciphertext and compares its byte count and SHA-256 with the original and the stored metadata.
 
-Remote pruning keeps the newest `BACKUP_REMOTE_KEEP` EventsBot dumps by UTC filename timestamp, regardless of age. Older dumps beyond that floor are eligible for deletion once they exceed `BACKUP_REMOTE_RETENTION_DAYS`. When the local clock is more than one hour ahead of the verified object's storage `LastModified`, the service prints `BACKUP OFFSITE PRUNE SKIPPED` and records the verified copy. Missing or invalid `LastModified` fails the off-site step before any deletion.
+Remote pruning keeps the newest `BACKUP_REMOTE_KEEP` EventsBot dumps by UTC filename timestamp, regardless of age. Older dumps beyond that floor are eligible for deletion once they exceed `BACKUP_REMOTE_RETENTION_DAYS`. When the local clock is more than one hour ahead of the verified object's storage `LastModified`, the service writes `ERROR off-site backup: BACKUP OFFSITE PRUNE SKIPPED` to stderr and still records the verified copy. Missing or invalid `LastModified` fails the off-site step before any deletion.
 
 ### Owner setup
 
@@ -193,11 +194,12 @@ An off-site failure emits `ERROR off-site backup` on stderr, with a short redact
 
 ### Restore an off-site dump
 
-Use the Events deployment checkout and the destination engine. Keep public ingress paused and suspend deploys and any external database writers throughout recovery. Use Docker Compose v2, Git, POSIX sh, Python 3.11 or newer, AWS CLI v2, and age on the recovery machine. The running PostgreSQL container supplies the matching PostgreSQL client tools. Use a new absolute path for the private workspace, with space for the ciphertext, the decrypted dump during install, and the optional safety dump. Allow room in PostgreSQL for both the live and restored databases.
+Use the Events deployment checkout and the destination engine. Suspend deploys and any external database writers throughout recovery. Public ingress can stay open during snapshot validation. Pause ingress after a successful `prepare` and keep it paused until service health has been verified after restart. Use Docker Compose v2, Git, POSIX sh, Python 3.11 or newer, AWS CLI v2, and age on the recovery machine. The running PostgreSQL container supplies the matching PostgreSQL client tools. Use a new absolute path for the private workspace, with space for the ciphertext, a temporary decrypted dump during `prepare` and `install`, and the optional safety dump. Allow room in PostgreSQL for both the live and restored databases.
 
 - The script uses the `events-deployed-<project>` Git metadata record, which is `events-deployed-events_bot` for the default project. Keep the corresponding `events-bot-web:<commit>` image from a deployment that includes the offline replay command. The script uses that image with pulling disabled. Set `ENV_FILE`, `COMPOSE_FILE`, or `COMPOSE_PROJECT_NAME` if the deployment uses overrides.
-- Export `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, and `BACKUP_OBJECT_KEY` for the chosen `database/…dump.age` object. The filename timestamp is UTC. Configure separate read-only recovery credentials through `RESTORE_S3_ACCESS_KEY_ID`, `RESTORE_S3_SECRET_ACCESS_KEY`, and, for temporary credentials, `RESTORE_S3_SESSION_TOKEN`. For a retained object version, also set `BACKUP_OBJECT_VERSION_ID` and allow that identity to read object versions.
-- Set `BACKUP_AGE_IDENTITY_FILE` to the offline key file for installation. Reserve `events_restore_candidate` and `events_restore_previous` in this cluster. Both names must be available before installation.
+- Export `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, and `BACKUP_OBJECT_KEY` for the chosen `database/…dump.age` object. The filename timestamp is UTC. For a retained object version, also set `BACKUP_OBJECT_VERSION_ID` and allow the recovery identity to read object versions.
+- Export `RESTORE_S3_CREDENTIALS_FILE` with the path to a separate read-only recovery credentials file. Create the file with mode `0600` outside the checkout. Use a private editor or a secret manager to populate the AWS INI `[default]` section with `aws_access_key_id`, `aws_secret_access_key`, and, for temporary credentials, `aws_session_token`. Pass only the path through the shell. Remove the temporary file after `prepare` succeeds.
+- Set `BACKUP_AGE_IDENTITY_FILE` to the offline key file for both `prepare` and `install`. Reserve `events_restore_candidate` and `events_restore_previous` in this cluster. Both names must be available before installation.
 
 Run each command as a separate process. Set `workspace` to the private path.
 
@@ -205,7 +207,7 @@ Run each command as a separate process. Set `workspace` to the private path.
 ./deploy/restore_offsite.sh prepare "$workspace"
 ```
 
-`prepare` checks the ciphertext's stored size and SHA-256, stops the web service, bot, and backup service, then saves a verified local safety dump and a private export of the live database's processed deletion IDs. If the old database is unreadable, set `EVENTS_SKIP_PRE_RESTORE=1` and account for the missing live export during reconciliation. PostgreSQL itself must be running. The workspace keeps the encrypted recovery copy and records the live database name and deployed ref.
+`prepare` checks the ciphertext's stored size and SHA-256, decrypts it in temporary storage, and validates the archive with `pg_restore --list`. It removes the temporary plaintext before stopping the web service, bot, and backup service. It then saves a verified local safety dump and a private export of the live database's processed deletion IDs. If the old database is unreadable, set `EVENTS_SKIP_PRE_RESTORE=1` and account for the missing live export during reconciliation. PostgreSQL itself must be running. The workspace keeps the encrypted recovery copy and records the live database name and deployed ref. Use a fresh workspace path if snapshot validation fails and you need to retry.
 
 ### Replay NUmer account deletions
 
@@ -223,11 +225,11 @@ Set `NUMER_FUNCTIONS_DIR` to NUmer's `functions` directory with Node.js and its 
 ./deploy/restore_offsite.sh install "$workspace"
 ```
 
-1. The script confirms the deployed ref and live database name still match `prepare`. It keeps the writers stopped, decrypts the snapshot in temporary storage, verifies the archive, creates `events_restore_candidate` from `template0`, and restores the dump into it.
+1. The script confirms the deployed ref and live database name still match `prepare`. It decrypts the snapshot in temporary storage and verifies the archive again. It then ensures the writers are stopped, creates `events_restore_candidate` from `template0`, and restores the dump into it.
 2. The deployed web image reads the candidate's `alembic_version` and requires each recorded revision to appear in its own migration history before running `upgrade head`. It verifies the resulting migration head and the export's Firebase issuer, then replays missing deletion IDs through the same deletion transaction used by the account events handler. Events already processed in the snapshot are safe to include.
 3. With web, bot, backup and other database clients still disconnected, the script renames the live database to `events_restore_previous` and `events_restore_candidate` to the original live name in one PostgreSQL transaction. `POSTGRES_DB` stays the same. A failed rename rolls both changes back. The script removes the decrypted download and leaves ingress, web, bot, and backup paused.
 
-After a failed install, the candidate database may remain for inspection. Check which names exist before retrying. A successful swap keeps the old database under `events_restore_previous`; retain it and the private safety dump until the recovery owner accepts the result. While still offline, verify the database at the original live name has the expected migration head, event data and processed deletion IDs. Reconcile deletions that arrived during recovery before handing back the stack. Remove the private workspace when recovery is complete.
+After a failed install, the candidate database may remain for inspection. Check which names exist before retrying. A successful swap keeps the old database under `events_restore_previous`. Retain it and the private safety dump until the recovery owner accepts the result. While still offline, verify the database at the original live name has the expected migration head, event data and processed deletion IDs. Reconcile deletions that arrived during recovery. Run the restart command printed by `install` from the same directory, verify service health, and reopen ingress. Remove the private workspace when recovery is complete.
 
 ## Verification commands
 
