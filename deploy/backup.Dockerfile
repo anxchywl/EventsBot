@@ -1,6 +1,6 @@
 FROM postgres:16-alpine
 
-RUN apk add --no-cache age aws-cli
-COPY backup.sh /usr/local/bin/backup.sh
+RUN apk add --no-cache age aws-cli python3
+COPY backup.sh offsite_backup.py /usr/local/bin/
 
 ENTRYPOINT ["/usr/local/bin/backup.sh"]

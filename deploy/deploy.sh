@@ -20,6 +20,7 @@ done
 [ -f "${ENV_FILE}" ] || err "Environment file not found: ${ENV_FILE}"
 
 CURRENT_REF=$(git rev-parse HEAD)
+export EVENTS_IMAGE_REF="$CURRENT_REF"
 DEPLOYED_REF_FILE=$(git rev-parse --git-path "events-deployed-${COMPOSE_PROJECT_NAME}")
 PREVIOUS_REF="${DEPLOY_PREVIOUS_REF:-}"
 if [ -f "${DEPLOYED_REF_FILE}" ]; then
@@ -65,6 +66,7 @@ rollback() {
     cp deploy/deploy-healthcheck.sh "${healthcheck}"
     log "Rolling back to ${PREVIOUS_REF}..."
     git checkout --quiet "${PREVIOUS_REF}"
+    export EVENTS_IMAGE_REF="$PREVIOUS_REF"
     compose build
     compose up -d --remove-orphans
     bash "${healthcheck}" --skip-alembic </dev/null
@@ -81,7 +83,7 @@ log "Validating Compose configuration..."
 compose config --quiet
 
 log "Pulling base images..."
-compose pull --quiet 2>/dev/null || true
+compose pull --ignore-buildable --quiet 2>/dev/null || true
 
 log "Building application images..."
 compose build
