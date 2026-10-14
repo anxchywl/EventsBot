@@ -50,14 +50,17 @@ prune_release_images() {
         return 0
     fi
 
-    local tags tag
+    local tags tag recorded
+    # other compose projects on this host record their releases beside ours
+    recorded=$(cat "$(dirname "${DEPLOYED_REF_FILE}")"/events-deployed-* 2>/dev/null || true)
     if ! tags=$(docker image ls events-bot-web --format '{{.Tag}}'); then
         log "WARNING: Could not list old Events web images" >&2
         return 0
     fi
     while IFS= read -r tag; do
         if [[ "${tag}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] &&
-            [ "${tag}" != "${CURRENT_REF}" ] && [ "${tag}" != "${PREVIOUS_REF}" ]; then
+            [ "${tag}" != "${CURRENT_REF}" ] && [ "${tag}" != "${PREVIOUS_REF}" ] &&
+            ! grep -qxF "${tag}" <<< "${recorded}"; then
             if ! docker image rm --no-prune "events-bot-web:${tag}"; then
                 log "WARNING: Could not remove old Events web image ${tag}" >&2
             fi

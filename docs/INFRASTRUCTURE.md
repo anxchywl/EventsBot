@@ -103,7 +103,7 @@ The GitHub Actions deployment connects to the configured server checkout and run
 4. runs `alembic upgrade head` using the new image
 5. starts or updates the Compose services without removing the existing containers first
 6. runs readiness and migration-head checks, then records the healthy commit in the checkout's Git metadata
-7. removes older per-commit web image tags after a healthy deployment with a known, different previous release
+7. removes older per-commit web image tags after a healthy deployment with a known, different previous release, keeping any tag another Compose project in the same checkout recorded
 
 Deployments build the web image as `events-bot-web:<commit>`. Cleanup keeps the current and previous deployed commits for recovery and rollback. It skips same-commit redeploys and deployments without a known previous release. Docker removal is non-forced, and cleanup failures produce warnings after the deployment has succeeded.
 

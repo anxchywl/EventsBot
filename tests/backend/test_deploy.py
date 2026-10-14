@@ -153,6 +153,21 @@ def test_deploy_prunes_only_old_commit_tags_after_healthcheck(release, remove_ex
     assert redeploy_calls.count("image ls ") == 1
 
 
+def test_deploy_keeps_images_recorded_by_other_projects(release):
+    deploy, deployed_ref = release
+    other, previous, current = (digit * 40 for digit in "def")
+    deployed_ref.write_text(f"{previous}\n")
+    (deployed_ref.parent / "events-deployed-staging").write_text(f"{other}\n")
+
+    result, calls = deploy(
+        TEST_CURRENT_REF=current,
+        TEST_IMAGE_TAGS="\n".join((other, previous, current)),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "image rm " not in calls
+
+
 def test_failed_backup_stops_deploy_before_migration(release):
     deploy, deployed_ref = release
     deployed_ref.write_text("known-good\n")
