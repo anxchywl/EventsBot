@@ -448,6 +448,16 @@ class EventsLocalizationsKk extends EventsLocalizations {
       'NUmer сеансы аяқталды. Артқа оралып, Іс-шараларды қайта ашыңыз.';
 
   @override
+  String get networkUnavailableTitle => 'Байланыс жоқ';
+
+  @override
+  String get eventsUnavailableTitle => 'Іс-шаралар қолжетімсіз';
+
+  @override
+  String get eventsAccessDenied =>
+      'Тіркелгіңізде Іс-шараларға кіру рұқсаты жоқ.';
+
+  @override
   String get startFailed => 'Іс-шаралар ашылмады. Қайталап көріңіз.';
 
   @override

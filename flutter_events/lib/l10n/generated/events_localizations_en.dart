@@ -448,6 +448,15 @@ class EventsLocalizationsEn extends EventsLocalizations {
       'Your NUmer session has ended. Go back and open Events again.';
 
   @override
+  String get networkUnavailableTitle => 'No connection';
+
+  @override
+  String get eventsUnavailableTitle => 'Events unavailable';
+
+  @override
+  String get eventsAccessDenied => 'Your account can’t access Events.';
+
+  @override
   String get startFailed => 'Events could not start. Try again.';
 
   @override

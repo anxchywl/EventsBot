@@ -400,6 +400,89 @@ void main() {
     await AuthStore.clear();
   });
 
+  testWidgets('offline startup shows a connection error and can retry', (
+    tester,
+  ) async {
+    final host = FakeHost();
+    var attempts = 0;
+    setApiClientForTesting(
+      MockClient((request) async {
+        if (request.url.path != '/api/flutter/auth/session') {
+          return http.Response('[]', 200);
+        }
+        if (++attempts == 1) throw const SocketException('offline');
+        return _profile(17, 'user');
+      }),
+    );
+
+    await tester.pumpWidget(_hostApp(host.session));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No connection'), findsOneWidget);
+    expect(
+      find.text('No connection. Check your network and try again.'),
+      findsOneWidget,
+    );
+    expect(find.text('Session required'), findsNothing);
+    expect(host.expiryCalls, 0);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(attempts, 2);
+    expect(AuthStore.userId, 17);
+    expect(find.text('No connection'), findsNothing);
+    expect(host.expiryCalls, 0);
+    await tester.pumpWidget(const SizedBox());
+    await AuthStore.clear();
+  });
+
+  for (final (status, detail, message) in [
+    (403, 'Account suspended', 'Your account can’t access Events.'),
+    (500, 'Internal Server Error', 'Events could not start. Try again.'),
+    (503, 'Identity service unavailable', 'Events could not start. Try again.'),
+  ]) {
+    testWidgets('HTTP $status at startup shows Events unavailable', (
+      tester,
+    ) async {
+      final host = FakeHost();
+      var attempts = 0;
+      setApiClientForTesting(
+        MockClient((_) async {
+          attempts++;
+          return http.Response(jsonEncode({'detail': detail}), status);
+        }),
+      );
+
+      await tester.pumpWidget(_hostApp(host.session));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Events unavailable'), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text(detail), findsNothing);
+      expect(find.text('Session required'), findsNothing);
+      expect(host.expiryCalls, 0);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(find.text('Events unavailable'), findsOneWidget);
+      expect(host.expiryCalls, 0);
+    });
+  }
+
+  testWidgets('opening without a session shows Session required', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: _theme, home: const EventsFeature.standalone()),
+    );
+
+    expect(find.text('Session required'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+  });
+
   testWidgets('expired host session is reported once without a retry loop', (
     tester,
   ) async {
@@ -417,7 +500,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
+    expect(find.text('Signed out of Events'), findsOneWidget);
     expect(find.text(_expiredMessage), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
     expect(host.expiryCalls, 1);
     await tester.pump(const Duration(seconds: 1));
     expect(host.expiryCalls, 1);

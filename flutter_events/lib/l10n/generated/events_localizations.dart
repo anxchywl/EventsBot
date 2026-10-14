@@ -964,6 +964,24 @@ abstract class EventsLocalizations {
   /// **'Your NUmer session has ended. Go back and open Events again.'**
   String get sessionEndedBody;
 
+  /// No description provided for @networkUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection'**
+  String get networkUnavailableTitle;
+
+  /// No description provided for @eventsUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Events unavailable'**
+  String get eventsUnavailableTitle;
+
+  /// No description provided for @eventsAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account can’t access Events.'**
+  String get eventsAccessDenied;
+
   /// No description provided for @startFailed.
   ///
   /// In en, this message translates to:
