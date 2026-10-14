@@ -1,16 +1,22 @@
 import asyncio
+import json
 import os
 from datetime import date, time
 from pathlib import Path
+import subprocess
+import sys
+from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import delete, func, inspect, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
+from app.models.account_event import ProcessedAccountEvent
 from app.models.event import Event, EventCategory
 from app.models.user import User
 from app.services.account_deletion import REMOVED_USER_TELEGRAM_ID
@@ -112,3 +118,72 @@ def test_downgrade_refuses_while_the_removed_user_owns_events(alembic_config):
         assert asyncio.run(_state()) == (True, 1)
     finally:
         asyncio.run(_remove_removed_user_event())
+
+
+@pytest.fixture
+def recovery_database(monkeypatch):
+    live_url = make_url(TEST_DATABASE_URL)
+    database = f"restore_test_{uuid4().hex}"
+    target_url = live_url.set(database=database)
+
+    async def administer(statement):
+        engine = create_async_engine(
+            live_url.set(database="postgres"), isolation_level="AUTOCOMMIT"
+        )
+        try:
+            async with engine.connect() as connection:
+                await connection.exec_driver_sql(statement)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(administer(f'CREATE DATABASE "{database}"'))
+    try:
+        with monkeypatch.context() as config_env:
+            config_env.setenv(
+                "DATABASE_URL", target_url.render_as_string(hide_password=False)
+            )
+            get_settings.cache_clear()
+            command.upgrade(Config(str(ALEMBIC_INI)), PREVIOUS_REVISION)
+        yield live_url, target_url
+    finally:
+        get_settings.cache_clear()
+        asyncio.run(administer(f'DROP DATABASE "{database}" WITH (FORCE)'))
+
+
+def test_restore_migrates_and_replays_only_in_the_candidate(recovery_database):
+    live_url, target_url = recovery_database
+    event_id = f"deleted_{uuid4().hex}"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "app.services.restore_account_deletions",
+            target_url.database,
+        ],
+        env={
+            **os.environ,
+            "DATABASE_URL": live_url.render_as_string(hide_password=False),
+            "FIREBASE_PROJECT_ID": "test-project",
+        },
+        input=json.dumps(
+            {
+                "issuer": "https://securetoken.google.com/test-project",
+                "ids": [event_id],
+            }
+        ),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+
+    async def processed(url):
+        engine = create_async_engine(url)
+        try:
+            async with AsyncSession(engine) as session:
+                return await session.get(ProcessedAccountEvent, event_id) is not None
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(processed(target_url))
+    assert not asyncio.run(processed(live_url))

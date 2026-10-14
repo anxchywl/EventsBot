@@ -1,8 +1,11 @@
+from datetime import UTC, datetime, timedelta
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -14,10 +17,14 @@ DEPLOY_DIR = Path(__file__).resolve().parents[2] / "deploy"
 def test_production_backup_has_offsite_tools_and_environment():
     repo = DEPLOY_DIR.parent
     compose = yaml.safe_load((repo / "docker/docker-compose.prod.yml").read_text())
+    assert (
+        compose["services"]["events-web"]["image"]
+        == "events-bot-web:${EVENTS_IMAGE_REF:-local}"
+    )
     backup = compose["services"]["backup"]
     build = backup["build"]
     dockerfile = repo / "docker" / build["context"] / build["dockerfile"]
-    assert "RUN apk add --no-cache age aws-cli" in dockerfile.read_text()
+    assert "RUN apk add --no-cache age aws-cli python3" in dockerfile.read_text()
     for setting in (
         "BACKUP_AGE_RECIPIENT",
         "BACKUP_S3_ENDPOINT",
@@ -29,6 +36,8 @@ def test_production_backup_has_offsite_tools_and_environment():
         assert backup["environment"][setting] == "${" + setting + ":-}"
     retention_env = backup["environment"]["BACKUP_REMOTE_RETENTION_DAYS"]
     assert retention_env == "${BACKUP_REMOTE_RETENTION_DAYS:-30}"
+    assert backup["environment"]["BACKUP_REMOTE_KEEP"] == "${BACKUP_REMOTE_KEEP:-7}"
+    assert backup["mem_limit"] == "256m"
 
 
 @pytest.fixture
@@ -57,6 +66,7 @@ esac
         "docker": """\
 echo "$*" >> calls
 case "$*" in
+    *' build') echo "build ref $EVENTS_IMAGE_REF" >> calls ;;
     *' run --rm -T backup once') exit "${BACKUP_EXIT:-0}" ;;
     *' alembic -c backend/alembic.ini upgrade head') exit 0 ;;
     *' alembic -c backend/alembic.ini current --check-heads') exit "${HEADS_EXIT:-0}" ;;
@@ -105,6 +115,7 @@ def test_deploy_backs_up_before_migration_and_records_healthy_ref(release):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls.index(" run --rm -T backup once") < calls.index(" upgrade head")
+    assert "build ref candidate" in calls
     assert deployed_ref.read_text().strip() == "candidate"
 
 
@@ -134,6 +145,7 @@ def test_failed_head_check_rolls_back_to_last_healthy_ref(release):
 
     assert result.returncode != 0
     _, rollback_calls = calls.split("checkout known-good\n", 1)
+    assert "build ref known-good" in rollback_calls
     assert " exec -T postgres pg_isready " in rollback_calls
     assert " exec -T redis sh -c " in rollback_calls
     assert " exec -T events-web python -" in rollback_calls
@@ -194,78 +206,143 @@ def test_predeploy_dump_does_not_overwrite_scheduled_dump(tmp_path):
     assert all(dump.stat().st_mode & 0o777 == 0o600 for dump in dumps)
 
 
+OLD_KEY = "database/events_bot-20260101-000000-a1b2c3.dump.age"
+OTHER_KEY = "database/events_bot-20260101-000000-not-a-backup.dump.age"
+
+FAKE_AWS = r"""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+args = sys.argv[1:]
+assert args[:4] == ["--endpoint-url", "<endpoint>", "--region", "<region>"]
+assert os.environ["AWS_ACCESS_KEY_ID"] == "<access-key>"
+assert os.environ["AWS_SECRET_ACCESS_KEY"] == "<secret-key>"
+assert "AWS_SESSION_TOKEN" not in os.environ
+root = Path(os.environ["TEST_DIR"])
+objects = root / "objects"
+failure = os.environ["FAIL_STAGE"]
+service, operation = args[4:6]
+
+def option(name):
+    return args[args.index(name) + 1]
+
+with (root / "calls").open("a") as log:
+    print(operation, file=log)
+if failure == operation:
+    print("old diagnostic " * 50, file=sys.stderr)
+    sys.exit("request rejected: " + os.environ["TEST_PRIVATE_DETAIL"])
+
+if (service, operation) == ("s3", "cp"):
+    key = args[7].removeprefix("s3://<bucket>/")
+    (objects / key).write_bytes(Path(args[6]).read_bytes())
+    (root / "uploaded-name").write_text(Path(key).name)
+    (root / "checksum").write_text(option("--metadata").removeprefix("sha256="))
+elif operation == "get-object":
+    assert option("--bucket") == "<bucket>"
+    content = (objects / option("--key")).read_bytes()
+    Path(args[-1]).write_bytes(b"encrypted:bad!" if failure == "corrupt" else content)
+    fields = {
+        "ContentLength": len(content) - (failure == "size"),
+        "Metadata.sha256": "wrong" if failure == "metadata" else (root / "checksum").read_text(),
+        "LastModified": os.environ["TEST_LAST_MODIFIED"],
+    }
+    if "--query" in args:
+        query = option("--query")
+        assert query.startswith("[") and query.endswith("]")
+        values = [fields[name] for name in query[1:-1].split(", ")]
+        if option("--output") == "text":
+            print(chr(9).join(map(str, values)))
+        else:
+            assert option("--output") == "json"
+            print(json.dumps(values))
+    else:
+        print(json.dumps({"ContentLength": fields["ContentLength"],
+                          "Metadata": {"sha256": fields["Metadata.sha256"]},
+                          "LastModified": fields["LastModified"]}))
+elif operation == "list-objects-v2":
+    assert option("--bucket") == "<bucket>"
+    prefix = option("--prefix")
+    modified = json.loads((root / "last-modified").read_text())
+    entries = [
+        {"Key": path.relative_to(objects).as_posix(),
+         "LastModified": modified.get(path.relative_to(objects).as_posix(),
+                                      os.environ["TEST_LAST_MODIFIED"])}
+        for path in objects.rglob("*.age")
+        if path.relative_to(objects).as_posix().startswith(prefix)
+    ]
+    if "--query" in args:
+        query = option("--query")
+        cutoff = re.fullmatch(r"Contents\[\?LastModified < '([^']+)'\]\.\[Key\]", query)
+        if cutoff:
+            assert option("--output") == "text"
+            for entry in entries:
+                if entry["LastModified"] < cutoff[1]:
+                    print(entry["Key"])
+        else:
+            assert query == "Contents[].Key" and option("--output") == "json"
+            print(json.dumps([entry["Key"] for entry in entries]))
+    else:
+        print(json.dumps({"Contents": entries}))
+elif operation == "delete-object":
+    assert option("--bucket") == "<bucket>"
+    key = option("--key")
+    (objects / key).unlink()
+    with (root / "deleted").open("a") as log:
+        print(key, file=log)
+else:
+    sys.exit("unexpected storage operation")
+"""
+
+
+def seed_objects(root, entries):
+    objects = root / "objects"
+    (objects / "database").mkdir(parents=True, exist_ok=True)
+    for key in entries:
+        (objects / key).touch()
+    (root / "last-modified").write_text(json.dumps(entries))
+    return objects
+
+
 @pytest.fixture
 def offsite_backup(tmp_path):
     backups = tmp_path / "backups"
     scratch = tmp_path / "scratch"
     backups.mkdir()
     scratch.mkdir()
+    seed_objects(
+        tmp_path, {OLD_KEY: "2026-01-01T00:00:00Z", OTHER_KEY: "2026-01-01T00:00:00Z"}
+    )
     for name, script in {
-        "pg_dump": 'while [ "$1" != "-f" ]; do shift; done\nprintf dump > "$2"',
-        "pg_restore": 'test -s "$2" && [ "${FAIL_STAGE:-}" != dump ]',
-        "date": """\
-[ "$1" != "+%s" ] || { echo 1796040000; exit; }
-if [ "${2:-}" = "-d" ] && [ "$(uname -s)" = Darwin ]; then
-    exec /bin/date -u -r "${3#@}" "$4"
+        "pg_dump": """\
+if [ "${FAIL_STAGE:-}" = pg_dump ]; then
+    echo 'pg_dump: test diagnostic' >&2
+    exit 1
 fi
-exec /bin/date "$@"
+while [ "$1" != "-f" ]; do shift; done
+printf dump > "$2"
 """,
+        "pg_restore": 'test -s "$2" && [ "${FAIL_STAGE:-}" != dump ]',
         "age": """\
 echo age >> "$TEST_DIR/calls"
 [ "$1 $2 $3" = "--recipient <recipient> --output" ] || exit 2
-[ "${FAIL_STAGE:-}" != age ] || { echo "$TEST_PRIVATE_DETAIL" >&2; exit 1; }
-printf 'encrypted:' > "$4"
-cat "$5" >> "$4"
-""",
-        "aws": """\
-[ "$1 $2 $3 $4" = "--endpoint-url <endpoint> --region <region>" ] || exit 2
-[ "$AWS_ACCESS_KEY_ID $AWS_SECRET_ACCESS_KEY" = "<access-key> <secret-key>" ] || exit 2
-shift 4
-operation=$2
-echo "$operation" >> "$TEST_DIR/calls"
-[ "${FAIL_STAGE:-}" != "$operation" ] || {
-    echo "$TEST_PRIVATE_DETAIL" >&2
+[ "${FAIL_STAGE:-}" != age ] || {
+    printf 'old diagnostic %.0s' $(seq 1 50) >&2
+    printf 'request rejected: %s\n' "$TEST_PRIVATE_DETAIL" >&2
     exit 1
 }
-case "$1 $2" in
-    's3 cp')
-        case "$4" in "s3://<bucket>/database/events_bot-"*.dump.age) ;; *) exit 2 ;; esac
-        test "$5" = --metadata || exit 2
-        basename "$4" > "$TEST_DIR/uploaded-name"
-        cp "$3" "$TEST_DIR/object"
-        printf '%s' "${6#sha256=}" > "$TEST_DIR/checksum"
-        ;;
-    's3api get-object')
-        [ "$3 $4 $5 $6" = "--bucket <bucket> --key database/$(cat "$TEST_DIR/uploaded-name")" ] || exit 2
-        [ "$7 $8 $9 ${10}" = '--query [ContentLength, Metadata.sha256] --output text' ] || exit 2
-        cp "$TEST_DIR/object" "${11}"
-        size=$(wc -c < "$TEST_DIR/object")
-        checksum=$(cat "$TEST_DIR/checksum")
-        case "${FAIL_STAGE:-}" in
-            size) size=$((size - 1)) ;;
-            metadata) checksum=wrong ;;
-            corrupt) printf 'encrypted:bad!' > "${11}" ;;
-        esac
-        printf '%s\t%s\n' "$((size))" "$checksum"
-        ;;
-    's3api list-objects-v2')
-        [ "$3 $4 $5 $6" = "--bucket <bucket> --prefix database/events_bot-" ] || exit 2
-        printf '%s' "$8" > "$TEST_DIR/filter"
-        printf '%s\n' 'database/events_bot-20260101-000000-a1b2c3.dump.age' \
-            'database/events_bot-20260101-000000-not-a-backup.dump.age'
-        printf 'database/%s\n' "$(cat "$TEST_DIR/uploaded-name")"
-        ;;
-    's3api delete-object')
-        [ "$3 $4 $5" = "--bucket <bucket> --key" ] || exit 2
-        printf '%s\n' "$6" >> "$TEST_DIR/deleted"
-        ;;
-    *) exit 2 ;;
-esac
+printf 'encrypted:' > "$4"
+cat "$5" >> "$4"
 """,
     }.items():
         fake = tmp_path / name
         fake.write_text("#!/bin/sh\n" + script + "\n")
         fake.chmod(0o755)
+    aws = tmp_path / "aws"
+    aws.write_text(f"#!{sys.executable}\n{FAKE_AWS}")
+    aws.chmod(0o755)
 
     def backup(**overrides):
         return subprocess.run(
@@ -276,6 +353,7 @@ esac
                 "BACKUP_DIR": str(backups),
                 "BACKUP_RETENTION_DAYS": "14",
                 "BACKUP_REMOTE_RETENTION_DAYS": "",
+                "BACKUP_REMOTE_KEEP": "1",
                 "TMPDIR": str(scratch),
                 "POSTGRES_HOST": "database",
                 "POSTGRES_USER": "test",
@@ -286,8 +364,10 @@ esac
                 "BACKUP_S3_BUCKET": "<bucket>",
                 "BACKUP_S3_ACCESS_KEY_ID": "<access-key>",
                 "BACKUP_S3_SECRET_ACCESS_KEY": "<secret-key>",
+                "AWS_SESSION_TOKEN": "<unrelated-token>",
                 "TEST_DIR": str(tmp_path),
-                "TEST_PRIVATE_DETAIL": "<private storage detail>",
+                "TEST_PRIVATE_DETAIL": "<endpoint> <bucket> <access-key> <secret-key> <recipient>",
+                "TEST_LAST_MODIFIED": datetime.now(UTC).isoformat(),
                 "FAIL_STAGE": "",
                 **overrides,
             },
@@ -298,12 +378,9 @@ esac
     return backup, backups, scratch
 
 
-@pytest.mark.parametrize(
-    ("retention", "cutoff"),
-    [("", "2026-10-31T12:00:00"), ("7", "2026-11-23T12:00:00")],
-)
+@pytest.mark.parametrize("retention", ["", "7"])
 def test_backup_encrypts_verifies_and_rotates_offsite(
-    offsite_backup, tmp_path, retention, cutoff
+    offsite_backup, tmp_path, retention
 ):
     backup, backups, scratch = offsite_backup
     result = backup(BACKUP_REMOTE_RETENTION_DAYS=retention)
@@ -313,7 +390,7 @@ def test_backup_encrypts_verifies_and_rotates_offsite(
     (dump,) = backups.glob("events_bot-*.dump")
     assert dump.read_bytes() == b"dump"
     assert (tmp_path / "uploaded-name").read_text().strip() == dump.name + ".age"
-    ciphertext = (tmp_path / "object").read_bytes()
+    ciphertext = (tmp_path / "objects/database" / (dump.name + ".age")).read_bytes()
     assert ciphertext == b"encrypted:dump"
     assert (tmp_path / "checksum").read_text() == hashlib.sha256(ciphertext).hexdigest()
     assert (tmp_path / "calls").read_text().splitlines() == [
@@ -323,10 +400,9 @@ def test_backup_encrypts_verifies_and_rotates_offsite(
         "list-objects-v2",
         "delete-object",
     ]
-    retention_filter = (tmp_path / "filter").read_text()
-    assert retention_filter == f"Contents[?LastModified < '{cutoff}'].[Key]"
-    deleted = (tmp_path / "deleted").read_text().splitlines()
-    assert deleted == ["database/events_bot-20260101-000000-a1b2c3.dump.age"]
+    assert (tmp_path / "deleted").read_text().splitlines() == [OLD_KEY]
+    assert not (tmp_path / "objects" / OLD_KEY).exists()
+    assert (tmp_path / "objects" / OTHER_KEY).exists()
     assert not list(scratch.iterdir())
     assert (backups / "offsite" / "verified").is_file()
 
@@ -336,6 +412,8 @@ def test_backup_encrypts_verifies_and_rotates_offsite(
     [
         ("missing", "configuration incomplete"),
         ("retention", "invalid BACKUP_REMOTE_RETENTION_DAYS"),
+        ("keep", "invalid BACKUP_REMOTE_KEEP"),
+        ("last-modified", "invalid LastModified"),
         ("age", "encryption failed"),
         ("cp", "upload failed"),
         ("get-object", "download failed"),
@@ -358,6 +436,10 @@ def test_offsite_failure_preserves_local_rotation_and_reports_failure(
         overrides["BACKUP_S3_ENDPOINT"] = ""
     if stage == "retention":
         overrides["BACKUP_REMOTE_RETENTION_DAYS"] = "0"
+    if stage == "keep":
+        overrides["BACKUP_REMOTE_KEEP"] = "0"
+    if stage == "last-modified":
+        overrides["TEST_LAST_MODIFIED"] = "invalid"
 
     result = backup(**overrides)
 
@@ -365,12 +447,23 @@ def test_offsite_failure_preserves_local_rotation_and_reports_failure(
     assert "ERROR off-site backup" in result.stderr
     assert message in result.stderr
     assert "backup off-site verified" not in result.stdout
-    assert "<private storage detail>" not in result.stdout + result.stderr
+    for private in (
+        "<endpoint>",
+        "<bucket>",
+        "<access-key>",
+        "<secret-key>",
+        "<recipient>",
+    ):
+        assert private not in result.stdout + result.stderr
+    if stage in {"age", "cp", "get-object", "list-objects-v2", "delete-object"}:
+        assert "request rejected:" in result.stderr
+        assert "[redacted]" in result.stderr
+        assert len(result.stderr.strip()) < 350
     assert not old.exists()
     assert len(list(backups.iterdir())) == 1
     assert not list(scratch.iterdir())
     assert not (tmp_path / "deleted").exists()
-    if stage in {"missing", "retention"}:
+    if stage in {"missing", "retention", "keep"}:
         assert not (tmp_path / "calls").exists()
 
 
@@ -398,3 +491,290 @@ def test_offsite_failure_does_not_refresh_monitor_marker(offsite_backup):
     assert result.returncode == 0
     assert "ERROR off-site backup" in result.stderr
     assert marker.stat().st_mtime == 123
+
+
+@pytest.mark.parametrize("keep", ["", "3"])
+def test_offsite_retention_keeps_newest_by_utc_key(offsite_backup, tmp_path, keep):
+    backup, _, _ = offsite_backup
+    old = [
+        f"database/events_bot-202601{day:02d}-000000-a1b2c3.dump.age"
+        for day in range(2, 10)
+    ]
+    recent = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y%m%d-%H%M%S")
+    recent_key = f"database/events_bot-{recent}-a1b2c3.dump.age"
+    objects = seed_objects(
+        tmp_path,
+        {
+            **{key: "2026-01-01T00:00:00Z" for key in reversed(old)},
+            OLD_KEY: "2026-01-01T00:00:00Z",
+            OTHER_KEY: "2026-01-01T00:00:00Z",
+            recent_key: "2026-01-01T00:00:00Z",
+        },
+    )
+
+    result = backup(BACKUP_REMOTE_KEEP=keep)
+
+    assert "backup off-site verified" in result.stdout
+    count = int(keep or 7) - 2
+    assert set((tmp_path / "deleted").read_text().splitlines()) == {
+        OLD_KEY,
+        *old[:-count],
+    }
+    assert all(
+        (objects / key).is_file() for key in [OTHER_KEY, recent_key, *old[-count:]]
+    )
+
+
+def test_clock_ahead_skips_pruning_after_verification(offsite_backup, tmp_path):
+    backup, backups, _ = offsite_backup
+    result = backup(
+        TEST_LAST_MODIFIED=(datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    )
+
+    assert result.returncode == 0
+    assert "BACKUP OFFSITE PRUNE SKIPPED" in result.stdout
+    assert "backup off-site verified" in result.stdout
+    assert (tmp_path / "calls").read_text().splitlines() == ["age", "cp", "get-object"]
+    assert (tmp_path / "objects" / OLD_KEY).exists()
+    assert (backups / "offsite" / "verified").is_file()
+
+
+def test_pg_dump_stderr_is_logged(offsite_backup):
+    backup, _, _ = offsite_backup
+    result = backup(FAIL_STAGE="pg_dump")
+
+    assert result.returncode != 0
+    assert "pg_dump: test diagnostic" in result.stderr
+
+
+FAKE_RECOVERY = """\
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+command = Path(sys.argv[0]).name
+args = sys.argv[1:]
+root = Path(os.environ["TEST_DIR"])
+failure = os.environ.get("RESTORE_FAILURE")
+raw_dump = b"mock custom dump"
+ciphertext = b"cipher:" + raw_dump
+
+def record(message):
+    with (root / "recovery-calls").open("a") as log:
+        print(message, file=log)
+
+if command == "git":
+    if "--git-path" in args:
+        assert args[-1] == "events-deployed-events_bot"
+        print(root / "deployed-ref")
+    else:
+        assert args[-1] == "known-good^{commit}"
+        print("abcdef0123456789abcdef0123456789abcdef01")
+elif command == "aws":
+    assert os.environ["AWS_ACCESS_KEY_ID"] == "<recovery-access>"
+    assert os.environ["AWS_SECRET_ACCESS_KEY"] == "<recovery-secret>"
+    assert args[args.index("--version-id") + 1] == "<object-version>"
+    Path(args[-1]).write_bytes(ciphertext)
+    digest = "corrupt" if failure == "checksum" else hashlib.sha256(ciphertext).hexdigest()
+    print(json.dumps({"ContentLength": len(ciphertext), "Metadata": {"sha256": digest}}))
+elif command == "age":
+    assert args[args.index("--identity") + 1] == os.environ["BACKUP_AGE_IDENTITY_FILE"]
+    assert Path(args[-1]).read_bytes() == ciphertext
+    Path(args[args.index("--output") + 1]).write_bytes(raw_dump)
+    record("decrypt")
+elif command == "node":
+    assert Path.cwd() == Path(os.environ["NUMER_FUNCTIONS_DIR"])
+    script = sys.stdin.read()
+    assert ".where('type', '==', 'account.deleted')" in script
+    assert "event.get('issuer')" in script and "event.get('subject')" in script
+    assert "GCLOUD_PROJECT" in script
+    print(json.dumps({"issuer": "https://securetoken.google.com/test-project",
+                      "ids": ["deleted_numer", "deleted_live"]}))
+    record("ledger")
+elif command == "docker":
+    assert args[0] == "compose"
+    assert os.environ["EVENTS_IMAGE_REF"] == "abcdef0123456789abcdef0123456789abcdef01"
+    assert args[args.index("--env-file") + 1] == os.environ["ENV_FILE"]
+    if "stop" in args:
+        assert args[-3:] == ["events-web", "bot", "backup"]
+        record("stop")
+    elif "run" in args:
+        assert {"--no-deps", "--pull", "never", "-T"} <= set(args)
+        assert args[-5:] == ["events-web", "python", "-m",
+                             "app.services.restore_account_deletions", "events_restore_candidate"]
+        assert json.load(sys.stdin) == {
+            "issuer": "https://securetoken.google.com/test-project",
+            "ids": ["deleted_live", "deleted_numer"],
+        }
+        record("image restore")
+        if failure == "image":
+            sys.exit("restore image rejected dump")
+    elif "exec" in args and "pg_dump" in args:
+        record("safety dump")
+        sys.stdout.buffer.write(raw_dump)
+    elif "exec" in args and "pg_restore" in args:
+        assert sys.stdin.buffer.read() == raw_dump
+        if "--list" not in args:
+            assert "--dbname=events_restore_candidate" in args
+            assert {"--no-owner", "--exit-on-error", "--single-transaction"} <= set(args)
+            record("stage dump")
+    elif "exec" in args and "psql" in args:
+        sql = sys.stdin.read()
+        if "processed_account_events" in sql:
+            print('["deleted_live"]')
+            record("live ledger")
+        elif "CREATE DATABASE" in sql:
+            record("create candidate")
+        elif sql.count("ALTER DATABASE") == 2:
+            assert {"--single-transaction", "--file=-"} <= set(args)
+            record("swap")
+        else:
+            sys.exit("unexpected psql command")
+    elif "exec" in args and "POSTGRES_DB" in " ".join(args):
+        print("test-live")
+    else:
+        sys.exit("unexpected compose command")
+else:
+    sys.exit("unexpected recovery command")
+"""
+
+
+@pytest.fixture
+def recovery(tmp_path, monkeypatch):
+    for name in ("git", "aws", "age", "node", "docker"):
+        command = tmp_path / name
+        command.write_text(f"#!{sys.executable}\n{FAKE_RECOVERY}")
+        command.chmod(0o755)
+    for name in ("production env", "private identity"):
+        (tmp_path / name).touch()
+    (tmp_path / "deployed-ref").write_text("known-good\n")
+    functions = tmp_path / "functions checkout"
+    functions.mkdir()
+    for key, value in {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "TEST_DIR": str(tmp_path),
+        "ENV_FILE": str(tmp_path / "production env"),
+        "COMPOSE_PROJECT_NAME": "events_bot",
+        "BACKUP_OBJECT_KEY": OLD_KEY,
+        "BACKUP_OBJECT_VERSION_ID": "<object-version>",
+        "BACKUP_AGE_IDENTITY_FILE": str(tmp_path / "private identity"),
+        "BACKUP_S3_ENDPOINT": "<endpoint>",
+        "BACKUP_S3_BUCKET": "<bucket>",
+        "BACKUP_S3_REGION": "<region>",
+        "BACKUP_S3_ACCESS_KEY_ID": "<backup-access>",
+        "BACKUP_S3_SECRET_ACCESS_KEY": "<backup-secret>",
+        "RESTORE_S3_ACCESS_KEY_ID": "<recovery-access>",
+        "RESTORE_S3_SECRET_ACCESS_KEY": "<recovery-secret>",
+        "NUMER_FUNCTIONS_DIR": str(functions),
+        "GCLOUD_PROJECT": "test-project",
+    }.items():
+        monkeypatch.setenv(key, value)
+    return tmp_path / "private recovery"
+
+
+def run_restore(action, workspace):
+    return subprocess.run(
+        [
+            "sh",
+            "-c",
+            '"$@"; status=$?; echo caller-alive; exit "$status"',
+            "caller",
+            str(DEPLOY_DIR / "restore_offsite.sh"),
+            action,
+            str(workspace),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_restore_uses_deployed_image_before_offline_database_swap(recovery):
+    for action in ("prepare", "export", "install"):
+        result = run_restore(action, recovery)
+        assert "caller-alive" in result.stdout
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    assert (recovery.parent / "recovery-calls").read_text().splitlines() == [
+        "stop",
+        "safety dump",
+        "live ledger",
+        "ledger",
+        "stop",
+        "decrypt",
+        "create candidate",
+        "stage dump",
+        "image restore",
+        "swap",
+    ]
+    assert recovery.stat().st_mode & 0o777 == 0o700
+    assert sorted(path.name for path in recovery.iterdir()) == [
+        "backup.age",
+        "deletions.json",
+        "deployed-ref",
+        "live-db",
+        "pre-restore-deletions.json",
+        "pre-restore.dump",
+    ]
+
+
+def test_restore_image_failure_removes_plaintext_and_leaves_live_db_untouched(
+    recovery,
+    monkeypatch,
+):
+    for action in ("prepare", "export"):
+        result = run_restore(action, recovery)
+        assert result.returncode == 0, result.stderr
+    monkeypatch.setenv("RESTORE_FAILURE", "image")
+
+    result = run_restore("install", recovery)
+
+    assert result.returncode != 0
+    assert "caller-alive" in result.stdout
+    assert "restore image rejected dump" in result.stderr
+    calls = (recovery.parent / "recovery-calls").read_text().splitlines()
+    assert calls[-1] == "image restore"
+    assert "swap" not in calls
+    assert not list(recovery.glob(".restore.*"))
+
+
+def test_restore_invalid_download_keeps_caller_alive_and_does_not_stop_services(
+    recovery,
+    monkeypatch,
+):
+    monkeypatch.setenv("RESTORE_FAILURE", "checksum")
+
+    result = run_restore("prepare", recovery)
+
+    assert result.returncode != 0
+    assert "checksum mismatch" in result.stderr
+    assert "caller-alive" in result.stdout
+    assert not (recovery.parent / "recovery-calls").exists()
+    assert not list(recovery.glob(".restore.*"))
+
+
+@pytest.mark.parametrize("revision", ["unknown_revision", "20261128_", None])
+def test_restore_rejects_dump_revisions_outside_exact_image_history(revision):
+    from alembic.config import Config
+
+    from app.services.restore_account_deletions import (
+        RestoreError,
+        check_dump_revisions,
+    )
+
+    config = Config(str(DEPLOY_DIR.parent / "backend/alembic.ini"))
+    revisions = (revision,) if revision else ()
+
+    with pytest.raises(RestoreError, match="history"):
+        check_dump_revisions(config, revisions)
+
+
+def test_restore_accepts_an_older_revision_in_image_history():
+    from alembic.config import Config
+
+    from app.services.restore_account_deletions import check_dump_revisions
+
+    config = Config(str(DEPLOY_DIR.parent / "backend/alembic.ini"))
+    check_dump_revisions(config, ("20261128_0001",))
