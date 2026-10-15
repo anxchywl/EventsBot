@@ -13,7 +13,6 @@ import 'package:events_feature/core/exceptions.dart';
 import 'package:events_feature/features/shell/app_shell.dart';
 import 'package:events_feature/features/submit/submit_screen.dart';
 import 'package:events_feature/models/event_model.dart';
-import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -448,10 +447,7 @@ void main() {
       accountId: 'uid-1',
       idToken: ({bool forceRefresh = false}) async {
         if (++tokenCalls == 1) {
-          throw FirebaseException(
-            plugin: 'firebase_auth',
-            code: 'network-request-failed',
-          );
+          throw const FakeHostTokenException('network-request-failed');
         }
         return 'host-token';
       },

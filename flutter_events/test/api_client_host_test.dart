@@ -6,7 +6,6 @@ import 'package:events_feature/core/auth_store.dart';
 import 'package:events_feature/core/cache_store.dart';
 import 'package:events_feature/core/constants.dart';
 import 'package:events_feature/core/exceptions.dart';
-import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -112,20 +111,22 @@ void main() {
   });
 
   test('a non-network token error propagates unchanged', () async {
-    final failure = FirebaseException(
-      plugin: 'firebase_auth',
-      code: 'user-token-expired',
-    );
-    AuthStore.useHost(
-      EventsHostSession(
-        accountId: 'uid-1',
-        idToken: ({bool forceRefresh = false}) async => throw failure,
-        onSessionExpired: () async => throw StateError('unexpected refresh'),
-      ),
-    );
     respondWith([200]);
 
-    await expectLater(fetchCategories(), throwsA(same(failure)));
+    for (final failure in [
+      const FakeHostTokenException('user-token-expired'),
+      const FakeHostTokenException(7),
+      StateError('token unavailable'),
+    ]) {
+      AuthStore.useHost(
+        EventsHostSession(
+          accountId: 'uid-1',
+          idToken: ({bool forceRefresh = false}) async => throw failure,
+          onSessionExpired: () async => throw StateError('unexpected refresh'),
+        ),
+      );
+      await expectLater(fetchCategories(), throwsA(same(failure)));
+    }
     expect(bearers, isEmpty);
   });
 

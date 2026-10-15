@@ -17,15 +17,22 @@ Future<Map<String, String>> _headers({
   final String? token;
   try {
     token = host == null ? AuthStore.token : await host.idToken();
-  } on FirebaseException catch (error) {
-    if (error.plugin != 'firebase_auth' ||
-        error.code != 'network-request-failed') {
-      rethrow;
-    }
+  } on Object catch (error) {
+    if (!_isHostNetworkError(error)) rethrow;
     throw NetworkException(EventsL10n.current.networkUnavailable);
   }
   if (token != null) headers['Authorization'] = 'Bearer $token';
   return headers;
+}
+
+bool _isHostNetworkError(Object error) {
+  try {
+    // ignore: avoid_dynamic_calls
+    final Object? code = (error as dynamic).code;
+    return code is String && code == 'network-request-failed';
+  } on NoSuchMethodError {
+    return false;
+  }
 }
 
 typedef _Send = Future<http.Response> Function(Map<String, String> headers);

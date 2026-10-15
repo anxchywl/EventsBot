@@ -1,5 +1,11 @@
 import 'package:events_feature/app.dart';
 
+class FakeHostTokenException implements Exception {
+  const FakeHostTokenException(this.code);
+
+  final Object code;
+}
+
 class FakeHost {
   FakeHost({
     this.accountId = 'uid-1',
