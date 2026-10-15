@@ -695,4 +695,78 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get listView => 'List';
+
+  @override
+  String get addToGroupTitle => 'Add to a group';
+
+  @override
+  String get addToGroupIntro =>
+      'Add the NU Events bot to a Telegram group and it posts university events there. You set it up in the group, not in NUmer.';
+
+  @override
+  String get addToGroupDoesTitle => 'What it does';
+
+  @override
+  String get addToGroupPosts => 'Posts new events';
+
+  @override
+  String get addToGroupPostsDetail => 'From the categories the group follows';
+
+  @override
+  String get addToGroupDashboard => 'Keeps a pinned dashboard';
+
+  @override
+  String get addToGroupDashboardDetail => 'Upcoming events, updated on its own';
+
+  @override
+  String get addToGroupSettings => 'Admins set it up in the group';
+
+  @override
+  String get addToGroupSettingsDetail => 'With buttons in the chat';
+
+  @override
+  String get addToGroupSeesTitle => 'What it can see';
+
+  @override
+  String get addToGroupCommands => 'Acts only on its own commands and buttons';
+
+  @override
+  String get addToGroupMessages => 'Does not read or store what members write';
+
+  @override
+  String get addToGroupSeesNote =>
+      'Telegram sends group messages to admin bots. The bot only notes when the group was last active.';
+
+  @override
+  String get addToGroupRightsTitle => 'Admin rights it asks for';
+
+  @override
+  String get addToGroupDelete => 'Delete messages';
+
+  @override
+  String get addToGroupDeleteDetail =>
+      'Removes setup commands and old dashboards';
+
+  @override
+  String get addToGroupPin => 'Pin messages';
+
+  @override
+  String get addToGroupPinDetail => 'Pins the dashboard, optional';
+
+  @override
+  String get addToGroupRightsNote =>
+      'It asks for no other rights. You can turn any right off when you add it.';
+
+  @override
+  String get addToGroupRemoveTitle => 'How to remove it';
+
+  @override
+  String get addToGroupRemoveNote =>
+      'Open the group info, find NU Events in Members and remove it. The bot deletes the group\'s settings when it leaves.';
+
+  @override
+  String get addToGroupAction => 'Add to a group';
+
+  @override
+  String get addToGroupFailed => 'Could not open Telegram. Try again.';
 }

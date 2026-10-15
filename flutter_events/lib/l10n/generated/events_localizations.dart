@@ -1341,6 +1341,144 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'List'**
   String get listView;
+
+  /// No description provided for @addToGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to a group'**
+  String get addToGroupTitle;
+
+  /// No description provided for @addToGroupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the NU Events bot to a Telegram group and it posts university events there. You set it up in the group, not in NUmer.'**
+  String get addToGroupIntro;
+
+  /// No description provided for @addToGroupDoesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What it does'**
+  String get addToGroupDoesTitle;
+
+  /// No description provided for @addToGroupPosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts new events'**
+  String get addToGroupPosts;
+
+  /// No description provided for @addToGroupPostsDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'From the categories the group follows'**
+  String get addToGroupPostsDetail;
+
+  /// No description provided for @addToGroupDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps a pinned dashboard'**
+  String get addToGroupDashboard;
+
+  /// No description provided for @addToGroupDashboardDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming events, updated on its own'**
+  String get addToGroupDashboardDetail;
+
+  /// No description provided for @addToGroupSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Admins set it up in the group'**
+  String get addToGroupSettings;
+
+  /// No description provided for @addToGroupSettingsDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'With buttons in the chat'**
+  String get addToGroupSettingsDetail;
+
+  /// No description provided for @addToGroupSeesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What it can see'**
+  String get addToGroupSeesTitle;
+
+  /// No description provided for @addToGroupCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Acts only on its own commands and buttons'**
+  String get addToGroupCommands;
+
+  /// No description provided for @addToGroupMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Does not read or store what members write'**
+  String get addToGroupMessages;
+
+  /// No description provided for @addToGroupSeesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram sends group messages to admin bots. The bot only notes when the group was last active.'**
+  String get addToGroupSeesNote;
+
+  /// No description provided for @addToGroupRightsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin rights it asks for'**
+  String get addToGroupRightsTitle;
+
+  /// No description provided for @addToGroupDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete messages'**
+  String get addToGroupDelete;
+
+  /// No description provided for @addToGroupDeleteDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes setup commands and old dashboards'**
+  String get addToGroupDeleteDetail;
+
+  /// No description provided for @addToGroupPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin messages'**
+  String get addToGroupPin;
+
+  /// No description provided for @addToGroupPinDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Pins the dashboard, optional'**
+  String get addToGroupPinDetail;
+
+  /// No description provided for @addToGroupRightsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'It asks for no other rights. You can turn any right off when you add it.'**
+  String get addToGroupRightsNote;
+
+  /// No description provided for @addToGroupRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to remove it'**
+  String get addToGroupRemoveTitle;
+
+  /// No description provided for @addToGroupRemoveNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the group info, find NU Events in Members and remove it. The bot deletes the group\'s settings when it leaves.'**
+  String get addToGroupRemoveNote;
+
+  /// No description provided for @addToGroupAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to a group'**
+  String get addToGroupAction;
+
+  /// No description provided for @addToGroupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open Telegram. Try again.'**
+  String get addToGroupFailed;
 }
 
 class _EventsLocalizationsDelegate

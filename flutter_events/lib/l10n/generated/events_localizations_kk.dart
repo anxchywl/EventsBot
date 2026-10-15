@@ -695,4 +695,80 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get listView => 'Тізім';
+
+  @override
+  String get addToGroupTitle => 'Топқа қосу';
+
+  @override
+  String get addToGroupIntro =>
+      'NU Events ботын Telegram тобына қосыңыз, сонда ол университет іс-шараларын сол жерде жариялайды. Ол NUmer-де емес, топтың өзінде бапталады.';
+
+  @override
+  String get addToGroupDoesTitle => 'Ол не істейді';
+
+  @override
+  String get addToGroupPosts => 'Жаңа іс-шараларды жариялайды';
+
+  @override
+  String get addToGroupPostsDetail => 'Топ таңдаған санаттардан';
+
+  @override
+  String get addToGroupDashboard => 'Бекітілген тізімді ұстайды';
+
+  @override
+  String get addToGroupDashboardDetail => 'Жақын іс-шаралар, өзі жаңарады';
+
+  @override
+  String get addToGroupSettings => 'Әкімшілер оны топта баптайды';
+
+  @override
+  String get addToGroupSettingsDetail => 'Чаттағы батырмалармен';
+
+  @override
+  String get addToGroupSeesTitle => 'Ол не көреді';
+
+  @override
+  String get addToGroupCommands =>
+      'Тек өз командалары мен батырмаларына жауап береді';
+
+  @override
+  String get addToGroupMessages =>
+      'Қатысушылардың хабарламаларын оқымайды және сақтамайды';
+
+  @override
+  String get addToGroupSeesNote =>
+      'Telegram топ хабарламаларын әкімші боттарға жібереді. Бот топтың соңғы белсенділік уақытын ғана белгілейді.';
+
+  @override
+  String get addToGroupRightsTitle => 'Ол сұрайтын әкімші құқықтары';
+
+  @override
+  String get addToGroupDelete => 'Хабарламаларды жою';
+
+  @override
+  String get addToGroupDeleteDetail =>
+      'Баптау командалары мен ескі тізімдерді өшіреді';
+
+  @override
+  String get addToGroupPin => 'Хабарламаларды бекіту';
+
+  @override
+  String get addToGroupPinDetail => 'Тізімді бекітеді, міндетті емес';
+
+  @override
+  String get addToGroupRightsNote =>
+      'Басқа құқық сұрамайды. Қосқанда кез келген құқықты өшіруге болады.';
+
+  @override
+  String get addToGroupRemoveTitle => 'Оны қалай өшіру';
+
+  @override
+  String get addToGroupRemoveNote =>
+      'Топ туралы ақпаратты ашып, қатысушылар ішінен NU Events тауып, өшіріңіз. Кеткенде бот топтың баптауларын жояды.';
+
+  @override
+  String get addToGroupAction => 'Топқа қосу';
+
+  @override
+  String get addToGroupFailed => 'Telegram ашылмады. Қайталап көріңіз.';
 }
