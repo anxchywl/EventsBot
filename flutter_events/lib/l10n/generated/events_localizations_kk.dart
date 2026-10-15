@@ -454,6 +454,9 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get eventsUnavailableTitle => 'Іс-шаралар қолжетімсіз';
 
   @override
+  String get eventsAccessDeniedTitle => 'Кіруге рұқсат жоқ';
+
+  @override
   String get eventsAccessDenied =>
       'Тіркелгіңізде Іс-шараларға кіру рұқсаты жоқ.';
 

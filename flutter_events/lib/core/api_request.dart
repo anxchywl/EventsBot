@@ -14,7 +14,16 @@ Future<Map<String, String>> _headers({
 }) async {
   final headers = {'Content-Type': 'application/json'};
   if (!auth) return headers;
-  final token = host == null ? AuthStore.token : await host.idToken();
+  final String? token;
+  try {
+    token = host == null ? AuthStore.token : await host.idToken();
+  } on FirebaseException catch (error) {
+    if (error.plugin != 'firebase_auth' ||
+        error.code != 'network-request-failed') {
+      rethrow;
+    }
+    throw NetworkException(EventsL10n.current.networkUnavailable);
+  }
   if (token != null) headers['Authorization'] = 'Bearer $token';
   return headers;
 }

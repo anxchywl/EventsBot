@@ -284,7 +284,7 @@ class _EventsFeatureState extends State<EventsFeature> {
         strings.networkUnavailable,
       ),
       _StartupFailure.forbidden => (
-        strings.eventsUnavailableTitle,
+        strings.eventsAccessDeniedTitle,
         strings.eventsAccessDenied,
       ),
       _StartupFailure.unavailable => (
@@ -296,7 +296,9 @@ class _EventsFeatureState extends State<EventsFeature> {
       title: title,
       message: message,
       actionText: strings.retry,
-      onAction: _bootstrapHostSession,
+      onAction: failure == _StartupFailure.forbidden
+          ? null
+          : _bootstrapHostSession,
     );
   }
 }

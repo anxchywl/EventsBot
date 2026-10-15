@@ -146,6 +146,7 @@
   "sessionEndedBody": "Your NUmer session has ended. Go back and open Events again.",
   "networkUnavailableTitle": "No connection",
   "eventsUnavailableTitle": "Events unavailable",
+  "eventsAccessDeniedTitle": "Access denied",
   "eventsAccessDenied": "Your account can’t access Events.",
   "startFailed": "Events could not start. Try again.",
   "sessionRequiredTitle": "Session required",

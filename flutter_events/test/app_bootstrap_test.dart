@@ -13,6 +13,7 @@ import 'package:events_feature/core/exceptions.dart';
 import 'package:events_feature/features/shell/app_shell.dart';
 import 'package:events_feature/features/submit/submit_screen.dart';
 import 'package:events_feature/models/event_model.dart';
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -437,8 +438,77 @@ void main() {
     await AuthStore.clear();
   });
 
+  testWidgets('offline host token refresh shows No connection and can retry', (
+    tester,
+  ) async {
+    var tokenCalls = 0;
+    var expiryCalls = 0;
+    var requests = 0;
+    final session = EventsHostSession(
+      accountId: 'uid-1',
+      idToken: ({bool forceRefresh = false}) async {
+        if (++tokenCalls == 1) {
+          throw FirebaseException(
+            plugin: 'firebase_auth',
+            code: 'network-request-failed',
+          );
+        }
+        return 'host-token';
+      },
+      onSessionExpired: () async {
+        expiryCalls++;
+        return false;
+      },
+    );
+    setApiClientForTesting(
+      MockClient((request) async {
+        if (request.url.path == '/api/flutter/auth/session') {
+          requests++;
+          return _profile(17, 'user');
+        }
+        return http.Response('[]', 200);
+      }),
+    );
+
+    await tester.pumpWidget(_hostApp(session));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No connection'), findsOneWidget);
+    expect(requests, 0);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(requests, 1);
+    expect(AuthStore.userId, 17);
+    expect(find.text('No connection'), findsNothing);
+    expect(expiryCalls, 0);
+    await tester.pumpWidget(const SizedBox());
+    await AuthStore.clear();
+  });
+
+  testWidgets('HTTP 403 shows access denied without Retry', (tester) async {
+    final host = FakeHost();
+    var requests = 0;
+    setApiClientForTesting(
+      MockClient((_) async {
+        requests++;
+        return http.Response(jsonEncode({'detail': 'Account suspended'}), 403);
+      }),
+    );
+
+    await tester.pumpWidget(_hostApp(host.session));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your account can’t access Events.'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.text('Access denied'), findsOneWidget);
+    expect(find.text('Account suspended'), findsNothing);
+    expect(host.expiryCalls, 0);
+    expect(requests, 1);
+  });
+
   for (final (status, detail, message) in [
-    (403, 'Account suspended', 'Your account can’t access Events.'),
     (500, 'Internal Server Error', 'Events could not start. Try again.'),
     (503, 'Identity service unavailable', 'Events could not start. Try again.'),
   ]) {

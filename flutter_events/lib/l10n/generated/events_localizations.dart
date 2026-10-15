@@ -976,6 +976,12 @@ abstract class EventsLocalizations {
   /// **'Events unavailable'**
   String get eventsUnavailableTitle;
 
+  /// No description provided for @eventsAccessDeniedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Access denied'**
+  String get eventsAccessDeniedTitle;
+
   /// No description provided for @eventsAccessDenied.
   ///
   /// In en, this message translates to:

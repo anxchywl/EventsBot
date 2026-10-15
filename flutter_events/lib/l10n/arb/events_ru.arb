@@ -146,6 +146,7 @@
   "sessionEndedBody": "Сеанс NUmer завершён. Вернитесь назад и снова откройте События.",
   "networkUnavailableTitle": "Нет соединения",
   "eventsUnavailableTitle": "События недоступны",
+  "eventsAccessDeniedTitle": "Доступ запрещён",
   "eventsAccessDenied": "У вашей учётной записи нет доступа к Событиям.",
   "startFailed": "Не удалось открыть События. Попробуйте снова.",
   "sessionRequiredTitle": "Требуется сеанс",

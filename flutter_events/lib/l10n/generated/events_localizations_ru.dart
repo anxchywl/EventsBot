@@ -453,6 +453,9 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get eventsUnavailableTitle => 'События недоступны';
 
   @override
+  String get eventsAccessDeniedTitle => 'Доступ запрещён';
+
+  @override
   String get eventsAccessDenied =>
       'У вашей учётной записи нет доступа к Событиям.';
 

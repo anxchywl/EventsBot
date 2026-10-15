@@ -146,6 +146,7 @@
   "sessionEndedBody": "NUmer сеансы аяқталды. Артқа оралып, Іс-шараларды қайта ашыңыз.",
   "networkUnavailableTitle": "Байланыс жоқ",
   "eventsUnavailableTitle": "Іс-шаралар қолжетімсіз",
+  "eventsAccessDeniedTitle": "Кіруге рұқсат жоқ",
   "eventsAccessDenied": "Тіркелгіңізде Іс-шараларға кіру рұқсаты жоқ.",
   "startFailed": "Іс-шаралар ашылмады. Қайталап көріңіз.",
   "sessionRequiredTitle": "Сеанс қажет",

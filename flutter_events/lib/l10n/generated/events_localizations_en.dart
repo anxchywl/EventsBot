@@ -454,6 +454,9 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get eventsUnavailableTitle => 'Events unavailable';
 
   @override
+  String get eventsAccessDeniedTitle => 'Access denied';
+
+  @override
   String get eventsAccessDenied => 'Your account can’t access Events.';
 
   @override
