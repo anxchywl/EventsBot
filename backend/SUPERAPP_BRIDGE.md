@@ -22,7 +22,7 @@ Every Flutter endpoint goes through `require_flutter_user`
    A token that does not verify as a Firebase token falls through to step 2.
    If Google's signing keys cannot be loaded the request is answered with 503.
 2. **Native Flutter token**: accepted only when the development-only
-   `FLUTTER_NATIVE_AUTH_ENABLED=true` flag is set under `LOG_LEVEL=DEBUG`.
+   `FLUTTER_NATIVE_AUTH_ENABLED=true` flag is set under `APP_ENV=development`.
 
 ## Token contract
 
@@ -35,8 +35,10 @@ The verifier accepts only a Firebase ID token that:
 - has a `sub` (the Firebase uid) of 1 to 128 characters;
 - has no tenant and a sign-in provider other than `anonymous` or `custom`.
 
-Unverified email addresses are allowed through the verifier; the bridge itself
-checks `email_verified: true` everywhere the address matters. Roles come from
+Valid tokens can read Events. Event writes, cover uploads and Telegram linking
+require a nonempty email with `email_verified: true` in the current token. An
+unverified token receives 403 on those routes. The university domain restriction
+below still applies to linking a verified local user by email. Roles come from
 the `FIREBASE_ROLES_CLAIM` custom claim (a list of strings).
 
 ## User resolution
@@ -172,11 +174,11 @@ them. Telegram ids are far larger than local ids, so this is not expected.
 | `FIREBASE_ROLES_CLAIM` | `numer_roles` | custom claim holding the role list |
 | `FIREBASE_ADMIN_ROLE` | `events:admin` | role value that maps to `admin` |
 | `FIREBASE_VERIFIED_EMAIL_DOMAIN` | `nu.edu.kz` | domain trusted for attach and `is_verified` |
-| `ACCOUNT_EVENTS_SECRET` | none | shared with NUmer to verify account events; required when enabled, unless `LOG_LEVEL=DEBUG` |
+| `ACCOUNT_EVENTS_SECRET` | none | shared with NUmer to verify account events, required when enabled outside `APP_ENV=development` |
 
 The project id is configuration, never a code default. Startup fails when the
 bridge is enabled without one, or without `ACCOUNT_EVENTS_SECRET` outside
-`LOG_LEVEL=DEBUG`.
+`APP_ENV=development`.
 
 ## Cutover checklist
 
@@ -185,8 +187,7 @@ bridge is enabled without one, or without `ACCOUNT_EVENTS_SECRET` outside
   account events table with the removed user (`20261128_0001`);
 - set `FIREBASE_AUTH_ENABLED=true`, `FIREBASE_PROJECT_ID` and
   `ACCOUNT_EVENTS_SECRET` (the value NUmer holds for the `events` module) on
-  both the bot and web services, keep `FLUTTER_NATIVE_AUTH_ENABLED` false and `LOG_LEVEL` other
-  than `DEBUG`, and redeploy;
+  both the bot and web services, keep `FLUTTER_NATIVE_AUTH_ENABLED` false, and redeploy;
 - grant `events:admin` in NUmer's `numer_roles` claim to coordinators, and have
   them sign out and in so their token carries it;
 - check `GET /api/flutter/auth/session` with a NUmer token for a student and a

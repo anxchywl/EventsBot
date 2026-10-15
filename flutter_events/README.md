@@ -14,7 +14,7 @@ flutter run
 Debug builds enable the repository's standalone developer access by default. The backend must run with both settings below for native registration, login, and role switching:
 
 ```text
-LOG_LEVEL=DEBUG
+APP_ENV=development
 FLUTTER_NATIVE_AUTH_ENABLED=true
 ```
 
@@ -106,6 +106,8 @@ With `chrome: EventsChrome.host` the feature draws its sections as a text-only t
 `package:events_feature/events_host.dart` holds the host hooks: `requestEventsTelegramLink()` (the bot link URL, `ConflictException` when the account is already linked), `eventsTelegramLinked()`, and the reminder types. Both functions use the running feature's session and throw a `StateError` before the feature has started.
 
 The feature awaits `idToken()` for every request and never stores the token. It calls `GET /api/flutter/auth/session`; the server verifies the token and returns the authoritative local user and role, which the feature keeps in memory. A new session with the same `accountId` only replaces the token provider; a different `accountId` clears the feature's state and bootstraps again. On HTTP 401 it calls `onSessionExpired()` once: on `true` it sends the request once more with a new token, on `false` or a second 401 it clears session-scoped private state and shows the expired screen.
+
+Realtime connections follow the same rule. If the retry after a successful refresh also returns 401, Events expires the session.
 
 The backend accepts the token only when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. See [the backend bridge reference](../backend/SUPERAPP_BRIDGE.md) for the token contract, role rule and cutover checklist.
 

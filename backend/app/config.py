@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # stores runtime settings loaded from environment variables
 class Settings(BaseSettings):
     bot_token: SecretStr = Field(alias="BOT_TOKEN")
+    app_env: str = Field(default="production", alias="APP_ENV")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     app_timezone: str = Field(default="Asia/Almaty", alias="APP_TIMEZONE")
     database_url: str = Field(
@@ -83,7 +84,7 @@ class Settings(BaseSettings):
     # without the secret every numer account deletion is refused and lost after 72 hours
     @model_validator(mode="after")
     def _guard_account_events_secret(self) -> "Settings":
-        if not self.firebase_auth_enabled or self.log_level.upper() == "DEBUG":
+        if not self.firebase_auth_enabled or self.is_development:
             return self
         if self.account_events_secret is None:
             raise ValueError(
@@ -148,7 +149,7 @@ class Settings(BaseSettings):
     )
 
     # email settings
-    email_host: str | None = Field(default="console", alias="EMAIL_HOST")
+    email_host: str | None = Field(default=None, alias="EMAIL_HOST")
     email_port: int = Field(default=587, alias="EMAIL_PORT")
     email_username: str | None = Field(default=None, alias="EMAIL_USERNAME")
     email_password: SecretStr | None = Field(default=None, alias="EMAIL_PASSWORD")
@@ -183,26 +184,29 @@ class Settings(BaseSettings):
             return None
         return v
 
-    # the dev toggles widen CORS to localhost and expose the OpenAPI docs; they
-    # must never be left on in production. Refuse to boot if either is enabled
-    # while LOG_LEVEL is not DEBUG, so a stray FLUTTER_DEV_* in the prod .env
-    # fails loudly at startup instead of silently exposing the API surface.
+    @property
+    def is_development(self) -> bool:
+        return self.app_env == "development"
+
     @model_validator(mode="after")
-    def _guard_dev_flags_in_production(self) -> "Settings":
+    def _guard_development_options(self) -> "Settings":
+        if self.is_development:
+            return self
         if (
             self.flutter_dev_cors
             or self.flutter_dev_docs
             or self.flutter_native_auth_enabled
-        ) and (self.log_level.upper() != "DEBUG"):
-            raise ValueError(
-                "Flutter development access must not be enabled unless LOG_LEVEL=DEBUG."
-            )
+        ):
+            raise ValueError("Flutter development access requires APP_ENV=development.")
+        if self.email_host == "console":
+            raise ValueError("EMAIL_HOST=console requires APP_ENV=development.")
         return self
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
         populate_by_name=True,
     )
 

@@ -971,6 +971,9 @@ async def process_admin_archive_restore_event(
     session: AsyncSession,
     state: FSMContext,
 ) -> None:
+    if not message.from_user or message.from_user.id not in get_settings().admin_ids:
+        return
+
     data = await state.get_data()
     event_id = data.get("manage_event_id")
     if not event_id or not data.get("is_admin_edit"):

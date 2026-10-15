@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 import app.models  # noqa: F401
 from app.config import get_settings
@@ -74,23 +75,6 @@ web_app = FastAPI(
     openapi_url="/openapi.json" if _settings.flutter_dev_docs else None,
 )
 
-_cors_origins = ["https://web.telegram.org", "https://k.snek.sh"]
-if _settings.flutter_dev_cors:
-    _cors_origins += ["http://localhost:*", "http://10.0.2.2:*"]
-
-web_app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=[
-        "Authorization",
-        "Content-Type",
-        "X-Telegram-Init-Data",
-        "X-Language",
-        "X-Theme",
-    ],
-)
 web_app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 web_app.include_router(events_router)
 web_app.include_router(favorites_router)
@@ -107,28 +91,6 @@ web_app.include_router(flutter_analytics_router)
 web_app.include_router(account_events_router)
 
 
-# set browser security headers for the mini app
-@web_app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-
-    # restrict framing to telegram clients
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Strict-Transport-Security"] = (
-        "max-age=31536000; includeSubDomains"
-    )
-    response.headers["Content-Security-Policy"] = (
-        "frame-ancestors https://*.telegram.org https://*.telegram.me;"
-    )
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-
-    # cache static assets aggressively after versioned urls
-    if request.url.path.startswith("/static/"):
-        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-
-    return response
-
-
 # protect auth and realtime endpoints from burst traffic
 @web_app.middleware("http")
 async def rate_limit(request: Request, call_next):
@@ -139,18 +101,6 @@ async def rate_limit(request: Request, call_next):
         and not _settings.flutter_native_auth_enabled
     ):
         return await call_next(request)
-
-    # enforce body size limit on actual bytes, not client-supplied Content-Length
-    if request.method in {"POST", "PUT", "PATCH"}:
-        body = await request.body()
-        body_limit = 150_000
-        if request.url.path == "/api/flutter/events/cover":
-            body_limit = _settings.media_max_upload_bytes + 16_384
-        if len(body) > body_limit:
-            return JSONResponse(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                content={"detail": "Request body too large"},
-            )
 
     auth_header = request.headers.get("authorization")
     key = get_real_ip(request)
@@ -264,6 +214,91 @@ async def rate_limit(request: Request, call_next):
             )
 
     return await call_next(request)
+
+
+class RequestBodyLimit:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        limit = 150_000
+        if scope["path"] == "/api/flutter/events/cover":
+            limit = _settings.media_max_upload_bytes + 16_384
+
+        body: bytearray | None = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > limit:
+                response = JSONResponse(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    content={"detail": "Request body too large"},
+                )
+                await response(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        async def replay_body() -> Message:
+            nonlocal body
+            if body is None:
+                return await receive()
+            message = {"type": "http.request", "body": bytes(body), "more_body": False}
+            body = None
+            return message
+
+        await self.app(scope, replay_body, send)
+
+
+web_app.add_middleware(RequestBodyLimit)
+
+_cors_origins = ["https://web.telegram.org", "https://k.snek.sh"]
+if _settings.flutter_dev_cors:
+    _cors_origins += ["http://localhost:*", "http://10.0.2.2:*"]
+
+web_app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Telegram-Init-Data",
+        "X-Language",
+        "X-Theme",
+    ],
+)
+
+
+@web_app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Strict-Transport-Security"] = (
+        "max-age=31536000; includeSubDomains"
+    )
+    response.headers["Content-Security-Policy"] = (
+        "frame-ancestors https://*.telegram.org https://*.telegram.me;"
+    )
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    # versioned asset urls can be cached for a year
+    if (
+        request.url.path.startswith("/static/")
+        and response.status_code != status.HTTP_413_CONTENT_TOO_LARGE
+    ):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+
+    return response
 
 
 async def _rl(

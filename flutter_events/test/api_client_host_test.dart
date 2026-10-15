@@ -110,6 +110,26 @@ void main() {
     expect(AuthStore.sessionExpiryChanges.value, expiries + 1);
   });
 
+  test('a non-network token error propagates unchanged', () async {
+    respondWith([200]);
+
+    for (final failure in [
+      const FakeHostTokenException('user-token-expired'),
+      const FakeHostTokenException(7),
+      StateError('token unavailable'),
+    ]) {
+      AuthStore.useHost(
+        EventsHostSession(
+          accountId: 'uid-1',
+          idToken: ({bool forceRefresh = false}) async => throw failure,
+          onSessionExpired: () async => throw StateError('unexpected refresh'),
+        ),
+      );
+      await expectLater(fetchCategories(), throwsA(same(failure)));
+    }
+    expect(bearers, isEmpty);
+  });
+
   test('a cover upload is resent with the refreshed token', () async {
     final host = FakeHost(tokens: ['stale', 'fresh'], refreshResult: true);
     AuthStore.useHost(host.session);

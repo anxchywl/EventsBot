@@ -214,7 +214,7 @@ def send_verification_email(
 """
 
     # print emails locally when smtp is disabled
-    if settings.email_host == "console" or settings.email_host is None:
+    if settings.email_host == "console":
         logger.info(
             f"\n==========================================================\n"
             f"📧 LOCAL DEV EMAIL SENDER FALLBACK ({lang_code.upper()} - {theme.upper()})\n"
@@ -224,6 +224,8 @@ def send_verification_email(
             f"==========================================================\n"
         )
         return
+    if not settings.email_host:
+        raise RuntimeError("EMAIL_HOST must be set to send verification email")
 
     try:
         msg = EmailMessage()
@@ -259,10 +261,12 @@ def send_verification_email(
                         settings.email_password.get_secret_value(),
                     )
                 smtp.send_message(msg)
-        logger.info(f"Successfully sent verification email to {email}")
-    except Exception as e:
-        logger.error(f"Failed to send verification email to {email}: {e}")
-        raise RuntimeError("Failed to send verification email due to SMTP error") from e
+        logger.info("Successfully sent verification email")
+    except Exception as exc:
+        logger.error("Failed to send verification email (%s)", type(exc).__name__)
+        raise RuntimeError(
+            "Failed to send verification email due to SMTP error"
+        ) from None
 
 
 # send password reset emails with neutral styling
@@ -415,7 +419,7 @@ def send_password_reset_email(email: str, code: str, lang: str = "en") -> None:
 </html>
 """
 
-    if settings.email_host == "console" or settings.email_host is None:
+    if settings.email_host == "console":
         logger.info(
             f"\n==========================================================\n"
             f"📧 LOCAL DEV PASSWORD RESET EMAIL ({lang_code.upper()})\n"
@@ -425,6 +429,8 @@ def send_password_reset_email(email: str, code: str, lang: str = "en") -> None:
             f"==========================================================\n"
         )
         return
+    if not settings.email_host:
+        raise RuntimeError("EMAIL_HOST must be set to send password reset email")
 
     try:
         msg = EmailMessage()
@@ -460,9 +466,9 @@ def send_password_reset_email(email: str, code: str, lang: str = "en") -> None:
                         settings.email_password.get_secret_value(),
                     )
                 smtp.send_message(msg)
-        logger.info(f"Successfully sent password reset email to {email}")
-    except Exception as e:
-        logger.error(f"Failed to send password reset email to {email}: {e}")
+        logger.info("Successfully sent password reset email")
+    except Exception as exc:
+        logger.error("Failed to send password reset email (%s)", type(exc).__name__)
         raise RuntimeError(
             "Failed to send password reset email due to SMTP error"
-        ) from e
+        ) from None

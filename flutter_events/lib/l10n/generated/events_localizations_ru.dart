@@ -447,6 +447,19 @@ class EventsLocalizationsRu extends EventsLocalizations {
       'Сеанс NUmer завершён. Вернитесь назад и снова откройте События.';
 
   @override
+  String get networkUnavailableTitle => 'Нет соединения';
+
+  @override
+  String get eventsUnavailableTitle => 'События недоступны';
+
+  @override
+  String get eventsAccessDeniedTitle => 'Доступ запрещён';
+
+  @override
+  String get eventsAccessDenied =>
+      'У вашей учётной записи нет доступа к Событиям.';
+
+  @override
   String get startFailed => 'Не удалось открыть События. Попробуйте снова.';
 
   @override

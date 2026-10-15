@@ -11,11 +11,10 @@ from app.config import Settings, get_settings
 from app.db.session import get_session
 from app.services.account_deletion import (
     ACCOUNT_DELETED,
+    firebase_issuer,
     handle_account_event,
     is_processed,
 )
-
-FIREBASE_ISSUER_PREFIX = "https://securetoken.google.com/"
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +23,7 @@ router = APIRouter(include_in_schema=False)
 
 
 def _expected_issuer(settings: Settings) -> str:
-    project_id = (settings.firebase_project_id or "").strip()
-    # an empty value matches no issuer, since verified events never carry one
-    return f"{FIREBASE_ISSUER_PREFIX}{project_id}" if project_id else ""
+    return firebase_issuer(settings.firebase_project_id)
 
 
 @router.post("/internal/v1/account-events", status_code=status.HTTP_204_NO_CONTENT)

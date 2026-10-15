@@ -12,6 +12,7 @@ os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-secret")
 
 from PIL import Image  # noqa: E402
+from PIL import __version__ as pillow_version  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 
 import app.services.cover_storage as cover_storage  # noqa: E402
@@ -79,6 +80,9 @@ class FakeRedis:
 
 
 class ValidateCoverBytesTest(unittest.TestCase):
+    def test_cover_upload_runs_on_supported_pillow_major(self):
+        self.assertGreaterEqual(int(pillow_version.split(".", 1)[0]), 13)
+
     def _assert_status(self, raw, filename, content_type, status):
         with self.assertRaises(CoverUploadError) as ctx:
             validate_cover_bytes(raw, filename, content_type)

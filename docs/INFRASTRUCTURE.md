@@ -2,6 +2,8 @@
 
 Technical architecture, configuration, deployment, and recovery reference. Product rules are in [PRODUCT.md](./PRODUCT.md).
 
+> **A push to Events `main` deploys to production after CI passes.** [GitHub Actions deploy job](../.github/workflows/ci.yml#L264-L286)
+
 ## Runtime map
 
 ```mermaid
@@ -60,7 +62,7 @@ PYTHONPATH=backend backend/.venv/bin/python -m app.main
 PYTHONPATH=backend backend/.venv/bin/uvicorn app.web.main:web_app --reload --port 8000
 ```
 
-For standalone Flutter development, use `LOG_LEVEL=DEBUG` and `FLUTTER_NATIVE_AUTH_ENABLED=true` only in the isolated development environment. See [flutter_events/README.md](../flutter_events/README.md).
+For standalone Flutter development, set `APP_ENV=development` and `FLUTTER_NATIVE_AUTH_ENABLED=true` in the isolated development environment. See [flutter_events/README.md](../flutter_events/README.md).
 
 ## Production configuration
 
@@ -70,10 +72,14 @@ Start from [`.env.example`](../.env.example). Production requires, at minimum:
 - PostgreSQL and Redis URLs reachable from both application containers
 - `ADMIN_IDS`, public Mini App URL settings, and trusted proxy addresses appropriate to the deployment
 - a Telegram media storage chat when cover uploads are enabled
-- real SMTP configuration; `EMAIL_HOST` is required by production Compose and console email is not a production delivery mode
-- `LOG_LEVEL` other than `DEBUG`, with `FLUTTER_DEV_CORS`, `FLUTTER_DEV_DOCS`, and `FLUTTER_NATIVE_AUTH_ENABLED` unset or false
+- a real SMTP `EMAIL_HOST`. `EMAIL_HOST=console` requires `APP_ENV=development`. SMTP delivery logs omit recipients and server error text.
+- `APP_ENV=production`, which production Compose sets for both application services.
 
-Enable the NUmer Firebase bridge only after the cutover checklist in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md): `FIREBASE_AUTH_ENABLED=true` requires `FIREBASE_PROJECT_ID` and, unless `LOG_LEVEL=DEBUG`, `ACCOUNT_EVENTS_SECRET`; both services refuse to start without them, and `deploy/setup-server.sh` checks both. Apply revisions `20261127_0001` (user identities) and `20261128_0001` (account events) before enabling the bridge.
+Before the first deploy of this release, check the production `.env`. Replace `EMAIL_HOST=console` with the production SMTP host and remove all `FLUTTER_DEV_*` settings and the native-auth flag `FLUTTER_NATIVE_AUTH_ENABLED`. Production startup fails if console email or a Flutter development or native-auth flag is enabled.
+
+Only the exact value `APP_ENV=development` enables development settings. An unset, empty or unrecognized value uses production guards. `LOG_LEVEL` controls logging verbosity.
+
+With `FIREBASE_AUTH_ENABLED=true`, startup requires `FIREBASE_PROJECT_ID` and, outside development, `ACCOUNT_EVENTS_SECRET`. The production setup script checks both. Apply revisions `20261127_0001` and `20261128_0001` before enabling the bridge. Follow the [cutover checklist](../backend/SUPERAPP_BRIDGE.md#cutover-checklist).
 
 Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, verification codes, reset codes, or personal data in source, CI output, or issue reports.
 
@@ -81,9 +87,11 @@ Secrets must remain in the deployment environment or secret store. Do not place 
 
 NUmer sends signed account events to the web service's account events endpoint at `POST /internal/v1/account-events`. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It requires an `X-Numer-Signature` header signed with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and a timestamp within five minutes of server time. A missing, wrong or expired signature returns 401. An unset secret returns 503, and a failed transaction returns 500. The [account deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion) cover successful delivery and which data is removed.
 
+The web service caps request bodies at 150,000 bytes, including on the account events endpoint. Flutter cover uploads allow `MEDIA_MAX_UPLOAD_BYTES` plus 16,384 bytes for multipart overhead. The service returns 413 as soon as the body exceeds its limit. CORS preflight requests are answered before the service reads the body.
+
 An `account.deleted` event for another issuer returns 503 without a processed record. The warning `account deletion ignored for another issuer: <event id>` identifies the delivery to check against `FIREBASE_PROJECT_ID`. NUmer retries failed deliveries for 72 hours and alerts if they remain undelivered.
 
-Reconcile any mismatched deletions acknowledged before this behavior was introduced. Use the warning's `deleted_<uid>` event ID to find the `user_identities` row with that subject under the correct issuer and apply the [account deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion). A database backup taken before a deletion still holds the deleted user until it ages out. Restoring that backup brings the user back because NUmer only retries undelivered events.
+Reconcile any mismatched deletions acknowledged before this behavior was introduced. Use the warning's `deleted_<uid>` event ID to find the `user_identities` row with that subject under the correct issuer and apply the [account deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion). Follow the [deletion replay runbook](#replay-numer-account-deletions) after every restore.
 
 ## Deployment
 
@@ -91,20 +99,20 @@ The GitHub Actions deployment connects to the configured server checkout and run
 
 1. checks migration safety and validates Compose configuration
 2. fetches/builds the target application images
-3. runs `alembic upgrade head` using the new image
-4. starts or updates the Compose services without removing the existing containers first
-5. runs readiness and migration-head checks
+3. takes a PostgreSQL backup using the backup service and stops before migration if the dump fails verification
+4. runs `alembic upgrade head` using the new image
+5. starts or updates the Compose services without removing the existing containers first
+6. runs readiness and migration-head checks, then records the healthy commit in the checkout's Git metadata
+7. removes older per-commit web image tags after a healthy deployment with a known, different previous release, keeping any tag another Compose project in the same checkout recorded
+
+Deployments build the web image as `events-bot-web:<commit>`. Cleanup keeps the current and previous deployed commits for recovery and rollback. It skips same-commit redeploys and deployments without a known previous release. Docker removal is non-forced, and cleanup failures produce warnings after the deployment has succeeded.
 
 The application source is not modified to create cache-busting versions during deployment. Static URLs must be versioned by committed application behavior or image contents.
 
-Production uses:
+Run a deployment from the target release checkout:
 
 ```bash
-docker compose \
-  --env-file .env \
-  -p events_bot \
-  -f docker/docker-compose.prod.yml \
-  up -d --build
+bash deploy/deploy.sh
 ```
 
 The ingress proxy uses the external Compose network to reach the `events-web` service.
@@ -148,59 +156,81 @@ docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml l
 bash deploy/deploy-healthcheck.sh
 ```
 
-Set `KNOWN_GOOD_REF` to a known compatible reference before rolling back:
+The deployed commit is stored at `git rev-parse --git-path events-deployed-events_bot` for the default Compose project. For the first upgrade of an existing installation, set `DEPLOY_PREVIOUS_REF` to the running release if the record is missing. The CI workflow supplies the checkout's previous commit for this initial upgrade.
 
-```bash
-git checkout "$KNOWN_GOOD_REF"
-bash deploy/deploy.sh
+If migration, service startup or health verification fails, the script rebuilds and restarts the recorded release and exits with a failure status. It keeps the database at its current revision. Rollback runs the candidate's healthcheck with `--skip-alembic` because the older image may lack the applied revision. PostgreSQL, Redis, web readiness, the Mini App shell and startup log checks still run. Set `ROLLBACK_ENABLED=false` when the database schema is incompatible with the previous application release. Use a reviewed recovery migration or restore the pre-deploy dump as appropriate.
+
+## PostgreSQL backups
+
+The backup service checks each scheduled and pre-deploy dump with `pg_restore --list` before moving it into `BACKUP_LOCAL_PATH`. `BACKUP_RETENTION_DAYS` controls local rotation and defaults to 14. The service encrypts each verified dump with age, uploads it under `database/`, then downloads the ciphertext and compares its byte count and SHA-256 with the original and the stored metadata.
+
+Remote pruning keeps the newest `BACKUP_REMOTE_KEEP` EventsBot dumps by UTC filename timestamp, regardless of age. Older dumps beyond that floor are eligible for deletion once they exceed `BACKUP_REMOTE_RETENTION_DAYS`. When the local clock is more than one hour ahead of the verified object's storage `LastModified`, the service writes `ERROR off-site backup: BACKUP OFFSITE PRUNE SKIPPED` to stderr and still records the verified copy. Missing or invalid `LastModified` fails the off-site step before any deletion.
+
+### Owner setup
+
+Create a private bucket on storage independent of the database host. Enable object versioning or Object Lock. Give the backup service permission to list the EventsBot prefix and put, get, and delete current objects there, including multipart upload and abort permissions. Keep version deletion, bypass of retention, and retention-policy changes out of the backup credentials. Set lifecycle expiration for noncurrent versions and delete markers according to the recovery policy. Keep the age identity offline, including older identities until their backups expire.
+
+Set these values in the production Compose environment using [.env.example](../.env.example).
+
+| Variable | Value |
+|---|---|
+| `BACKUP_AGE_RECIPIENT` | age public recipient |
+| `BACKUP_S3_ENDPOINT` | HTTPS S3-compatible endpoint |
+| `BACKUP_S3_REGION` | signing region for the storage |
+| `BACKUP_S3_BUCKET` | private backup bucket |
+| `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | scoped backup credentials |
+| `BACKUP_REMOTE_RETENTION_DAYS` | whole days from 1 to 9999, default 30 |
+| `BACKUP_REMOTE_KEEP` | positive minimum copy count, default 7 |
+
+After deployment, run the backup service once and look for `backup off-site verified`.
+
+```sh
+docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml run --rm -T backup once
 ```
 
-This does not roll the database back. Confirm migration compatibility before using it.
+The backup service and its one-off containers have a 256 MB memory limit. Exercise scheduled and pre-deploy backups in staging with a representative dump and remote object count. Check that encryption, upload, readback, and retention finish within that limit. Run an off-site restore against a disposable PostgreSQL cluster with the offline key before relying on the remote copy.
 
-The `20261128_0001` migration (account events) only adds a table and the removed user row, and the previous release runs on it unchanged, but the previous image does not know the revision, so the automatic rollback of `deploy/deploy.sh` ends in a failed `alembic current --check-heads`. Take a backup right before deploying that release:
+An off-site failure emits `ERROR off-site backup` on stderr, with a short redacted diagnostic for tool failures. A verified local dump still counts as a successful pre-deploy backup. PostgreSQL dump diagnostics stay in the service logs. The file `<local backup path>/offsite/verified` is refreshed after upload verification and any applicable pruning. Bind that subdirectory read-only into NUmer's monitor and add `events-offsite|<mounted offsite directory>|26` for a daily backup. Alert on the stderr prefix for individual failures.
 
-```bash
-docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml exec -T backup /usr/local/bin/backup.sh once
+### Restore an off-site dump
+
+Use the Events deployment checkout and the destination engine. Suspend deploys and any external database writers throughout recovery. Public ingress can stay open during snapshot validation. Pause ingress after a successful `prepare` and keep it paused until service health has been verified after restart. Use Docker Compose v2, Git, POSIX sh, Python 3.11 or newer, AWS CLI v2, and age on the recovery machine. The running PostgreSQL container supplies the matching PostgreSQL client tools. Use a new absolute path for the private workspace, with space for the ciphertext, a temporary decrypted dump during `prepare` and `install`, and the optional safety dump. Allow room in PostgreSQL for both the live and restored databases.
+
+- The script uses the `events-deployed-<project>` Git metadata record, which is `events-deployed-events_bot` for the default project. Keep the corresponding `events-bot-web:<commit>` image from a deployment that includes the offline replay command. The script uses that image with pulling disabled. Set `ENV_FILE`, `COMPOSE_FILE`, or `COMPOSE_PROJECT_NAME` if the deployment uses overrides.
+- Export `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, and `BACKUP_OBJECT_KEY` for the chosen `database/…dump.age` object. The filename timestamp is UTC. For a retained object version, also set `BACKUP_OBJECT_VERSION_ID` and allow the recovery identity to read object versions.
+- Export `RESTORE_S3_CREDENTIALS_FILE` with the path to a separate read-only recovery credentials file. Create the file with mode `0600` outside the checkout. Use a private editor or a secret manager to populate the AWS INI `[default]` section with `aws_access_key_id`, `aws_secret_access_key`, and, for temporary credentials, `aws_session_token`. Pass only the path through the shell. Remove the temporary file after `prepare` succeeds.
+- Set `BACKUP_AGE_IDENTITY_FILE` to the offline key file for both `prepare` and `install`. Reserve `events_restore_candidate` and `events_restore_previous` in this cluster. Both names must be available before installation.
+
+Run each command as a separate process. Set `workspace` to the private path.
+
+```sh
+./deploy/restore_offsite.sh prepare "$workspace"
 ```
 
-A missing `ACCOUNT_EVENTS_SECRET` with the bridge enabled prevents the migration from running. If the deploy fails after the migration, prefer fixing forward. To return to the previous release, set `CURRENT_RELEASE_REF` and `PREVIOUS_RELEASE_REF`. Downgrade with the current release image, then deploy the previous reference. The downgrade refuses while an event belongs to the removed user. Restore the backup in that case.
+`prepare` checks the ciphertext's stored size and SHA-256, decrypts it in temporary storage, and validates the archive with `pg_restore --list`. It removes the temporary plaintext before stopping the web service, bot, and backup service. It then saves a verified local safety dump and a private export of the live database's processed deletion IDs. If the old database is unreadable, set `EVENTS_SKIP_PRE_RESTORE=1` and account for the missing live export during reconciliation. PostgreSQL itself must be running. The workspace keeps the encrypted recovery copy and records the live database name and deployed ref. Use a fresh workspace path if snapshot validation fails and you need to retry.
 
-```bash
-git checkout "$CURRENT_RELEASE_REF"
-docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml build events-web
-docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml run --rm events-web alembic -c backend/alembic.ini downgrade 20261127_0001
-git checkout "$PREVIOUS_RELEASE_REF"
-bash deploy/deploy.sh
+### Replay NUmer account deletions
+
+Set `NUMER_FUNCTIONS_DIR` to NUmer's `functions` directory with Node.js and its dependencies installed. Set `GCLOUD_PROJECT` to the Firebase project configured for Events and use Firebase Admin Application Default Credentials with read access to its Firestore ledger.
+
+```sh
+./deploy/restore_offsite.sh export "$workspace"
 ```
 
-The production backup service writes scheduled PostgreSQL dumps to a host-mounted directory, checks that each dump can be listed, and expires older dumps after a successful backup. The production owner handles off-host copies, encryption, restore-time targets and restore drills.
+`export` reads all retained `account.deleted` records for the Events issuer, validates the `deleted_<uid>` IDs against their subjects, and merges them with the live database export. Review the private `deletions.json` before installing. The export must cover every deletion since the snapshot and any earlier deletion absent from it. NUmer expires fully delivered ledger records after 90 days. If the two sources leave a gap, recover the missing IDs from the authoritative deletion records and add them to the private JSON array before installing. Leave Firestore unchanged and refresh the export if more deletions arrive before installation.
+
+### Swap the database
+
+```sh
+./deploy/restore_offsite.sh install "$workspace"
+```
+
+1. The script confirms the deployed ref and live database name still match `prepare`. It decrypts the snapshot in temporary storage and verifies the archive again. It then ensures the writers are stopped, creates `events_restore_candidate` from `template0`, and restores the dump into it.
+2. The deployed web image reads the candidate's `alembic_version` and requires each recorded revision to appear in its own migration history before running `upgrade head`. It verifies the resulting migration head and the export's Firebase issuer, then replays missing deletion IDs through the same deletion transaction used by the account events handler. Events already processed in the snapshot are safe to include.
+3. With web, bot, backup and other database clients still disconnected, the script renames the live database to `events_restore_previous` and `events_restore_candidate` to the original live name in one PostgreSQL transaction. `POSTGRES_DB` stays the same. A failed rename rolls both changes back. The script removes the decrypted download and leaves ingress, web, bot, and backup paused.
+
+After a failed install, the candidate database may remain for inspection. Check which names exist before retrying. A successful swap keeps the old database under `events_restore_previous`. Retain it and the private safety dump until the recovery owner accepts the result. While still offline, verify the database at the original live name has the expected migration head, event data and processed deletion IDs. Reconcile deletions that arrived during recovery. Run the restart command printed by `install` from the same directory, verify service health, and reopen ingress. Remove the private workspace when recovery is complete.
 
 ## Verification commands
 
-Backend:
-
-```bash
-cd backend
-uv sync --frozen --extra dev --no-install-project
-.venv/bin/pytest ../tests/backend --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=30 -q
-```
-
-Frontend:
-
-```bash
-cd frontend
-npm ci
-npm test
-```
-
-Flutter:
-
-```bash
-cd flutter_events
-flutter pub get
-dart format --output=none --set-exit-if-changed lib test
-flutter analyze --no-pub
-flutter test --no-pub
-```
-
-See [CI](../.github/workflows/ci.yml) for the remaining checks, including real PostgreSQL integration, migration safety, container validation and a conditional Android release build. Passing checks demonstrate only the covered behavior; staging is still required for SMTP, Telegram permissions/rate limits, multi-instance recovery, and ingress behavior.
+Run [`./scripts/verify.sh`](../scripts/verify.sh) from the repository root for backend quality and coverage, deploy and script checks, Mini App tests and Flutter checks. [CI](../.github/workflows/ci.yml) also runs real PostgreSQL integration, validates Compose and builds production containers, and conditionally builds the Android release.

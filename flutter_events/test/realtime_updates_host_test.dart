@@ -95,4 +95,22 @@ void main() {
     expect(bearers, hasLength(1));
     expect(AuthStore.isLoggedIn, isFalse);
   });
+
+  test('a second 401 expires the session without another refresh', () async {
+    statuses = [HttpStatus.unauthorized, HttpStatus.unauthorized];
+    final host = FakeHost(tokens: ['stale', 'fresh'], refreshResult: true);
+    final expired = Completer<void>();
+    void onExpiry() {
+      if (!expired.isCompleted) expired.complete();
+    }
+
+    AuthStore.sessionExpiryChanges.addListener(onExpiry);
+    addTearDown(() => AuthStore.sessionExpiryChanges.removeListener(onExpiry));
+    await connect(host);
+
+    await expired.future.timeout(const Duration(seconds: 5));
+    expect(bearers, ['Bearer stale', 'Bearer fresh']);
+    expect(host.expiryCalls, 1);
+    expect(AuthStore.isLoggedIn, isFalse);
+  });
 }

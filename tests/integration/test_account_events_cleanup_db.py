@@ -246,3 +246,22 @@ async def test_link_code_for_a_deleted_account_attaches_nothing(db_session, make
             .where(UserIdentity.provider_subject == "uid-dead")
         )
         assert identities == 0
+
+
+@pytest.mark.anyio
+async def test_offline_restore_replays_account_deletions_idempotently(db_session):
+    from app.services.restore_account_deletions import replay_deletions
+
+    async with db_session() as session:
+        account = await _provisioned(session, "recovery-user")
+        account_id = account.id
+
+        await replay_deletions(session, ISSUER, ["deleted_recovery-user"])
+        await replay_deletions(session, ISSUER, ["deleted_recovery-user"])
+        session.expire_all()
+
+        assert await session.get(User, account_id) is None
+        assert (
+            await session.get(ProcessedAccountEvent, "deleted_recovery-user")
+            is not None
+        )

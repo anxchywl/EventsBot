@@ -19,10 +19,16 @@ from app.services.telegram_account_links import advisory_lock
 
 REMOVED_USER_TELEGRAM_ID = -(2**62)
 ACCOUNT_DELETED = "account.deleted"
+FIREBASE_ISSUER_PREFIX = "https://securetoken.google.com/"
 
 
 class RemovedUserMissing(RuntimeError):
     pass
+
+
+def firebase_issuer(project_id: str | None) -> str:
+    project = (project_id or "").strip()
+    return f"{FIREBASE_ISSUER_PREFIX}{project}" if project else ""
 
 
 async def is_processed(session: AsyncSession, event_id: str) -> bool:
@@ -103,12 +109,26 @@ async def _delete_account(session: AsyncSession, issuer: str, subject: str) -> N
     await session.execute(delete(User).where(User.id == user.id))
 
 
-async def handle_account_event(session: AsyncSession, event: AccountEvent) -> None:
-    if event.type == ACCOUNT_DELETED:
-        await _delete_account(session, event.issuer, event.subject)
+async def _record_processed(session: AsyncSession, event_id: str) -> None:
     # a concurrent delivery of the same event may have stored it first
     await session.execute(
         insert(ProcessedAccountEvent)
-        .values(id=event.id)
+        .values(id=event_id)
         .on_conflict_do_nothing(index_elements=[ProcessedAccountEvent.id])
     )
+
+
+async def apply_account_deletion(
+    session: AsyncSession, *, event_id: str, issuer: str, subject: str
+) -> None:
+    await _delete_account(session, issuer, subject)
+    await _record_processed(session, event_id)
+
+
+async def handle_account_event(session: AsyncSession, event: AccountEvent) -> None:
+    if event.type == ACCOUNT_DELETED:
+        await apply_account_deletion(
+            session, event_id=event.id, issuer=event.issuer, subject=event.subject
+        )
+    else:
+        await _record_processed(session, event.id)

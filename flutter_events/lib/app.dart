@@ -20,6 +20,8 @@ export 'core/host_session.dart';
 
 enum EventsChrome { own, host }
 
+enum _StartupFailure { offline, forbidden, unavailable }
+
 Future<void>? _runtimeInitialization;
 
 Future<void> initializeEventsFeature() {
@@ -116,7 +118,7 @@ class _EventsFeatureState extends State<EventsFeature> {
   // kept across account switches, which remount the tabs, so one news tap opens the event once
   String? _handledEventToken;
   bool _expired = false;
-  String? _error;
+  _StartupFailure? _failure;
   int _attempt = 0;
 
   @override
@@ -179,7 +181,7 @@ class _EventsFeatureState extends State<EventsFeature> {
       _loading = true;
       _ready = false;
       _expired = false;
-      _error = null;
+      _failure = null;
     });
 
     try {
@@ -202,15 +204,15 @@ class _EventsFeatureState extends State<EventsFeature> {
     } on UnauthorizedException {
       if (!mounted || attempt != _attempt) return;
       _showExpired();
-    } on ForbiddenException catch (error) {
+    } on NetworkException {
       if (!mounted || attempt != _attempt) return;
-      setState(() => _error = error.message);
-    } on ApiException catch (error) {
+      setState(() => _failure = _StartupFailure.offline);
+    } on ForbiddenException {
       if (!mounted || attempt != _attempt) return;
-      setState(() => _error = error.message);
+      setState(() => _failure = _StartupFailure.forbidden);
     } catch (_) {
       if (!mounted || attempt != _attempt) return;
-      setState(() => _error = EventsL10n.current.startFailed);
+      setState(() => _failure = _StartupFailure.unavailable);
     } finally {
       if (mounted && attempt == _attempt) {
         setState(() => _loading = false);
@@ -228,7 +230,7 @@ class _EventsFeatureState extends State<EventsFeature> {
       _expired = true;
       _ready = false;
       _loading = false;
-      _error = null;
+      _failure = null;
     });
   }
 
@@ -268,11 +270,35 @@ class _EventsFeatureState extends State<EventsFeature> {
         message: EventsL10n.current.sessionEndedBody,
       );
     }
+    final strings = EventsL10n.current;
+    final failure = _failure;
+    if (failure == null) {
+      return _FeatureStartupScreen(
+        title: strings.sessionRequiredTitle,
+        message: strings.authenticationRequired,
+      );
+    }
+    final (title, message) = switch (failure) {
+      _StartupFailure.offline => (
+        strings.networkUnavailableTitle,
+        strings.networkUnavailable,
+      ),
+      _StartupFailure.forbidden => (
+        strings.eventsAccessDeniedTitle,
+        strings.eventsAccessDenied,
+      ),
+      _StartupFailure.unavailable => (
+        strings.eventsUnavailableTitle,
+        strings.startFailed,
+      ),
+    };
     return _FeatureStartupScreen(
-      title: EventsL10n.current.sessionRequiredTitle,
-      message: _error ?? EventsL10n.current.startFailed,
-      actionText: EventsL10n.current.retry,
-      onAction: _bootstrapHostSession,
+      title: title,
+      message: message,
+      actionText: strings.retry,
+      onAction: failure == _StartupFailure.forbidden
+          ? null
+          : _bootstrapHostSession,
     );
   }
 }
