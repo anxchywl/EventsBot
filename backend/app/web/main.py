@@ -39,6 +39,7 @@ from app.web.routers import (
     flutter_auth_router,
     flutter_events_router,
     flutter_analytics_router,
+    telegram_group_router,
 )
 from app.web.schemas import AuthRequest, AuthResponse
 
@@ -89,6 +90,7 @@ web_app.include_router(flutter_auth_router)
 web_app.include_router(flutter_events_router)
 web_app.include_router(flutter_analytics_router)
 web_app.include_router(account_events_router)
+web_app.include_router(telegram_group_router)
 
 
 # protect auth and realtime endpoints from burst traffic

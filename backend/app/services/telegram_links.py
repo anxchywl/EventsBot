@@ -40,6 +40,23 @@ def build_bot_start_link(*, bot_username: str | None, payload: str) -> str | Non
     return f"https://t.me/{normalized_username}?start={payload}"
 
 
+ADD_TO_GROUP_PAYLOAD = "setup"
+ADD_TO_GROUP_RIGHTS = ("delete_messages", "pin_messages")
+
+
+# telegram pre-ticks only these rights, the dashboard needs nothing more
+def build_add_to_group_link(*, bot_username: str | None) -> str | None:
+    normalized_username = normalize_username(bot_username)
+    if not normalized_username:
+        return None
+
+    rights = "+".join(ADD_TO_GROUP_RIGHTS)
+    return (
+        f"https://t.me/{normalized_username}"
+        f"?startgroup={ADD_TO_GROUP_PAYLOAD}&admin={rights}"
+    )
+
+
 # build bot links that open a specific event
 def build_event_deep_link(
     *, bot_username: str | None, public_token: str | None

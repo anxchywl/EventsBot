@@ -1,6 +1,7 @@
 import logging
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.localization import t, telegram_language
 from app.models.chat import ChatCategorySetting
 from app.models.event import EventCategory
 from app.services.chats import (
@@ -40,7 +42,7 @@ async def check_admin_permission(event: Message | CallbackQuery, bot: Bot) -> bo
 
     # check group chat administrators
     chat = event.message.chat if isinstance(event, CallbackQuery) else event.chat
-    if chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
+    if chat.type in {ChatType.GROUP, ChatType.SUPERGROUP, ChatType.CHANNEL}:
         try:
             member = await bot.get_chat_member(chat.id, user_id)
             if member.status in {
@@ -56,7 +58,9 @@ async def check_admin_permission(event: Message | CallbackQuery, bot: Bot) -> bo
 
 
 # builds the inline keyboard for category selection
-def get_category_settings_keyboard(categories: list, enabled_ids: set):
+def get_category_settings_keyboard(
+    categories: list, enabled_ids: set, language: str | None = None
+):
     builder = InlineKeyboardBuilder()
     for cat in categories:
         status_emoji = "✅" if cat.id in enabled_ids else "❌"
@@ -65,7 +69,9 @@ def get_category_settings_keyboard(categories: list, enabled_ids: set):
             callback_data=f"toggle_cat_{cat.id}",
         )
     builder.adjust(1)
-    builder.button(text="Done", callback_data="categories_done")
+    builder.button(
+        text=t("group.button.done", language), callback_data="categories_done"
+    )
     return builder.as_markup()
 
 
@@ -98,12 +104,13 @@ async def show_category_chooser_message(
     message_id: int,
     categories: list[EventCategory],
     enabled_ids: set[int],
+    language: str | None = None,
 ) -> None:
     await bot.edit_message_text(
         chat_id=chat_id,
         message_id=message_id,
-        text="Select which event categories you want to see in this chat.",
-        reply_markup=get_category_settings_keyboard(categories, enabled_ids),
+        text=t("group.categories", language),
+        reply_markup=get_category_settings_keyboard(categories, enabled_ids, language),
     )
 
 
@@ -324,13 +331,14 @@ async def process_toggle_category(callback: CallbackQuery, state: FSMContext, bo
 async def process_categories_done_without_state(
     callback: CallbackQuery, session: AsyncSession, bot: Bot
 ):
+    language = telegram_language(callback.from_user.language_code)
     if not await check_admin_permission(callback, bot):
-        await callback.answer("Unauthorized.", show_alert=True)
+        await callback.answer(t("group.admins_only", language), show_alert=True)
         return
 
     chat = await get_chat_by_telegram_id(session, callback.message.chat.id)
     if not chat:
-        await callback.answer("Chat is not registered.", show_alert=True)
+        await callback.answer(t("group.not_registered", language), show_alert=True)
         return
 
     categories, _ = await load_category_selection(session, chat.id)
@@ -345,6 +353,15 @@ async def process_categories_done_without_state(
         select(DashboardMessage).where(DashboardMessage.chat_id == chat.id)
     )
     if dashboard_message:
+        # the chooser becomes the dashboard, so the previous one would go stale
+        if dashboard_message.message_id != callback.message.message_id:
+            try:
+                await bot.delete_message(
+                    chat_id=chat.telegram_chat_id,
+                    message_id=dashboard_message.message_id,
+                )
+            except TelegramAPIError as exc:
+                logger.info("failed to delete previous dashboard: %s", exc)
         dashboard_message.message_id = callback.message.message_id
     else:
         session.add(
@@ -359,7 +376,7 @@ async def process_categories_done_without_state(
 
     await create_or_update_dashboard_message(session=session, bot=bot, chat=chat)
     await session.commit()
-    await callback.answer("Settings saved.")
+    await callback.answer(t("group.saved", language))
 
 
 # process toggle category without state
@@ -367,16 +384,17 @@ async def process_categories_done_without_state(
 async def process_toggle_category_without_state(
     callback: CallbackQuery, session: AsyncSession, bot: Bot
 ):
+    language = telegram_language(callback.from_user.language_code)
     if not await check_bot_rate_limit(callback.from_user.id, "categories", 20, 3600):
-        await callback.answer("Too many requests. Try again later.", show_alert=True)
+        await callback.answer(t("group.too_many", language), show_alert=True)
         return
     if not await check_admin_permission(callback, bot):
-        await callback.answer("Unauthorized.", show_alert=True)
+        await callback.answer(t("group.admins_only", language), show_alert=True)
         return
 
     chat = await get_chat_by_telegram_id(session, callback.message.chat.id)
     if not chat:
-        await callback.answer("Chat is not registered.", show_alert=True)
+        await callback.answer(t("group.not_registered", language), show_alert=True)
         return
 
     categories, _ = await load_category_selection(session, chat.id)
@@ -389,7 +407,9 @@ async def process_toggle_category_without_state(
 
     try:
         await callback.message.edit_reply_markup(
-            reply_markup=get_category_settings_keyboard(categories, enabled_ids)
+            reply_markup=get_category_settings_keyboard(
+                categories, enabled_ids, language
+            )
         )
     except Exception:
         pass

@@ -414,6 +414,10 @@ class FlutterSessionResponse(BaseModel):
     telegram_linked: bool
 
 
+class AddToGroupLinkResponse(BaseModel):
+    url: str
+
+
 class TelegramLinkResponse(BaseModel):
     url: str
     expires_in: int

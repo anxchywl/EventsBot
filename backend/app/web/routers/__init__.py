@@ -11,6 +11,7 @@ from app.web.routers.admin import router as admin_router
 from app.web.routers.flutter_auth import router as flutter_auth_router
 from app.web.routers.flutter_events import router as flutter_events_router
 from app.web.routers.flutter_analytics import router as flutter_analytics_router
+from app.web.routers.telegram_group import router as telegram_group_router
 
 __all__ = (
     "account_events_router",
@@ -26,4 +27,5 @@ __all__ = (
     "flutter_auth_router",
     "flutter_events_router",
     "flutter_analytics_router",
+    "telegram_group_router",
 )
