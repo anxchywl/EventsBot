@@ -4,6 +4,7 @@ from time import monotonic
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
+from aiogram.utils.token import TokenValidationError
 
 from app.config import get_settings
 
@@ -38,7 +39,7 @@ async def get_bot_username() -> str | None:
         return None
     try:
         me = await get_web_bot().get_me()
-    except (TelegramAPIError, OSError):
+    except (TelegramAPIError, TokenValidationError, OSError):
         _username_retry_at = monotonic() + USERNAME_RETRY_SECONDS
         return None
     _bot_username = me.username

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import Chat as TelegramChat
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -301,10 +301,7 @@ async def toggle_chat_category(
 # serialises membership, settings and migration updates for one telegram chat
 async def lock_chat(session: AsyncSession, telegram_chat_id: int) -> None:
     # group ids are negative, so they never share a key with the positive event locks
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_id)"),
-        {"lock_id": int(telegram_chat_id)},
-    )
+    await session.execute(select(func.pg_advisory_xact_lock(int(telegram_chat_id))))
 
 
 # a group upgraded to a supergroup gets a new id, so move its settings there

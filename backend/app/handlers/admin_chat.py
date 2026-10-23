@@ -10,6 +10,7 @@ from app.models.chat import Chat
 from app.services.chats import (
     delete_chat_data,
     get_chat_by_telegram_id,
+    lock_chat,
     record_chat_activity,
     register_chat,
     sync_chat_telegram_metadata,
@@ -118,6 +119,7 @@ async def handle_bot_removed(update: ChatMemberUpdated, session: AsyncSession) -
     if update.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP, ChatType.CHANNEL}:
         return
 
+    await lock_chat(session, update.chat.id)
     chat = await get_chat_by_telegram_id(session, update.chat.id)
     if chat is None:
         return

@@ -1417,7 +1417,7 @@ abstract class EventsLocalizations {
   /// No description provided for @addToGroupSeesNote.
   ///
   /// In en, this message translates to:
-  /// **'Telegram sends group messages to admin bots. The bot only notes when the group was last active. It saves the Telegram name, username and language of the person who adds it or opens its settings.'**
+  /// **'Telegram sends group messages to admin bots. The bot only notes when the group was last active. It saves the Telegram ID, name, username and language of anyone who adds it or uses its group commands, such as /settings or /dashboard.'**
   String get addToGroupSeesNote;
 
   /// No description provided for @addToGroupRightsTitle.

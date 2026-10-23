@@ -1,6 +1,6 @@
 {
   "group.intro": "<b>NU Events</b>\nI keep one pinned message in this group with upcoming university events and update it on my own. Admins choose which event categories it shows.",
-  "group.privacy": "<b>What I see</b>\nI act only on my commands and on taps on my buttons. I do not read or store what members write. Telegram delivers group messages to admin bots, and I only note when the group was last active. I save the Telegram name, username and language of the person who adds me or opens /settings.",
+  "group.privacy": "<b>What I see</b>\nI act only on my commands and on taps on my buttons. I do not read or store what members write. Telegram delivers group messages to admin bots, and I only note when the group was last active. I save the Telegram ID, name, username and language of anyone who adds me or uses my group commands, such as /settings or /dashboard.",
   "group.rights": "<b>Admin rights</b>\nDelete messages: {delete}. I remove setup commands and old dashboards.\nPin messages: {pin}, optional. I pin the dashboard.\nI need no other rights.",
   "group.right.on": "on",
   "group.right.off": "off",
@@ -41,6 +41,6 @@
   "page.unavailable": "Telegram is not available right now. Try again later.",
   "page.languages": "Language",
   "group.check_failed": "Could not check my rights right now. Try again in a minute.",
-  "page.sees.profile": "It saves the Telegram name, username and language of the person who adds it or opens its settings.",
+  "page.sees.profile": "It saves the Telegram ID, name, username and language of anyone who adds it or uses its group commands, such as /settings or /dashboard.",
   "page.does.groups": "It works in groups and supergroups, not in channels."
 }

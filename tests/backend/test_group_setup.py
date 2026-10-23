@@ -12,13 +12,15 @@ from aiogram.exceptions import (
     TelegramForbiddenError,
     TelegramNetworkError,
     TelegramRetryAfter,
+    TelegramServerError,
 )
+from aiogram.utils.token import TokenValidationError
 from fastapi import HTTPException
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret-at-least-32-bytes")
 
-from app.handlers import categories, group_setup  # noqa: E402
+from app.handlers import admin_chat, categories, group_setup  # noqa: E402
 from app.web import telegram as web_telegram  # noqa: E402
 from app.localization import t, telegram_language  # noqa: E402
 from app.services.telegram_links import build_add_to_group_link  # noqa: E402
@@ -265,6 +267,14 @@ class MembershipTest(unittest.TestCase):
         self.session.commit.assert_awaited()
         self.assertIsNone(self.chat.setup_message_id)
 
+    def test_a_telegram_timeout_keeps_the_registration(self):
+        self.bot.send_message.side_effect = TelegramNetworkError(
+            method=SimpleNamespace(), message="request timeout"
+        )
+        update = self._update(ChatMemberStatus.LEFT, _member(ChatMemberStatus.MEMBER))
+        _run(group_setup.handle_bot_present(update, self.bot, self.session))
+        self.session.commit.assert_awaited()
+
     def test_repeated_adds_stop_posting_panels(self):
         self.allowed.return_value = False
         update = self._update(ChatMemberStatus.LEFT, _member(ChatMemberStatus.MEMBER))
@@ -362,6 +372,16 @@ class CallbackTest(unittest.TestCase):
             t("group.check_failed", "en"), show_alert=True
         )
         self.session.commit.assert_not_awaited()
+
+    def test_check_again_answers_when_telegram_is_down(self):
+        self.bot.get_chat_member.side_effect = TelegramServerError(
+            method=SimpleNamespace(), message="bad gateway"
+        )
+        callback = self._callback(group_setup.CHECK)
+        _run(group_setup.handle_check_rights(callback, self.bot, self.session))
+        callback.answer.assert_awaited_once_with(
+            t("group.check_failed", "en"), show_alert=True
+        )
 
     def test_recreate_dashboard_replaces_the_panel(self):
         self.chat.categories_selected = True
@@ -662,6 +682,12 @@ class BotUsernameCacheTest(unittest.TestCase):
             self.assertIsNone(_run(web_telegram.get_bot_username()))
         get_me.assert_awaited_once()
 
+    def test_a_bad_token_reads_as_unavailable(self):
+        with patch.object(
+            web_telegram, "get_web_bot", side_effect=TokenValidationError("bad")
+        ):
+            self.assertIsNone(_run(web_telegram.get_bot_username()))
+
     def test_a_found_username_is_kept(self):
         get_me = AsyncMock(return_value=SimpleNamespace(username="events_test_bot"))
         with patch.object(
@@ -670,3 +696,31 @@ class BotUsernameCacheTest(unittest.TestCase):
             _run(web_telegram.get_bot_username())
             self.assertEqual(_run(web_telegram.get_bot_username()), "events_test_bot")
         get_me.assert_awaited_once()
+
+
+class BotRemovedTest(unittest.TestCase):
+    def test_removal_waits_for_the_chat_lock(self):
+        calls = []
+        chat = _chat()
+
+        async def lock(_session, chat_id):
+            calls.append(("lock", chat_id))
+
+        async def get(_session, chat_id):
+            calls.append(("get", chat_id))
+            return chat
+
+        delete = AsyncMock()
+        update = SimpleNamespace(
+            chat=SimpleNamespace(id=GROUP_ID, type=ChatType.GROUP, title="Club")
+        )
+        session = _session()
+        with (
+            patch.object(admin_chat, "lock_chat", lock),
+            patch.object(admin_chat, "get_chat_by_telegram_id", get),
+            patch.object(admin_chat, "delete_chat_data", delete),
+        ):
+            _run(admin_chat.handle_bot_removed(update, session))
+        self.assertEqual(calls, [("lock", GROUP_ID), ("get", GROUP_ID)])
+        delete.assert_awaited_once_with(session, chat)
+        session.commit.assert_awaited_once()

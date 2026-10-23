@@ -1,13 +1,6 @@
-import logging
-
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
-from aiogram.exceptions import (
-    TelegramAPIError,
-    TelegramBadRequest,
-    TelegramForbiddenError,
-    TelegramRetryAfter,
-)
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     CallbackQuery,
@@ -39,7 +32,6 @@ from app.services.telegram_links import ADD_TO_GROUP_PAYLOAD
 from app.services.users import upsert_user_from_telegram
 
 router = Router(name="group_setup")
-logger = logging.getLogger(__name__)
 
 GROUP_CHAT_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP}
 PRESENT_STATUSES = {
@@ -54,7 +46,6 @@ DASHBOARD = f"{CALLBACK_PREFIX}dash"
 REMOVE = f"{CALLBACK_PREFIX}remove"
 # bounds welcome posts when a bot is added and removed over and over
 PANELS_PER_HOUR = 5
-TELEGRAM_FAILURES = (TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter)
 
 
 def _language(user) -> str:
@@ -143,8 +134,9 @@ async def _delete_quietly(bot: Bot, chat_id: int, message_id: int | None) -> Non
         return
     try:
         await bot.delete_message(chat_id=chat_id, message_id=message_id)
-    except TelegramAPIError as exc:
-        logger.info("could not delete message %s in %s: %s", message_id, chat_id, exc)
+    except TelegramAPIError:
+        # an already deleted message or a missing right leaves nothing to clean up
+        return
 
 
 def _is_anonymous_admin(message: Message) -> bool:
@@ -155,8 +147,9 @@ def _is_anonymous_admin(message: Message) -> bool:
 async def _post_panel(bot: Bot, chat: Chat, language: str) -> None:
     try:
         await show_setup_panel(bot, chat, language)
-    except TELEGRAM_FAILURES as exc:
-        logger.warning("setup panel not posted in %s: %s", chat.telegram_chat_id, exc)
+    except TelegramAPIError:
+        # the group stays registered, /settings or the next rights change posts again
+        return
 
 
 async def _present_chat(
@@ -278,8 +271,7 @@ async def handle_check_rights(
     language = _language(callback.from_user)
     try:
         member = await bot.get_chat_member(chat.telegram_chat_id, bot.id)
-    except TELEGRAM_FAILURES as exc:
-        logger.warning("rights check failed in %s: %s", chat.telegram_chat_id, exc)
+    except TelegramAPIError:
         await callback.answer(t("group.check_failed", language), show_alert=True)
         return
     chat.permissions_status = permissions_from_chat_member(member, chat.chat_type)
