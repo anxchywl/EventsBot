@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import Chat as TelegramChat
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -298,18 +298,30 @@ async def toggle_chat_category(
     return False
 
 
+# serialises membership, settings and migration updates for one telegram chat
+async def lock_chat(session: AsyncSession, telegram_chat_id: int) -> None:
+    # group ids are negative, so they never share a key with the positive event locks
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_id)"),
+        {"lock_id": int(telegram_chat_id)},
+    )
+
+
 # a group upgraded to a supergroup gets a new id, so move its settings there
 async def migrate_chat(
     session: AsyncSession,
     old_telegram_chat_id: int,
     new_telegram_chat_id: int,
-) -> Chat | None:
+) -> tuple[Chat | None, int | None]:
+    await lock_chat(session, new_telegram_chat_id)
     old_chat = await get_chat_by_telegram_id(session, old_telegram_chat_id)
     if old_chat is None:
-        return await get_chat_by_telegram_id(session, new_telegram_chat_id)
+        return await get_chat_by_telegram_id(session, new_telegram_chat_id), None
 
+    orphan_panel = None
     new_chat = await get_chat_by_telegram_id(session, new_telegram_chat_id)
     if new_chat is not None:
+        orphan_panel = new_chat.setup_message_id
         await delete_chat_data(session, new_chat)
         await session.flush()
 
@@ -331,4 +343,4 @@ async def migrate_chat(
     old_chat.is_active = True
     old_chat.removed_at = None
     await session.flush()
-    return old_chat
+    return old_chat, orphan_panel

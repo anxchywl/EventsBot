@@ -329,7 +329,7 @@
   "addToGroupSeesTitle": "What it can see",
   "addToGroupCommands": "Acts only on its own commands and buttons",
   "addToGroupMessages": "Does not read or store what members write",
-  "addToGroupSeesNote": "Telegram sends group messages to admin bots. The bot only notes when the group was last active.",
+  "addToGroupSeesNote": "Telegram sends group messages to admin bots. The bot only notes when the group was last active. It saves the Telegram name, username and language of the person who adds it or opens its settings.",
   "addToGroupRightsTitle": "Admin rights it asks for",
   "addToGroupDelete": "Delete messages",
   "addToGroupDeleteDetail": "Removes setup commands and old dashboards",

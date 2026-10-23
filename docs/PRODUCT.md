@@ -80,8 +80,9 @@ Rules:
 
 - One `dashboard_messages` row exists per connected chat.
 - The add-to-group link asks Telegram for only `delete_messages` and `pin_messages`. Pinning is optional.
-- Group settings live only in the group. Only chat administrators and global bot admins can change them; the panel tells others so.
-- The bot acts only on its commands, buttons and service updates. As an admin it receives group messages but stores none of their content; it records only the time of the last activity.
+- Group settings live only in the group. Only chat administrators (anonymous ones included) and global bot admins can change them; the panel says so.
+- The setup panel is for groups and supergroups. Channels are recorded without a panel because it would reach every subscriber.
+- The bot acts only on its commands, buttons and service updates. As an admin it receives group messages but stores none of their content; it records only the time of the last activity, plus the Telegram profile of whoever adds it or opens `/settings`.
 - A group migrated to a supergroup keeps its chat row, category settings and chat analytics under the new Telegram ID. Dashboard and event page message IDs are dropped and the dashboard is posted again.
 - A group must grant the bot the required edit/delete permissions; pin permission is tracked separately because Telegram chat types differ.
 - Category filters determine which approved events appear in each dashboard.

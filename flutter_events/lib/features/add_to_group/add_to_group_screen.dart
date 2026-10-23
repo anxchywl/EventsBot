@@ -50,16 +50,19 @@ class _AddToGroupViewState extends State<_AddToGroupView> {
       opened = false;
     } on PlatformException {
       opened = false;
+    } on FormatException {
+      opened = false;
+    } on StateError {
+      opened = false;
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
-    if (!mounted) return;
-    setState(() => _opening = false);
-    if (!opened) {
-      showNumerMessage(
-        context,
-        EventsStrings.of(context).addToGroupFailed,
-        isError: true,
-      );
-    }
+    if (!mounted || opened) return;
+    showNumerMessage(
+      context,
+      EventsStrings.of(context).addToGroupFailed,
+      isError: true,
+    );
   }
 
   @override

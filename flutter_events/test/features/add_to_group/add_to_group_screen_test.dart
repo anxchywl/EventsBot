@@ -7,6 +7,7 @@ import 'package:events_feature/l10n/events_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:numer_ui/numer_ui.dart';
 
 import '../../events_test_support.dart';
@@ -117,6 +118,30 @@ void main() {
     expect(find.text(_strings('en').addToGroupFailed), findsOneWidget);
   });
 
+  for (final failure in <Object>[
+    StateError('the events base url is not set'),
+    const FormatException('no add-to-group link'),
+  ]) {
+    testWidgets('${failure.runtimeType} frees the button again', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _hostApp(
+          EventsAddToGroupScreen(
+            loadLink: () async => throw failure,
+            open: (_) async => true,
+          ),
+        ),
+      );
+      final button = find.byType(FilledButton);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+      expect(find.text(_strings('en').addToGroupFailed), findsOneWidget);
+    });
+  }
+
   testWidgets('telegram that does not open says what to do', (tester) async {
     await tester.pumpWidget(
       _hostApp(
@@ -140,5 +165,11 @@ void main() {
     expect(await requestAddToGroupLink(), _link);
     expect(client.requests.single.url.path, '/api/telegram/add-to-group');
     expect(client.requests.single.headers['Authorization'], isNull);
+  });
+
+  test('a page that is not the link is a format error', () async {
+    useFakeHttp((_) async => http.Response('<html>portal</html>', 200));
+
+    await expectLater(requestAddToGroupLink(), throwsFormatException);
   });
 }

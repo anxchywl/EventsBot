@@ -2,7 +2,12 @@ import logging
 
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import (
+    TelegramAPIError,
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramRetryAfter,
+)
 from aiogram.filters import Command, CommandStart
 from aiogram.types import (
     CallbackQuery,
@@ -22,19 +27,20 @@ from app.localization import t, telegram_language
 from app.models.chat import Chat
 from app.services.chats import (
     get_chat_by_telegram_id,
+    lock_chat,
     migrate_chat,
     permissions_from_chat_member,
     register_chat,
     sync_chat_telegram_metadata,
 )
 from app.services.dashboard import create_or_update_dashboard_message
+from app.services.rate_limit import check_bot_rate_limit
 from app.services.telegram_links import ADD_TO_GROUP_PAYLOAD
 from app.services.users import upsert_user_from_telegram
 
 router = Router(name="group_setup")
 logger = logging.getLogger(__name__)
 
-SETUP_CHAT_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP, ChatType.CHANNEL}
 GROUP_CHAT_TYPES = {ChatType.GROUP, ChatType.SUPERGROUP}
 PRESENT_STATUSES = {
     ChatMemberStatus.MEMBER,
@@ -46,6 +52,9 @@ CHECK = f"{CALLBACK_PREFIX}check"
 CATEGORIES = f"{CALLBACK_PREFIX}cats"
 DASHBOARD = f"{CALLBACK_PREFIX}dash"
 REMOVE = f"{CALLBACK_PREFIX}remove"
+# bounds welcome posts when a bot is added and removed over and over
+PANELS_PER_HOUR = 5
+TELEGRAM_FAILURES = (TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter)
 
 
 def _language(user) -> str:
@@ -138,20 +147,27 @@ async def _delete_quietly(bot: Bot, chat_id: int, message_id: int | None) -> Non
         logger.info("could not delete message %s in %s: %s", message_id, chat_id, exc)
 
 
-# handles the bot being added, re-added or given different rights
-@router.my_chat_member(F.new_chat_member.status.in_(PRESENT_STATUSES))
-async def handle_bot_present(
-    update: ChatMemberUpdated, bot: Bot, session: AsyncSession
-) -> None:
-    if update.chat.type not in SETUP_CHAT_TYPES:
-        return
+def _is_anonymous_admin(message: Message) -> bool:
+    sender_chat = message.sender_chat
+    return sender_chat is not None and sender_chat.id == message.chat.id
 
-    was_present = update.old_chat_member.status in PRESENT_STATUSES
+
+async def _post_panel(bot: Bot, chat: Chat, language: str) -> None:
+    try:
+        await show_setup_panel(bot, chat, language)
+    except TELEGRAM_FAILURES as exc:
+        logger.warning("setup panel not posted in %s: %s", chat.telegram_chat_id, exc)
+
+
+async def _present_chat(
+    session: AsyncSession, bot: Bot, update: ChatMemberUpdated
+) -> tuple[Chat, bool]:
     user = None
     if update.from_user:
         user = await upsert_user_from_telegram(session, update.from_user)
-
+    await lock_chat(session, update.chat.id)
     chat = await get_chat_by_telegram_id(session, update.chat.id)
+    existed = chat is not None
     if chat is None:
         chat = await register_chat(
             session=session,
@@ -160,19 +176,38 @@ async def handle_bot_present(
             bot_id=bot.id,
         )
         chat.registration_status = "pending_permissions"
-
     await sync_chat_telegram_metadata(session, bot, chat, telegram_chat=update.chat)
     chat_type = getattr(update.chat.type, "value", update.chat.type)
     chat.permissions_status = permissions_from_chat_member(
         update.new_chat_member, chat_type
     )
+    return chat, existed
 
-    # a set-up group only hears from the bot again when it loses a right it needs
-    if was_present and chat.categories_selected and _rights_ready(chat):
+
+# handles the bot being added, re-added or given different rights
+@router.my_chat_member(F.new_chat_member.status.in_(PRESENT_STATUSES))
+async def handle_bot_present(
+    update: ChatMemberUpdated, bot: Bot, session: AsyncSession
+) -> None:
+    # a channel panel would reach every subscriber, so channels are only recorded
+    is_channel = update.chat.type == ChatType.CHANNEL
+    if update.chat.type not in GROUP_CHAT_TYPES and not is_channel:
+        return
+
+    chat, existed = await _present_chat(session, bot, update)
+    # removal deletes the row, so a surviving set-up row is a rights change or a migration
+    set_up = existed and chat.categories_selected and _rights_ready(chat)
+    if is_channel or set_up:
         await session.commit()
         return
 
-    await show_setup_panel(bot, chat, _language(update.from_user))
+    if chat.setup_message_id is None and not await check_bot_rate_limit(
+        update.chat.id, "group_panel", PANELS_PER_HOUR, 3600
+    ):
+        await session.commit()
+        return
+
+    await _post_panel(bot, chat, _language(update.from_user))
     await session.commit()
 
 
@@ -181,8 +216,8 @@ async def handle_bot_present(
     CommandStart(deep_link=True, magic=F.args == ADD_TO_GROUP_PAYLOAD),
     F.chat.type.in_(GROUP_CHAT_TYPES),
 )
-async def handle_group_start_link(message: Message) -> None:
-    return None
+async def handle_group_start_link(message: Message, bot: Bot) -> None:
+    await _delete_quietly(bot, message.chat.id, message.message_id)
 
 
 # reopens the setup panel for a group admin
@@ -190,23 +225,28 @@ async def handle_group_start_link(message: Message) -> None:
 async def handle_group_settings(
     message: Message, bot: Bot, session: AsyncSession
 ) -> None:
-    if not await check_admin_permission(message, bot):
+    anonymous = _is_anonymous_admin(message)
+    if not anonymous and not await check_admin_permission(message, bot):
         return
 
-    user = await upsert_user_from_telegram(session, message.from_user)
+    user = None
+    if not anonymous:
+        user = await upsert_user_from_telegram(session, message.from_user)
+    await lock_chat(session, message.chat.id)
     chat = await get_chat_by_telegram_id(session, message.chat.id)
     if chat is None:
         chat = await register_chat(
             session=session,
             telegram_chat=message.chat,
-            created_by_user_id=user.id,
+            created_by_user_id=user.id if user else None,
             bot_id=bot.id,
         )
     await sync_chat_telegram_metadata(session, bot, chat, telegram_chat=message.chat)
 
     previous_panel = chat.setup_message_id
     chat.setup_message_id = None
-    await show_setup_panel(bot, chat, _language(message.from_user))
+    language = "en" if anonymous else _language(message.from_user)
+    await _post_panel(bot, chat, language)
     await session.commit()
 
     await _delete_quietly(bot, message.chat.id, previous_panel)
@@ -235,11 +275,16 @@ async def handle_check_rights(
     if chat is None:
         return
 
-    member = await bot.get_chat_member(chat.telegram_chat_id, bot.id)
+    language = _language(callback.from_user)
+    try:
+        member = await bot.get_chat_member(chat.telegram_chat_id, bot.id)
+    except TELEGRAM_FAILURES as exc:
+        logger.warning("rights check failed in %s: %s", chat.telegram_chat_id, exc)
+        await callback.answer(t("group.check_failed", language), show_alert=True)
+        return
     chat.permissions_status = permissions_from_chat_member(member, chat.chat_type)
     chat.setup_message_id = callback.message.message_id
-    language = _language(callback.from_user)
-    await show_setup_panel(bot, chat, language)
+    await _post_panel(bot, chat, language)
     await session.commit()
 
     if _rights_ready(chat):
@@ -299,28 +344,36 @@ async def handle_how_to_remove(callback: CallbackQuery) -> None:
 
 # telegram tells the old group and the new supergroup, whichever lands first moves the data
 @router.message(F.migrate_to_chat_id)
-async def handle_migrated_away(message: Message, session: AsyncSession) -> None:
-    await migrate_chat(session, message.chat.id, message.migrate_to_chat_id)
+async def handle_migrated_away(
+    message: Message, bot: Bot, session: AsyncSession
+) -> None:
+    new_id = message.migrate_to_chat_id
+    _, orphan_panel = await migrate_chat(session, message.chat.id, new_id)
     await session.commit()
+    await _delete_quietly(bot, new_id, orphan_panel)
 
 
 @router.message(F.migrate_from_chat_id)
 async def handle_migrated_here(
     message: Message, bot: Bot, session: AsyncSession
 ) -> None:
-    chat = await migrate_chat(session, message.migrate_from_chat_id, message.chat.id)
+    chat, orphan_panel = await migrate_chat(
+        session, message.migrate_from_chat_id, message.chat.id
+    )
     if chat is None:
         return
 
     await sync_chat_telegram_metadata(session, bot, chat, telegram_chat=message.chat)
     language = _language(message.from_user)
     if not (chat.categories_selected and _rights_ready(chat)):
-        await show_setup_panel(bot, chat, language)
+        await _post_panel(bot, chat, language)
         await session.commit()
+        await _delete_quietly(bot, chat.telegram_chat_id, orphan_panel)
         return
 
     await create_or_update_dashboard_message(session=session, bot=bot, chat=chat)
     await session.commit()
+    await _delete_quietly(bot, chat.telegram_chat_id, orphan_panel)
     await bot.send_message(
         chat_id=chat.telegram_chat_id,
         text=t("group.migrated", language),

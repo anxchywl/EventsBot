@@ -10,6 +10,8 @@ from fastapi.responses import HTMLResponse
 
 from app.localization import t, telegram_language
 from app.services.telegram_links import build_add_to_group_link
+from app.web.auth import get_real_ip
+from app.web.limiter import check_rate_limit
 from app.web.schemas import AddToGroupLinkResponse
 from app.web.telegram import get_bot_username
 
@@ -27,6 +29,7 @@ PAGE_KEYS = (
     "sees_title",
     "sees_commands",
     "sees_messages",
+    "sees_profile",
     "rights_title",
     "rights_delete",
     "rights_pin",
@@ -34,6 +37,7 @@ PAGE_KEYS = (
     "remove_title",
     "remove_body",
     "languages",
+    "does_groups",
 )
 
 
@@ -93,6 +97,8 @@ async def add_to_group_link() -> AddToGroupLinkResponse:
 
 @router.get("/add-to-group", response_class=HTMLResponse)
 async def add_to_group_page(request: Request, lang: str | None = None) -> HTMLResponse:
+    # the api middleware limits only /api/ paths
+    await check_rate_limit(f"rate:ip:{get_real_ip(request)}:add-to-group", 30, 60)
     language = page_language(lang, request.headers.get("accept-language"))
     return HTMLResponse(
         render_add_to_group_page(language, await _add_to_group_link()),

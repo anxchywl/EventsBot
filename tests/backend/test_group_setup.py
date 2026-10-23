@@ -7,13 +7,19 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiogram.enums import ChatMemberStatus, ChatType
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import (
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+)
 from fastapi import HTTPException
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret-at-least-32-bytes")
 
-from app.handlers import group_setup  # noqa: E402
+from app.handlers import categories, group_setup  # noqa: E402
+from app.web import telegram as web_telegram  # noqa: E402
 from app.localization import t, telegram_language  # noqa: E402
 from app.services.telegram_links import build_add_to_group_link  # noqa: E402
 from app.web.routers import telegram_group  # noqa: E402
@@ -151,8 +157,11 @@ class SetupPanelTest(unittest.TestCase):
 class MembershipTest(unittest.TestCase):
     def setUp(self):
         self.chat = _chat()
+        self.existing = None
         self.bot = _bot()
         self.session = _session()
+        self.register = AsyncMock(return_value=self.chat)
+        self.allowed = AsyncMock(return_value=True)
         for patcher in (
             patch.object(
                 group_setup,
@@ -162,12 +171,12 @@ class MembershipTest(unittest.TestCase):
             patch.object(
                 group_setup,
                 "get_chat_by_telegram_id",
-                AsyncMock(return_value=self.chat),
+                AsyncMock(side_effect=lambda *_: self.existing),
             ),
-            patch.object(
-                group_setup, "register_chat", AsyncMock(return_value=self.chat)
-            ),
+            patch.object(group_setup, "register_chat", self.register),
             patch.object(group_setup, "sync_chat_telegram_metadata", AsyncMock()),
+            patch.object(group_setup, "lock_chat", AsyncMock()),
+            patch.object(group_setup, "check_bot_rate_limit", self.allowed),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -209,6 +218,7 @@ class MembershipTest(unittest.TestCase):
 
     def test_set_up_group_stays_quiet_when_rights_stay_enough(self):
         self.chat.categories_selected = True
+        self.existing = self.chat
         new = _member(ChatMemberStatus.ADMINISTRATOR, can_delete_messages=True)
         update = self._update(ChatMemberStatus.ADMINISTRATOR, new)
         _run(group_setup.handle_bot_present(update, self.bot, self.session))
@@ -217,12 +227,51 @@ class MembershipTest(unittest.TestCase):
 
     def test_set_up_group_hears_when_delete_is_taken_away(self):
         self.chat.categories_selected = True
+        self.existing = self.chat
         update = self._update(
             ChatMemberStatus.ADMINISTRATOR, _member(ChatMemberStatus.MEMBER)
         )
         _run(group_setup.handle_bot_present(update, self.bot, self.session))
         markup = self.bot.send_message.await_args.kwargs["reply_markup"]
         self.assertIn(group_setup.CHECK, _buttons(markup))
+
+    def test_migrated_supergroup_stays_quiet_on_its_first_update(self):
+        self.chat.categories_selected = True
+        self.existing = self.chat
+        new = _member(ChatMemberStatus.ADMINISTRATOR, can_delete_messages=True)
+        update = self._update(ChatMemberStatus.LEFT, new, ChatType.SUPERGROUP)
+        _run(group_setup.handle_bot_present(update, self.bot, self.session))
+        self.bot.send_message.assert_not_awaited()
+
+    def test_channels_are_recorded_without_a_public_panel(self):
+        new = _member(
+            ChatMemberStatus.ADMINISTRATOR,
+            can_delete_messages=True,
+            can_pin_messages=True,
+        )
+        update = self._update(ChatMemberStatus.LEFT, new, ChatType.CHANNEL)
+        _run(group_setup.handle_bot_present(update, self.bot, self.session))
+        self.register.assert_awaited_once()
+        self.assertFalse(self.chat.permissions_status["required_granted"])
+        self.bot.send_message.assert_not_awaited()
+        self.session.commit.assert_awaited()
+
+    def test_a_group_that_blocks_the_bot_still_gets_registered(self):
+        self.bot.send_message.side_effect = TelegramForbiddenError(
+            method=SimpleNamespace(), message="bot can't send messages"
+        )
+        update = self._update(ChatMemberStatus.LEFT, _member(ChatMemberStatus.MEMBER))
+        _run(group_setup.handle_bot_present(update, self.bot, self.session))
+        self.session.commit.assert_awaited()
+        self.assertIsNone(self.chat.setup_message_id)
+
+    def test_repeated_adds_stop_posting_panels(self):
+        self.allowed.return_value = False
+        update = self._update(ChatMemberStatus.LEFT, _member(ChatMemberStatus.MEMBER))
+        _run(group_setup.handle_bot_present(update, self.bot, self.session))
+        self.bot.send_message.assert_not_awaited()
+        self.session.commit.assert_awaited()
+        self.assertEqual(self.allowed.await_args.args[:2], (GROUP_ID, "group_panel"))
 
     def test_private_chats_are_ignored(self):
         update = self._update(
@@ -303,6 +352,17 @@ class CallbackTest(unittest.TestCase):
         self.assertIn(group_setup.CATEGORIES, _buttons(markup))
         callback.answer.assert_awaited_once_with()
 
+    def test_check_again_survives_a_telegram_failure(self):
+        self.bot.get_chat_member.side_effect = TelegramRetryAfter(
+            method=SimpleNamespace(), message="retry", retry_after=5
+        )
+        callback = self._callback(group_setup.CHECK)
+        _run(group_setup.handle_check_rights(callback, self.bot, self.session))
+        callback.answer.assert_awaited_once_with(
+            t("group.check_failed", "en"), show_alert=True
+        )
+        self.session.commit.assert_not_awaited()
+
     def test_recreate_dashboard_replaces_the_panel(self):
         self.chat.categories_selected = True
         dashboard = AsyncMock()
@@ -327,12 +387,52 @@ class CallbackTest(unittest.TestCase):
 
 
 class SettingsCommandTest(unittest.TestCase):
-    def _message(self):
+    def setUp(self):
+        patcher = patch.object(group_setup, "lock_chat", AsyncMock())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _message(self, sender_chat=None):
         return SimpleNamespace(
             message_id=60,
             chat=SimpleNamespace(id=GROUP_ID, type=ChatType.GROUP),
             from_user=SimpleNamespace(id=5, language_code="en"),
+            sender_chat=sender_chat,
         )
+
+    def test_anonymous_admins_get_the_panel(self):
+        bot = _bot()
+        chat = _chat(permissions_status=READY)
+        upsert = AsyncMock()
+        admin = AsyncMock(return_value=False)
+        message = self._message(sender_chat=SimpleNamespace(id=GROUP_ID))
+        message.from_user = SimpleNamespace(id=1087968824, language_code=None)
+        with (
+            patch.object(group_setup, "check_admin_permission", admin),
+            patch.object(group_setup, "upsert_user_from_telegram", upsert),
+            patch.object(
+                group_setup, "get_chat_by_telegram_id", AsyncMock(return_value=chat)
+            ),
+            patch.object(group_setup, "sync_chat_telegram_metadata", AsyncMock()),
+        ):
+            _run(group_setup.handle_group_settings(message, bot, _session()))
+        bot.send_message.assert_awaited_once()
+        admin.assert_not_awaited()
+        upsert.assert_not_awaited()
+
+    def test_a_channel_posting_into_the_group_is_not_an_admin(self):
+        bot = _bot()
+        message = self._message(sender_chat=SimpleNamespace(id=-1009999))
+        with patch.object(
+            group_setup, "check_admin_permission", AsyncMock(return_value=False)
+        ):
+            _run(group_setup.handle_group_settings(message, bot, _session()))
+        bot.send_message.assert_not_awaited()
+
+    def test_the_deep_link_start_message_is_removed(self):
+        bot = _bot()
+        _run(group_setup.handle_group_start_link(self._message(), bot))
+        bot.delete_message.assert_awaited_once_with(chat_id=GROUP_ID, message_id=60)
 
     def test_members_are_ignored(self):
         bot = _bot()
@@ -377,14 +477,15 @@ class MigrationTest(unittest.TestCase):
         )
 
     def test_old_group_moves_its_settings(self):
-        migrate = AsyncMock(return_value=_chat())
+        migrate = AsyncMock(return_value=(_chat(), 77))
         message = SimpleNamespace(
             chat=SimpleNamespace(id=GROUP_ID), migrate_to_chat_id=-1001
         )
+        bot = _bot()
         with patch.object(group_setup, "migrate_chat", migrate):
-            _run(group_setup.handle_migrated_away(message, _session()))
-        migrate.assert_awaited_once()
+            _run(group_setup.handle_migrated_away(message, bot, _session()))
         self.assertEqual(migrate.await_args.args[1:], (GROUP_ID, -1001))
+        bot.delete_message.assert_awaited_once_with(chat_id=-1001, message_id=77)
 
     def test_set_up_supergroup_gets_its_dashboard_back(self):
         bot = _bot()
@@ -393,7 +494,9 @@ class MigrationTest(unittest.TestCase):
         )
         dashboard = AsyncMock()
         with (
-            patch.object(group_setup, "migrate_chat", AsyncMock(return_value=chat)),
+            patch.object(
+                group_setup, "migrate_chat", AsyncMock(return_value=(chat, None))
+            ),
             patch.object(group_setup, "sync_chat_telegram_metadata", AsyncMock()),
             patch.object(group_setup, "create_or_update_dashboard_message", dashboard),
         ):
@@ -411,7 +514,9 @@ class MigrationTest(unittest.TestCase):
         bot = _bot()
         chat = _chat(telegram_chat_id=-1001, permissions_status=READY)
         with (
-            patch.object(group_setup, "migrate_chat", AsyncMock(return_value=chat)),
+            patch.object(
+                group_setup, "migrate_chat", AsyncMock(return_value=(chat, None))
+            ),
             patch.object(group_setup, "sync_chat_telegram_metadata", AsyncMock()),
         ):
             _run(
@@ -424,7 +529,9 @@ class MigrationTest(unittest.TestCase):
 
     def test_unknown_group_is_left_alone(self):
         bot = _bot()
-        with patch.object(group_setup, "migrate_chat", AsyncMock(return_value=None)):
+        with patch.object(
+            group_setup, "migrate_chat", AsyncMock(return_value=(None, None))
+        ):
             _run(
                 group_setup.handle_migrated_here(
                     self._message(migrate_from_chat_id=GROUP_ID), bot, _session()
@@ -452,6 +559,20 @@ class AddToGroupPageTest(unittest.TestCase):
         self.assertIn(t("page.unavailable", "ru"), page)
         self.assertNotIn("t.me", page)
 
+    def test_page_is_rate_limited_per_address(self):
+        limit = AsyncMock()
+        request = SimpleNamespace(
+            client=SimpleNamespace(host="203.0.113.9"), headers={}
+        )
+        with (
+            patch.object(telegram_group, "check_rate_limit", limit),
+            patch.object(
+                telegram_group, "get_bot_username", AsyncMock(return_value=None)
+            ),
+        ):
+            _run(telegram_group.add_to_group_page(request, lang="ru"))
+        self.assertEqual(limit.await_args.args[0], "rate:ip:203.0.113.9:add-to-group")
+
     def test_link_endpoint_returns_the_deep_link(self):
         with patch.object(
             telegram_group,
@@ -468,3 +589,84 @@ class AddToGroupPageTest(unittest.TestCase):
             with self.assertRaises(HTTPException) as ctx:
                 _run(telegram_group.add_to_group_link())
         self.assertEqual(ctx.exception.status_code, 503)
+
+
+class RealAdminStatusTest(unittest.TestCase):
+    # aiogram only unwraps a real CallbackQuery, so these use the message shape
+    def _callback(self, status, chat_type=ChatType.SUPERGROUP):
+        bot = SimpleNamespace(get_chat_member=AsyncMock(return_value=_member(status)))
+        chat = SimpleNamespace(id=GROUP_ID, type=chat_type)
+        event = SimpleNamespace(
+            from_user=SimpleNamespace(id=5),
+            chat=chat,
+            message=SimpleNamespace(chat=chat),
+        )
+        return event, bot
+
+    def _allowed(self, status, chat_type=ChatType.SUPERGROUP):
+        callback, bot = self._callback(status, chat_type)
+        with patch.object(
+            categories, "get_settings", return_value=SimpleNamespace(admin_ids=[])
+        ):
+            return _run(categories.check_admin_permission(callback, bot))
+
+    def test_administrators_and_creators_may_change_settings(self):
+        self.assertTrue(self._allowed(ChatMemberStatus.ADMINISTRATOR))
+        self.assertTrue(self._allowed(ChatMemberStatus.CREATOR))
+
+    def test_members_and_restricted_users_may_not(self):
+        self.assertFalse(self._allowed(ChatMemberStatus.MEMBER))
+        self.assertFalse(self._allowed(ChatMemberStatus.RESTRICTED))
+
+    def test_channel_admins_are_not_asked(self):
+        self.assertFalse(
+            self._allowed(ChatMemberStatus.ADMINISTRATOR, ChatType.CHANNEL)
+        )
+
+    def test_global_admins_may_change_any_group(self):
+        callback, bot = self._callback(ChatMemberStatus.MEMBER)
+        with patch.object(
+            categories, "get_settings", return_value=SimpleNamespace(admin_ids=[5])
+        ):
+            self.assertTrue(_run(categories.check_admin_permission(callback, bot)))
+
+    def test_member_tapping_a_panel_button_is_refused(self):
+        callback, bot = self._callback(ChatMemberStatus.MEMBER)
+        callback.data = group_setup.CATEGORIES
+        callback.from_user = SimpleNamespace(id=5, language_code="en")
+        callback.answer = AsyncMock()
+        with patch.object(
+            categories, "get_settings", return_value=SimpleNamespace(admin_ids=[])
+        ):
+            _run(group_setup.handle_choose_categories(callback, bot, _session()))
+        callback.answer.assert_awaited_once_with(
+            t("group.admins_only", "en"), show_alert=True
+        )
+
+
+class BotUsernameCacheTest(unittest.TestCase):
+    def setUp(self):
+        web_telegram._bot_username = None
+        web_telegram._username_retry_at = 0.0
+        self.addCleanup(setattr, web_telegram, "_bot_username", None)
+        self.addCleanup(setattr, web_telegram, "_username_retry_at", 0.0)
+
+    def test_a_failed_lookup_is_not_retried_at_once(self):
+        get_me = AsyncMock(
+            side_effect=TelegramNetworkError(method=SimpleNamespace(), message="down")
+        )
+        with patch.object(
+            web_telegram, "get_web_bot", return_value=SimpleNamespace(get_me=get_me)
+        ):
+            self.assertIsNone(_run(web_telegram.get_bot_username()))
+            self.assertIsNone(_run(web_telegram.get_bot_username()))
+        get_me.assert_awaited_once()
+
+    def test_a_found_username_is_kept(self):
+        get_me = AsyncMock(return_value=SimpleNamespace(username="events_test_bot"))
+        with patch.object(
+            web_telegram, "get_web_bot", return_value=SimpleNamespace(get_me=get_me)
+        ):
+            _run(web_telegram.get_bot_username())
+            self.assertEqual(_run(web_telegram.get_bot_username()), "events_test_bot")
+        get_me.assert_awaited_once()

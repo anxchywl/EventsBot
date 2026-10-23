@@ -743,7 +743,7 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get addToGroupSeesNote =>
-      'Telegram передаёт сообщения группы ботам-администраторам. Бот только отмечает, когда в группе была последняя активность.';
+      'Telegram передаёт сообщения группы ботам-администраторам. Бот только отмечает, когда в группе была последняя активность. Он сохраняет имя, имя пользователя и язык в Telegram того, кто добавил его или открыл его настройки.';
 
   @override
   String get addToGroupRightsTitle => 'Какие права он просит';

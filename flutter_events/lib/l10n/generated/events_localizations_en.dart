@@ -735,7 +735,7 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get addToGroupSeesNote =>
-      'Telegram sends group messages to admin bots. The bot only notes when the group was last active.';
+      'Telegram sends group messages to admin bots. The bot only notes when the group was last active. It saves the Telegram name, username and language of the person who adds it or opens its settings.';
 
   @override
   String get addToGroupRightsTitle => 'Admin rights it asks for';

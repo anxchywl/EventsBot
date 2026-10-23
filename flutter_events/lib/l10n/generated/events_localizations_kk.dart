@@ -737,7 +737,7 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get addToGroupSeesNote =>
-      'Telegram топ хабарламаларын әкімші боттарға жібереді. Бот топтың соңғы белсенділік уақытын ғана белгілейді.';
+      'Telegram топ хабарламаларын әкімші боттарға жібереді. Бот топтың соңғы белсенділік уақытын ғана белгілейді. Ол өзін қосқан немесе баптауларын ашқан адамның Telegram-дағы атын, пайдаланушы атын және тілін сақтайды.';
 
   @override
   String get addToGroupRightsTitle => 'Ол сұрайтын әкімші құқықтары';

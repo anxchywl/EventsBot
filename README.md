@@ -85,12 +85,16 @@ rights. All group configuration happens in the group itself; NUmer does not cont
 2. Without Delete Messages the panel says how to grant it and offers Check again.
 3. With the right, Choose categories turns the panel into the category chooser. Done turns
    it into the pinned dashboard.
-4. Only group administrators can use the buttons. Anyone can read How to remove.
+4. Only group administrators, including anonymous ones, and the global bot admins in
+   `ADMIN_IDS` can use the buttons and `/settings`. Anyone can read How to remove.
 5. `/settings` reopens the panel later, with Recreate dashboard once setup is finished. A
    set-up group hears from the bot again only if it loses a required right.
 6. Removing the bot deletes the group's settings, so a re-added bot starts the setup again.
    When a group becomes a supergroup the settings move to the new chat ID and the dashboard
-   is posted there.
+   is posted there. Membership, settings and migration updates for one chat are serialised
+   with a PostgreSQL advisory lock. A chat gets at most five fresh welcome panels an hour.
+7. Channels are recorded but get no panel, because it would reach every subscriber. The
+   guided setup is for groups and supergroups.
 
 Current bot commands:
 
