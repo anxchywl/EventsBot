@@ -24,13 +24,13 @@ class EventCoverImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final coverUrl = url;
-    if (coverUrl == null) return const _MutedCover();
+    if (coverUrl == null) return const _NoCover();
     return CachedNetworkImage(
       imageUrl: coverUrl,
       fit: fit,
       fadeInDuration: const Duration(milliseconds: 120),
       placeholder: (_, _) => const _MutedCover(),
-      errorWidget: (_, _, _) => const _MutedCover(),
+      errorWidget: (_, _, _) => const _NoCover(),
     );
   }
 }
@@ -41,4 +41,20 @@ class _MutedCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       ColoredBox(color: AppColors.of(context).fieldBackground);
+}
+
+class _NoCover extends StatelessWidget {
+  const _NoCover();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppColors.of(context).primaryLight,
+    child: Center(
+      child: AppIcon(
+        AppIcons.calendar,
+        size: 24,
+        color: AppColors.of(context).primary,
+      ),
+    ),
+  );
 }

@@ -6,7 +6,7 @@ import 'package:numer_ui/compat.dart';
 
 void main() {
   group('EventCoverImage', () {
-    testWidgets('renders the muted fallback when there is no cover', (
+    testWidgets('renders the calendar tile when there is no cover', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -21,6 +21,7 @@ void main() {
       // no network image is built for a removed cover
       expect(find.byType(CachedNetworkImage), findsNothing);
       expect(find.byType(ColoredBox), findsOneWidget);
+      expect(find.byType(AppIcon), findsOneWidget);
     });
 
     testWidgets('uses the disk-cached network image when a cover url exists', (

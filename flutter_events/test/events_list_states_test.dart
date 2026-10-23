@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:events_feature/core/auth_store.dart';
 import 'package:events_feature/features/events/event_card.dart';
@@ -80,5 +81,30 @@ void main() {
     expect(find.byType(EventCard), findsNWidgets(2));
     expect(find.text('Robotics night'), findsOneWidget);
     expect(find.text('Jazz evening'), findsOneWidget);
+  });
+
+  testWidgets('a student never asks for the review queue', (tester) async {
+    final client = useFakeHttp(eventsRoute([eventJson()]));
+
+    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await settle(tester);
+
+    expect(client.count('/api/flutter/events/pending'), 0);
+    expect(find.text('Robotics night'), findsOneWidget);
+  });
+
+  testWidgets('a card is announced as one button', (tester) async {
+    final handle = tester.ensureSemantics();
+    useFakeHttp(eventsRoute([eventJson()]));
+
+    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await settle(tester);
+
+    final card = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('Robotics night')),
+    );
+    expect(card.flagsCollection.isButton, isTrue);
+    expect(card.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    handle.dispose();
   });
 }

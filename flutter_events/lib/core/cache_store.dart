@@ -309,6 +309,8 @@ class EventCache extends ChangeNotifier {
     bool includeRejected = false,
     bool force = false,
   }) {
+    // the server gives this queue to admins only and refuses everyone else
+    if (!AuthStore.isAdmin) return Future.value(const []);
     final key = _pendingKey(includeRejected);
     if (!force && (_lists[key]?.isFresh(CacheTtl.pending) ?? false)) {
       return Future.value(_peekList(key)!);

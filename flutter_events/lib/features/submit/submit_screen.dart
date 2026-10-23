@@ -1108,8 +1108,14 @@ class _SubmitScreenState extends State<SubmitScreen>
   Widget _buildTimePickerView({Key? key, required bool isEnd}) {
     final startMinutes = _time == null ? null : _toMinutes(_time!);
     final defaultEndMinutes = min((startMinutes ?? 14 * 60) + 60, 23 * 60 + 59);
-    final defaultHour = isEnd ? defaultEndMinutes ~/ 60 : 15;
-    final defaultMinute = isEnd ? defaultEndMinutes % 60 : 0;
+    final suggestedStart = suggestEventStartTime(
+      date: _date,
+      now: DateTime.now(),
+    );
+    final defaultHour = isEnd ? defaultEndMinutes ~/ 60 : suggestedStart.hour;
+    final defaultMinute = isEnd
+        ? defaultEndMinutes % 60
+        : suggestedStart.minute;
 
     return KeyedSubtree(
       key: key,
@@ -1214,29 +1220,33 @@ class _SubmitScreenState extends State<SubmitScreen>
                 ),
               )
             else
-              RadioGroup<int>(
-                groupValue: _categoryId,
-                onChanged: (id) {
-                  final category = _categories
-                      .where((category) => category.id == id)
-                      .firstOrNull;
-                  if (category == null) return;
-                  setState(() {
-                    _categoryId = category.id;
-                    _categoryController.text = category.name;
-                    _viewMode = _SubmitViewMode.form;
-                  });
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final category in _categories)
-                      RadioListTile<int>(
-                        contentPadding: EdgeInsets.zero,
-                        value: category.id,
-                        title: Text(category.name),
-                      ),
-                  ],
+              Flexible(
+                child: RadioGroup<int>(
+                  groupValue: _categoryId,
+                  onChanged: (id) {
+                    final category = _categories
+                        .where((category) => category.id == id)
+                        .firstOrNull;
+                    if (category == null) return;
+                    setState(() {
+                      _categoryId = category.id;
+                      _categoryController.text = category.name;
+                      _viewMode = _SubmitViewMode.form;
+                    });
+                  },
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final category in _categories)
+                          RadioListTile<int>(
+                            contentPadding: EdgeInsets.zero,
+                            value: category.id,
+                            title: Text(category.name),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             const SizedBox(height: AppSpacing.lg),
@@ -1735,6 +1745,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               label: EventsL10n.current.date,
               readOnly: true,
               onTap: _pickDate,
+              errorText: _date == null ? null : _validateDate(null),
               validator: _validateDate,
             ),
             !_isEditing,
@@ -1746,6 +1757,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               label: EventsL10n.current.time,
               readOnly: true,
               onTap: _pickTime,
+              errorText: _time == null ? null : _validateTime(null),
               validator: _validateTime,
             ),
             !_isEditing,
@@ -1757,6 +1769,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               label: EventsL10n.current.endTime,
               readOnly: true,
               onTap: _pickEndTime,
+              errorText: _endTime == null ? null : _validateEndTime(null),
               validator: _validateEndTime,
             ),
             !_isEditing,

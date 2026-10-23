@@ -75,132 +75,143 @@ class EventCard extends StatelessWidget {
     final isMutedPending = mutedPending && event.isPending;
     final timeUntil = _timeUntilLabel();
 
-    return AppCard(
-      onTap: onTap,
-      padding: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Cover image / gradient thumbnail (with heart overlay)
-                Stack(
+    return MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        child: AppCard(
+          onTap: onTap,
+          padding: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    ClipRRect(
-                      borderRadius: AppSpacing.borderRadiusSm,
-                      child: SizedBox(
-                        width: showCategory ? 72 : 76,
-                        height: showCategory ? 72 : 76,
-                        // Disk-cached and versioned by ?v=<poster_file_id>: an
-                        // unchanged cover loads from disk on relaunch, a replaced
-                        // one re-downloads once, a removed one shows the fallback.
-                        child: EventCoverImage(url: event.coverUrl),
-                      ),
-                    ),
-                    if (onToggleFavorite != null)
-                      Positioned(
-                        bottom: 4,
-                        right: 4,
-                        child: GestureDetector(
-                          onTap: onToggleFavorite,
-                          child: Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              color: AppColors.of(
-                                context,
-                              ).black.withValues(alpha: 0.35),
-                              shape: BoxShape.circle,
-                            ),
-                            child: AppIcon(
-                              AppIcons.heart,
-                              size: 13,
-                              color: isFavorite
-                                  ? AppColors.of(context).error
-                                  : AppColors.of(context).white,
-                            ),
+                    // Cover image / gradient thumbnail (with heart overlay)
+                    Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: AppSpacing.borderRadiusSm,
+                          child: SizedBox(
+                            width: showCategory ? 72 : 76,
+                            height: showCategory ? 72 : 76,
+                            // Disk-cached and versioned by ?v=<poster_file_id>: an
+                            // unchanged cover loads from disk on relaunch, a replaced
+                            // one re-downloads once, a removed one shows the fallback.
+                            child: EventCoverImage(url: event.coverUrl),
                           ),
                         ),
-                      ),
+                        if (onToggleFavorite != null)
+                          Positioned(
+                            bottom: 4,
+                            right: 4,
+                            child: GestureDetector(
+                              onTap: onToggleFavorite,
+                              child: Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  color: AppColors.of(
+                                    context,
+                                  ).black.withValues(alpha: 0.35),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: AppIcon(
+                                  AppIcons.heart,
+                                  size: 13,
+                                  color: isFavorite
+                                      ? AppColors.of(context).error
+                                      : AppColors.of(context).white,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    // Content
+                    Expanded(
+                      child: showCategory
+                          ? _EventCardText(
+                              event: event,
+                              theme: theme,
+                              minHeight: 72,
+                              footer: Row(
+                                children: [
+                                  _Pill(
+                                    background: isMutedPending
+                                        ? AppColors.of(context).fieldBackground
+                                        : AppColors.of(context).primaryLight,
+                                    foreground: isMutedPending
+                                        ? AppColors.of(context).grey
+                                        : AppColors.of(context).primary,
+                                    label: event.category,
+                                  ),
+                                  const Spacer(),
+                                  if (timeUntil != null)
+                                    _TimeUntilLabel(
+                                      text: timeUntil,
+                                      theme: theme,
+                                    ),
+                                ],
+                              ),
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: _EventCardText(
+                                    event: event,
+                                    theme: theme,
+                                    minHeight: 76,
+                                  ),
+                                ),
+                                if (timeUntil != null) ...[
+                                  const SizedBox(width: AppSpacing.sm),
+                                  _TimeUntilLabel(
+                                    text: timeUntil,
+                                    theme: theme,
+                                  ),
+                                ],
+                              ],
+                            ),
+                    ),
                   ],
                 ),
-                const SizedBox(width: AppSpacing.md),
-                // Content
-                Expanded(
-                  child: showCategory
-                      ? _EventCardText(
-                          event: event,
-                          theme: theme,
-                          minHeight: 72,
-                          footer: Row(
-                            children: [
-                              _Pill(
-                                background: isMutedPending
-                                    ? AppColors.of(context).fieldBackground
-                                    : AppColors.of(context).primaryLight,
-                                foreground: isMutedPending
-                                    ? AppColors.of(context).grey
-                                    : AppColors.of(context).primary,
-                                label: event.category,
-                              ),
-                              const Spacer(),
-                              if (timeUntil != null)
-                                _TimeUntilLabel(text: timeUntil, theme: theme),
-                            ],
-                          ),
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: _EventCardText(
-                                event: event,
-                                theme: theme,
-                                minHeight: 76,
-                              ),
-                            ),
-                            if (timeUntil != null) ...[
-                              const SizedBox(width: AppSpacing.sm),
-                              _TimeUntilLabel(text: timeUntil, theme: theme),
-                            ],
-                          ],
-                        ),
-                ),
-              ],
-            ),
-          ),
-          if (showStatus)
-            Container(
-              padding: const EdgeInsets.symmetric(
-                vertical: AppSpacing.sm,
-                horizontal: AppSpacing.md,
               ),
-              color: isMutedPending
-                  ? AppColors.of(context).fieldBackground
-                  : (statusColorOverride ?? event.statusColor(context))
-                        .withValues(alpha: 0.12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      statusLabelOverride ?? event.statusLabel,
-                      style: AppTextStyles.of(context).bodySmall.copyWith(
-                        color: isMutedPending
-                            ? AppColors.of(context).grey
-                            : (statusColorOverride ??
-                                  event.statusColor(context)),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+              if (showStatus)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppSpacing.sm,
+                    horizontal: AppSpacing.md,
                   ),
-                ],
-              ),
-            ),
-        ],
+                  color: isMutedPending
+                      ? AppColors.of(context).fieldBackground
+                      : (statusColorOverride ?? event.statusColor(context))
+                            .withValues(alpha: 0.12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          statusLabelOverride ?? event.statusLabel,
+                          style: AppTextStyles.of(context).bodySmall.copyWith(
+                            color: isMutedPending
+                                ? AppColors.of(context).grey
+                                : (statusColorOverride ??
+                                      event.statusColor(context)),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

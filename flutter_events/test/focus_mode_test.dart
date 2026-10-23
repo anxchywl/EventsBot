@@ -90,6 +90,51 @@ void main() {
     expect(_done, findsNothing);
   });
 
+  testWidgets('a long category list scrolls to its last entry', (tester) async {
+    await _tallSurface(tester);
+    final base = eventsRoute([]);
+    useFakeHttp((request) async {
+      if (request.url.path != '/api/flutter/events/categories') {
+        return base(request);
+      }
+      return jsonResponse([
+        for (var id = 1; id <= 30; id++)
+          {'id': id, 'name': 'Category $id', 'slug': 'category-$id'},
+      ]);
+    });
+    await tester.pumpWidget(
+      eventsTestApp(
+        _opener(
+          (context) => showNumerFormSheet<bool>(
+            context,
+            builder: (_) => EventsStringsScope(
+              child: SubmitScreen(
+                asSheet: true,
+                initialEvent: EventModel.fromJson(eventJson()),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await settle(tester);
+    await tester.tap(_inSheet(find.text('Next')));
+    await tester.pumpAndSettle();
+    await tester.tap(_inSheet(find.text('Category')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_done.hitTestable(), findsOneWidget);
+
+    final last = _inSheet(find.text('Category 30'));
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(_inSheet(find.text('Category 30')), findsOneWidget);
+    expect(_inSheet(find.text('Title')), findsOneWidget);
+  });
+
   testWidgets('the moderation comment keeps its action while typing', (
     tester,
   ) async {

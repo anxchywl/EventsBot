@@ -179,4 +179,22 @@ void main() {
       );
     });
   });
+
+  test('the suggested start is one the form accepts', () {
+    final today = DateTime(2026, 12, 23);
+    TimeOfDay suggest(int hour, int minute, {DateTime? date}) =>
+        suggestEventStartTime(
+          date: date ?? today,
+          now: DateTime(2026, 12, 23, hour, minute),
+        );
+
+    expect(suggest(9, 30), const TimeOfDay(hour: 15, minute: 0));
+    expect(suggest(15, 0), const TimeOfDay(hour: 16, minute: 0));
+    expect(suggest(20, 40), const TimeOfDay(hour: 21, minute: 0));
+    expect(suggest(23, 10), const TimeOfDay(hour: 23, minute: 59));
+    expect(
+      suggest(20, 40, date: DateTime(2026, 12, 24)),
+      const TimeOfDay(hour: 15, minute: 0),
+    );
+  });
 }

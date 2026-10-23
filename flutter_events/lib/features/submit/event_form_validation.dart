@@ -92,6 +92,17 @@ String? validateEventStartTime({
   return null;
 }
 
+TimeOfDay suggestEventStartTime({
+  required DateTime? date,
+  required DateTime now,
+}) {
+  const usual = TimeOfDay(hour: 15, minute: 0);
+  if (date == null || !DateUtils.isSameDay(date, now)) return usual;
+  if (now.hour < usual.hour) return usual;
+  if (now.hour == 23) return const TimeOfDay(hour: 23, minute: 59);
+  return TimeOfDay(hour: now.hour + 1, minute: 0);
+}
+
 String? validateEventEndTime({
   required TimeOfDay? startTime,
   required TimeOfDay? endTime,
