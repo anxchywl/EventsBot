@@ -105,6 +105,8 @@ With `chrome: EventsChrome.host` the feature draws its sections as a text-only t
 
 `package:events_feature/events_host.dart` holds the host hooks: `requestEventsTelegramLink()` (the bot link URL, `ConflictException` when the account is already linked), `eventsTelegramLinked()`, and the reminder types. Both functions use the running feature's session and throw a `StateError` before the feature has started.
 
+`EventsAddToGroupScreen(open: ...)` is the add-to-group page. The host pushes it, for example from its Events menu, and passes its URL launcher as `open`. The page loads the deep link from the public `/api/telegram/add-to-group` endpoint and scopes its own strings.
+
 The feature awaits `idToken()` for every request and never stores the token. It calls `GET /api/flutter/auth/session`; the server verifies the token and returns the authoritative local user and role, which the feature keeps in memory. A new session with the same `accountId` only replaces the token provider; a different `accountId` clears the feature's state and bootstraps again. On HTTP 401 it calls `onSessionExpired()` once: on `true` it sends the request once more with a new token, on `false` or a second 401 it clears session-scoped private state and shows the expired screen.
 
 Realtime connections follow the same rule. If the retry after a successful refresh also returns 401, Events expires the session.

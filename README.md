@@ -75,21 +75,33 @@ client or Telegram update
 
 ## Telegram group setup
 
-1. Add the bot to a Telegram group or channel.
-2. Grant Delete Messages and Edit Messages permissions. Grant Pin Messages where available.
-3. Let the bot register the group and verify its permissions.
-4. Choose the event categories to display.
-5. The bot creates the dashboard and attempts to pin it.
-6. Use `/dashboard` to recreate a manually deleted dashboard and `/categories` to change filters.
+Students add the bot from NUmer's Events menu or the public `/add-to-group` page. Both open
+a `startgroup` deep link that pre-selects only the Delete Messages and Pin Messages admin
+rights. All group configuration happens in the group itself; NUmer does not control the bot.
+
+1. The bot posts a setup panel in the group's admin's Telegram language (English, Russian or
+   Kazakh). It explains what the bot does, what it can see, which rights it has and why, and
+   how to remove it.
+2. Without Delete Messages the panel says how to grant it and offers Check again.
+3. With the right, Choose categories turns the panel into the category chooser. Done turns
+   it into the pinned dashboard.
+4. Only group administrators can use the buttons. Anyone can read How to remove.
+5. `/settings` reopens the panel later, with Recreate dashboard once setup is finished. A
+   set-up group hears from the bot again only if it loses a required right.
+6. Removing the bot deletes the group's settings, so a re-added bot starts the setup again.
+   When a group becomes a supergroup the settings move to the new chat ID and the dashboard
+   is posted there.
 
 Current bot commands:
 
 ```text
-/start          open the bot menu
+/start          open the bot menu in a private chat, or the setup panel in a group
+/settings       open a group's setup panel as an administrator
 /dashboard      recreate a connected group's dashboard
-/categories     manage a connected group's category filters
 /register_chat  register a group manually as an administrator
 ```
+
+Bot text for groups and the public page lives in `backend/locales/` (`en`, `ru`, `kz`).
 
 Event submission and moderation bot routers remain in the repository for historical compatibility but are not registered at startup. The active management surface is Flutter.
 
