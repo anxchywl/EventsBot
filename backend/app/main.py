@@ -12,6 +12,7 @@ from app.handlers import (
     admin_chat_router,
     categories_router,
     event_pages_router,
+    group_setup_router,
     start_router,
     telegram_link_router,
 )
@@ -118,6 +119,8 @@ async def main() -> None:
     dispatcher = Dispatcher()
     # attach middleware and feature routers
     dispatcher.update.middleware(DatabaseSessionMiddleware(async_session_maker))
+    # before admin_chat so its catch-all activity handler never swallows setup messages
+    dispatcher.include_router(group_setup_router)
     dispatcher.include_router(admin_chat_router)
     # event management and moderation bot flows live in the flutter app;
     # the bot keeps the broadcast/dashboard flows: group setup + category

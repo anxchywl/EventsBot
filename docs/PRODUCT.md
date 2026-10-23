@@ -6,7 +6,8 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 
 - **Telegram Mini App:** student discovery, event details, favorites, registration links, sharing, reminders, reviews, friends, privacy settings, and the web admin area.
 - **NUmer Events module:** event discovery, host reminders, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics tabs. The standalone host is for development.
-- **Telegram bot:** group connection, permission checks, category selection, dashboard recreation, and dashboard event pages.
+- **Telegram bot:** group connection through a minimal-rights `startgroup` link, an in-group setup panel, permission checks, category selection, dashboard recreation, and dashboard event pages.
+- **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, the rights it asks for and how to remove it.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.
 
 Event submission and moderation bot routers exist in the source tree but are not registered by the current bot startup. Flutter is the active management surface.
@@ -78,10 +79,15 @@ Rules:
 ## Telegram groups and dashboards
 
 - One `dashboard_messages` row exists per connected chat.
+- The add-to-group link asks Telegram for only `delete_messages` and `pin_messages`. Pinning is optional.
+- Group settings live only in the group. Only chat administrators (anonymous ones included) and global bot admins can change them; the panel says so.
+- The setup panel is for groups and supergroups. Channels are recorded without a panel because it would reach every subscriber.
+- The bot acts only on its commands, buttons and service updates. As an admin it receives group messages but stores none of their content; it records only the time of the last activity, plus the Telegram ID and profile (name, username, language) of anyone who adds it or uses its group commands (`/settings`, `/dashboard`, `/register_chat`, `/categories`).
+- A group migrated to a supergroup keeps its chat row, category settings and chat analytics under the new Telegram ID. Dashboard and event page message IDs are dropped and the dashboard is posted again.
 - A group must grant the bot the required edit/delete permissions; pin permission is tracked separately because Telegram chat types differ.
 - Category filters determine which approved events appear in each dashboard.
 - An event mutation enqueues a durable sync job; the worker updates event pages and schedules dashboard refreshes.
-- A manually deleted dashboard is recreated on the next refresh or by `/dashboard` and the stored message ID is replaced.
+- A manually deleted dashboard is recreated on the next refresh, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
 - The bot removes the chat and its chat-scoped analytics on a membership removal update. A pin failure records `can_pin_messages=false` and keeps the newly sent dashboard.
 - Sync jobs use database claiming and a five-minute processing lease so multiple application instances do not process an active job simultaneously. An expired lease is returned to pending after a worker crash.
 - Telegram delivery is at-least-once. A crash after Telegram accepts a request but before the database acknowledgement can produce a duplicate message; reconciliation must use stored message IDs and subsequent refreshes.
@@ -138,6 +144,7 @@ Rules:
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
 | `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and development-only standalone native auth |
 | `/api/flutter/events` | approved discovery, submissions, administrator moderation and the updates stream |
+| `/api/telegram/add-to-group` | public add-to-group deep link, also rendered as the `/add-to-group` page |
 | `/api/flutter/analytics` | authorized event analytics |
 | `/health`, `/health/ready` | liveness and dependency readiness |
 

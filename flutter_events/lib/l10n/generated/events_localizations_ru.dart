@@ -703,4 +703,79 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get listView => 'Список';
+
+  @override
+  String get addToGroupTitle => 'Добавить в группу';
+
+  @override
+  String get addToGroupIntro =>
+      'Добавьте бота NU Events в группу в Telegram, и он будет публиковать там события университета. Настраивается он в самой группе, а не в NUmer.';
+
+  @override
+  String get addToGroupDoesTitle => 'Что он делает';
+
+  @override
+  String get addToGroupPosts => 'Публикует новые события';
+
+  @override
+  String get addToGroupPostsDetail => 'Из категорий, выбранных группой';
+
+  @override
+  String get addToGroupDashboard => 'Держит закреплённую подборку';
+
+  @override
+  String get addToGroupDashboardDetail => 'Ближайшие события, обновляется сама';
+
+  @override
+  String get addToGroupSettings => 'Администраторы настраивают его в группе';
+
+  @override
+  String get addToGroupSettingsDetail => 'Кнопками в чате';
+
+  @override
+  String get addToGroupSeesTitle => 'Что он видит';
+
+  @override
+  String get addToGroupCommands => 'Реагирует только на свои команды и кнопки';
+
+  @override
+  String get addToGroupMessages => 'Не читает и не хранит сообщения участников';
+
+  @override
+  String get addToGroupSeesNote =>
+      'Telegram передаёт сообщения группы ботам-администраторам. Бот только отмечает, когда в группе была последняя активность. Он сохраняет ID, имя, имя пользователя и язык в Telegram каждого, кто добавляет его или пользуется его командами в группе, например /settings или /dashboard.';
+
+  @override
+  String get addToGroupRightsTitle => 'Какие права он просит';
+
+  @override
+  String get addToGroupDelete => 'Удаление сообщений';
+
+  @override
+  String get addToGroupDeleteDetail =>
+      'Убирает команды настройки и старые подборки';
+
+  @override
+  String get addToGroupPin => 'Закрепление сообщений';
+
+  @override
+  String get addToGroupPinDetail => 'Закрепляет подборку, по желанию';
+
+  @override
+  String get addToGroupRightsNote =>
+      'Других прав он не просит. При добавлении любое право можно выключить.';
+
+  @override
+  String get addToGroupRemoveTitle => 'Как его удалить';
+
+  @override
+  String get addToGroupRemoveNote =>
+      'Откройте информацию о группе, найдите NU Events в участниках и удалите. Уходя, бот удаляет настройки группы.';
+
+  @override
+  String get addToGroupAction => 'Добавить в группу';
+
+  @override
+  String get addToGroupFailed =>
+      'Не удалось открыть Telegram. Попробуйте снова.';
 }

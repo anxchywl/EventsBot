@@ -10,7 +10,7 @@ from app.models.chat import Chat
 from app.services.chats import (
     delete_chat_data,
     get_chat_by_telegram_id,
-    permissions_from_chat_member,
+    lock_chat,
     record_chat_activity,
     register_chat,
     sync_chat_telegram_metadata,
@@ -119,6 +119,7 @@ async def handle_bot_removed(update: ChatMemberUpdated, session: AsyncSession) -
     if update.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP, ChatType.CHANNEL}:
         return
 
+    await lock_chat(session, update.chat.id)
     chat = await get_chat_by_telegram_id(session, update.chat.id)
     if chat is None:
         return
@@ -130,121 +131,6 @@ async def handle_bot_removed(update: ChatMemberUpdated, session: AsyncSession) -
         update.chat.title,
         update.chat.id,
     )
-
-
-# handles bot added to group or permissions changed
-@router.my_chat_member(
-    F.new_chat_member.status.in_(
-        {
-            ChatMemberStatus.MEMBER,
-            ChatMemberStatus.ADMINISTRATOR,
-            ChatMemberStatus.RESTRICTED,
-        }
-    )
-)
-# handle bot membership update
-async def handle_bot_membership_update(
-    update: ChatMemberUpdated, bot: Bot, session: AsyncSession
-) -> None:
-    if update.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP, ChatType.CHANNEL}:
-        return
-
-    # create user if needed
-    user = None
-    if update.from_user:
-        user = await upsert_user_from_telegram(session, update.from_user)
-
-    chat = await get_chat_by_telegram_id(session, update.chat.id)
-    if chat is None:
-        chat = await register_chat(
-            session=session,
-            telegram_chat=update.chat,
-            created_by_user_id=user.id if user else None,
-            bot_id=bot.id,
-        )
-        chat.registration_status = "pending_permissions"
-
-    await sync_chat_telegram_metadata(session, bot, chat, telegram_chat=update.chat)
-
-    chat_type = getattr(update.chat.type, "value", update.chat.type)
-    permissions = permissions_from_chat_member(update.new_chat_member, chat_type)
-    req_del = permissions["can_delete_messages"]
-    req_edit = permissions["can_edit_messages"]
-    req_pin = permissions["can_pin_messages"]
-
-    del_icon = "✅" if req_del else "❌"
-    edit_icon = "✅" if req_edit else "❌"
-    pin_icon = "✅" if req_pin else "❌"
-
-    chat.permissions_status = permissions
-
-    if req_del and req_edit:
-        setup_status = "Bot is ready to work."
-    else:
-        setup_status = "Waiting for permissions..."
-
-    text = (
-        f"<b>SETUP</b>\n\n"
-        f"Please promote the bot to Admin and grant the required permissions.\n\n"
-        f"Permissions\n"
-        f"{del_icon} Delete Messages\n"
-        f"{edit_icon} Edit Messages\n"
-        f"{pin_icon} Pin Messages\n\n"
-        f"{setup_status}"
-    )
-
-    if chat.setup_message_id:
-        try:
-            await bot.edit_message_text(
-                chat_id=chat.telegram_chat_id,
-                message_id=chat.setup_message_id,
-                text=text,
-                parse_mode="HTML",
-            )
-        except Exception as e:
-            if "message is not modified" not in str(e).lower():
-                logger.warning(f"Failed to edit setup message: {e}")
-                # send a new one if not found or other errors
-                sent_msg = await bot.send_message(
-                    chat_id=chat.telegram_chat_id,
-                    text=text,
-                    parse_mode="HTML",
-                )
-                chat.setup_message_id = sent_msg.message_id
-    else:
-        sent_msg = await bot.send_message(
-            chat_id=chat.telegram_chat_id,
-            text=text,
-            parse_mode="HTML",
-        )
-        chat.setup_message_id = sent_msg.message_id
-
-    await session.commit()
-
-    if req_del and req_edit:
-        import asyncio
-
-        await asyncio.sleep(1)
-
-        try:
-            from app.handlers.categories import (
-                load_category_selection,
-                show_category_chooser_message,
-            )
-
-            categories, enabled_ids = await load_category_selection(session, chat.id)
-            await show_category_chooser_message(
-                bot=bot,
-                chat_id=chat.telegram_chat_id,
-                message_id=chat.setup_message_id,
-                categories=categories,
-                enabled_ids=enabled_ids,
-            )
-            chat.registration_status = "setup_complete"
-            await session.commit()
-        except Exception as e:
-            if "message is not modified" not in str(e).lower():
-                logger.warning(f"Failed to edit to category chooser: {e}")
 
 
 # handle group activity

@@ -127,6 +127,16 @@ Future<Uri> requestTelegramLink() async {
   return Uri.parse(body['url'] as String);
 }
 
+Future<Uri> requestAddToGroupLink() async {
+  final response = await _get(_uri('/api/telegram/add-to-group'));
+  if (!_isOk(response.statusCode)) _throwFor(response);
+  final body = jsonDecode(response.body);
+  final url = body is Map ? body['url'] : null;
+  // a captive portal or proxy can answer 200 with something else
+  if (url is! String) throw const FormatException('no add-to-group link');
+  return Uri.parse(url);
+}
+
 Future<AuthResult> login(String email, String password) async {
   final response = await _post(
     _uri('/api/flutter/auth/login'),

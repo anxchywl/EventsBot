@@ -41,6 +41,14 @@ def t(key: str, language: str | None = None, **kwargs: Any) -> str:
     return text
 
 
+# telegram reports kazakh as kk, the catalogs name it kz
+def telegram_language(language_code: str | None) -> str:
+    code = (language_code or "").split("-")[0].lower()
+    if code == "kk":
+        return "kz"
+    return normalize_language(code)
+
+
 # user language
 def user_language(user: Any | None) -> str:
     return normalize_language(getattr(user, "language", None))
