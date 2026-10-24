@@ -15,9 +15,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get clearSearch => 'Очистить поиск';
 
   @override
-  String get addCover => 'Добавить обложку';
-
-  @override
   String get replace => 'Заменить';
 
   @override
@@ -31,9 +28,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get camera => 'Камера';
-
-  @override
-  String get coverStillUploading => 'Подождите, пока обложка загрузится.';
 
   @override
   String get coverPickFailed =>
@@ -71,38 +65,10 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get done => 'Готово';
 
   @override
-  String get unsavedChanges => 'Несохранённые изменения';
-
-  @override
-  String get unsavedChangesMessage => 'Не сохранять изменения этого события?';
-
-  @override
-  String get keepEditing => 'Продолжить редактирование';
-
-  @override
   String get discard => 'Не сохранять';
 
   @override
-  String get submissionInProgress => 'Подождите, пока событие отправляется.';
-
-  @override
-  String get restoreDraft => 'Восстановить черновик?';
-
-  @override
-  String get restoreDraftMessage =>
-      'На этом устройстве есть незавершённое событие. Продолжить редактирование?';
-
-  @override
-  String get startFresh => 'Начать заново';
-
-  @override
   String get restore => 'Восстановить';
-
-  @override
-  String get myRequests => 'Мои заявки';
-
-  @override
-  String get noBookings => 'Нет заявок';
 
   @override
   String get coordinatorComment => 'Комментарий координатора';
@@ -119,18 +85,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get editEvent => 'Редактировать событие';
-
-  @override
-  String get dateTimeTab => 'Дата и время';
-
-  @override
-  String get basicTab => 'Основное';
-
-  @override
-  String get resourcesTab => 'Ресурсы';
-
-  @override
-  String get selectCategory => 'Выберите категорию';
 
   @override
   String get category => 'Категория';
@@ -160,14 +114,7 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get sent => 'Отправлено';
 
   @override
-  String get moderationTimeframe =>
-      'Администраторы рассмотрят заявку в срок от 1 до 2 рабочих дней.';
-
-  @override
-  String get itEquipmentHint => 'Проектор, ноутбуки, розетки';
-
-  @override
-  String get materialsHint => 'Маркеры, бумага А4, флипчарт';
+  String get moderationTimeframe => 'Ответ придёт за 1–2 рабочих дня';
 
   @override
   String get analytics => 'Аналитика';
@@ -365,12 +312,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get resubmitted => 'На проверке';
 
   @override
-  String get editAndResubmit => 'Изменить и отправить';
-
-  @override
-  String get sorting => 'Сортировка';
-
-  @override
   String get organizer => 'Организатор';
 
   @override
@@ -383,25 +324,10 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get search => 'Поиск';
 
   @override
-  String get noEventsForDay => 'На этот день событий нет';
-
-  @override
   String get today => 'Сегодня';
 
   @override
-  String get fieldRequired => 'Обязательное поле';
-
-  @override
-  String get specifyDate => 'Укажите дату';
-
-  @override
-  String get specifyTime => 'Укажите время начала';
-
-  @override
   String get endTime => 'Время окончания';
-
-  @override
-  String get specifyEndTime => 'Укажите время окончания';
 
   @override
   String get offlineShowingCached => 'Нет сети. Показаны сохранённые данные.';
@@ -432,9 +358,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get calendar => 'Календарь';
-
-  @override
-  String get showPending => 'Показать заявки на модерации';
 
   @override
   String get showRejected => 'Показать отклонённые заявки';
@@ -493,13 +416,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get deleteEvent => 'Удалить событие';
 
   @override
-  String get cancelEventTitle => 'Отменить событие?';
-
-  @override
-  String get cancelEventDescription =>
-      'Событие будет снято с публикации, после этого его можно только удалить.';
-
-  @override
   String get registration => 'Регистрация';
 
   @override
@@ -527,41 +443,13 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get requestChanges => 'Запросить правки';
 
   @override
-  String get deleteEventTitle => 'Удалить событие навсегда?';
-
-  @override
-  String get deleteEventDescription =>
-      'Будут удалены событие, напоминания, отзывы и история модерации. Это действие нельзя отменить.';
+  String get deleteEventTitle => 'Удалить событие?';
 
   @override
   String get deleteAction => 'Удалить';
 
   @override
   String get continueAction => 'Продолжить';
-
-  @override
-  String get sortByTime => 'Время';
-
-  @override
-  String get sortNearestFirst => 'Сначала ближайшие';
-
-  @override
-  String get sortFurthestFirst => 'Сначала дальние';
-
-  @override
-  String get relevance => 'Актуальность';
-
-  @override
-  String get relevanceActive => 'Актуальные';
-
-  @override
-  String get relevanceAll => 'Все';
-
-  @override
-  String get locations => 'Локации';
-
-  @override
-  String get eventsCalendar => 'Календарь событий';
 
   @override
   String get submitEvent => 'Подать событие';
@@ -571,17 +459,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get available => 'Свободно';
-
-  @override
-  String get timeConflictTitle => 'Пересечение по времени';
-
-  @override
-  String timeConflictBody(String title, String location, String time) {
-    return '«$title» уже занимает место «$location» в эту дату ($time). Выберите другое время или локацию.';
-  }
-
-  @override
-  String get reviewHighlightedFields => 'Проверьте выделенные поля.';
 
   @override
   String fieldTooLong(String field, int max) {
@@ -702,9 +579,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
       'Не удалось установить напоминание. Попробуйте снова.';
 
   @override
-  String get listView => 'Список';
-
-  @override
   String get addToGroupTitle => 'Добавить в группу';
 
   @override
@@ -778,4 +652,89 @@ class EventsLocalizationsRu extends EventsLocalizations {
   @override
   String get addToGroupFailed =>
       'Не удалось открыть Telegram. Попробуйте снова.';
+
+  @override
+  String get tomorrow => 'Завтра';
+
+  @override
+  String dayWithEvents(String day) {
+    return '$day, есть события';
+  }
+
+  @override
+  String remindOf(String title) {
+    return 'Напомнить о событии «$title»';
+  }
+
+  @override
+  String get nothing => 'Ничего';
+
+  @override
+  String get past => 'Прошедшие';
+
+  @override
+  String get pastEvents => 'Прошедшие события';
+
+  @override
+  String get myEvents => 'Мои события';
+
+  @override
+  String get all => 'Все';
+
+  @override
+  String get searchHint => 'Событие, клуб или место';
+
+  @override
+  String get register => 'Регистрация';
+
+  @override
+  String get reviewEvent => 'Рассмотреть событие';
+
+  @override
+  String get deletePublishedBody =>
+      'Его больше никто не увидит. Напоминания и отзывы тоже удалятся.';
+
+  @override
+  String get name => 'Название';
+
+  @override
+  String get about => 'Описание';
+
+  @override
+  String get organizerHint => 'Клуб или организатор';
+
+  @override
+  String get cover => 'Обложка';
+
+  @override
+  String get whenAndWhere => 'Когда и где';
+
+  @override
+  String get ifNeeded => 'Если нужно';
+
+  @override
+  String get starts => 'Начало';
+
+  @override
+  String get ends => 'Конец';
+
+  @override
+  String get choose => 'Выбрать';
+
+  @override
+  String get hours => 'Часы';
+
+  @override
+  String get minutes => 'Минуты';
+
+  @override
+  String get startOver => 'Начать заново';
+
+  @override
+  String get registrationLink => 'Ссылка на регистрацию';
+
+  @override
+  String placeTaken(String title, String time) {
+    return 'Там уже «$title», $time. Выберите другое время или место.';
+  }
 }
