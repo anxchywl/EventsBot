@@ -15,9 +15,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get clearSearch => 'Clear search';
 
   @override
-  String get addCover => 'Add cover';
-
-  @override
   String get replace => 'Replace';
 
   @override
@@ -31,10 +28,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get camera => 'Camera';
-
-  @override
-  String get coverStillUploading =>
-      'Please wait for the cover to finish uploading.';
 
   @override
   String get coverPickFailed => 'Could not open the image. Please try again.';
@@ -71,39 +64,10 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get done => 'Done';
 
   @override
-  String get unsavedChanges => 'Unsaved changes';
-
-  @override
-  String get unsavedChangesMessage => 'Discard the changes to this event?';
-
-  @override
-  String get keepEditing => 'Keep editing';
-
-  @override
   String get discard => 'Discard';
 
   @override
-  String get submissionInProgress =>
-      'Please wait while the event is being submitted.';
-
-  @override
-  String get restoreDraft => 'Restore draft?';
-
-  @override
-  String get restoreDraftMessage =>
-      'You have an unfinished event from this device. Continue editing it?';
-
-  @override
-  String get startFresh => 'Start fresh';
-
-  @override
   String get restore => 'Restore';
-
-  @override
-  String get myRequests => 'My requests';
-
-  @override
-  String get noBookings => 'No requests';
 
   @override
   String get coordinatorComment => 'Coordinator comment';
@@ -120,18 +84,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get editEvent => 'Edit event';
-
-  @override
-  String get dateTimeTab => 'Date & time';
-
-  @override
-  String get basicTab => 'Basic';
-
-  @override
-  String get resourcesTab => 'Resources';
-
-  @override
-  String get selectCategory => 'Select category';
 
   @override
   String get category => 'Category';
@@ -161,14 +113,7 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get sent => 'Sent';
 
   @override
-  String get moderationTimeframe =>
-      'Administrators will review within 1 to 2 business days.';
-
-  @override
-  String get itEquipmentHint => 'Projector, laptops, outlets';
-
-  @override
-  String get materialsHint => 'Markers, A4 paper, flipchart';
+  String get moderationTimeframe => 'You will hear back in 1 to 2 working days';
 
   @override
   String get analytics => 'Analytics';
@@ -366,12 +311,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get resubmitted => 'In review';
 
   @override
-  String get editAndResubmit => 'Edit & resubmit';
-
-  @override
-  String get sorting => 'Sorting';
-
-  @override
   String get organizer => 'Organizer';
 
   @override
@@ -384,25 +323,10 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get search => 'Search';
 
   @override
-  String get noEventsForDay => 'No events for this day';
-
-  @override
   String get today => 'Today';
 
   @override
-  String get fieldRequired => 'Required field';
-
-  @override
-  String get specifyDate => 'Specify date';
-
-  @override
-  String get specifyTime => 'Specify start time';
-
-  @override
   String get endTime => 'End time';
-
-  @override
-  String get specifyEndTime => 'Specify end time';
 
   @override
   String get offlineShowingCached => 'Offline. Showing saved data.';
@@ -433,9 +357,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get calendar => 'Calendar';
-
-  @override
-  String get showPending => 'Show pending requests';
 
   @override
   String get showRejected => 'Show rejected requests';
@@ -492,13 +413,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get deleteEvent => 'Delete event';
 
   @override
-  String get cancelEventTitle => 'Cancel event?';
-
-  @override
-  String get cancelEventDescription =>
-      'The event will be unpublished and can only be deleted afterward.';
-
-  @override
   String get registration => 'Registration';
 
   @override
@@ -526,41 +440,13 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get requestChanges => 'Request changes';
 
   @override
-  String get deleteEventTitle => 'Delete event permanently?';
-
-  @override
-  String get deleteEventDescription =>
-      'This removes the event, its reminders, reviews, and moderation history. This cannot be undone.';
+  String get deleteEventTitle => 'Delete event?';
 
   @override
   String get deleteAction => 'Delete';
 
   @override
   String get continueAction => 'Continue';
-
-  @override
-  String get sortByTime => 'Time';
-
-  @override
-  String get sortNearestFirst => 'Nearest first';
-
-  @override
-  String get sortFurthestFirst => 'Furthest first';
-
-  @override
-  String get relevance => 'Relevance';
-
-  @override
-  String get relevanceActive => 'Active';
-
-  @override
-  String get relevanceAll => 'All';
-
-  @override
-  String get locations => 'Locations';
-
-  @override
-  String get eventsCalendar => 'Events calendar';
 
   @override
   String get submitEvent => 'Submit event';
@@ -570,17 +456,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get available => 'Available';
-
-  @override
-  String get timeConflictTitle => 'Time conflict';
-
-  @override
-  String timeConflictBody(String title, String location, String time) {
-    return '\"$title\" is already booked at $location on this date ($time). Please choose a different time or location.';
-  }
-
-  @override
-  String get reviewHighlightedFields => 'Please review the highlighted fields.';
 
   @override
   String fieldTooLong(String field, int max) {
@@ -694,9 +569,6 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get reminderFailed => 'Reminder could not be set. Try again.';
 
   @override
-  String get listView => 'List';
-
-  @override
   String get addToGroupTitle => 'Add to a group';
 
   @override
@@ -769,4 +641,89 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get addToGroupFailed => 'Could not open Telegram. Try again.';
+
+  @override
+  String get tomorrow => 'Tomorrow';
+
+  @override
+  String dayWithEvents(String day) {
+    return '$day, has events';
+  }
+
+  @override
+  String remindOf(String title) {
+    return 'Remind me of $title';
+  }
+
+  @override
+  String get nothing => 'Nothing';
+
+  @override
+  String get past => 'Past';
+
+  @override
+  String get pastEvents => 'Past events';
+
+  @override
+  String get myEvents => 'My events';
+
+  @override
+  String get all => 'All';
+
+  @override
+  String get searchHint => 'Event, club or place';
+
+  @override
+  String get register => 'Register';
+
+  @override
+  String get reviewEvent => 'Review event';
+
+  @override
+  String get deletePublishedBody =>
+      'People will no longer see it. Their reminders and reviews go too.';
+
+  @override
+  String get name => 'Name';
+
+  @override
+  String get about => 'About';
+
+  @override
+  String get organizerHint => 'Club or organizer';
+
+  @override
+  String get cover => 'Cover';
+
+  @override
+  String get whenAndWhere => 'When and where';
+
+  @override
+  String get ifNeeded => 'If needed';
+
+  @override
+  String get starts => 'Starts';
+
+  @override
+  String get ends => 'Ends';
+
+  @override
+  String get choose => 'Choose';
+
+  @override
+  String get hours => 'Hours';
+
+  @override
+  String get minutes => 'Minutes';
+
+  @override
+  String get startOver => 'Start over';
+
+  @override
+  String get registrationLink => 'Registration link';
+
+  @override
+  String placeTaken(String title, String time) {
+    return '\"$title\" is there at $time. Choose another time or place.';
+  }
 }

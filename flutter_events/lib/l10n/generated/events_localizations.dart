@@ -112,12 +112,6 @@ abstract class EventsLocalizations {
   /// **'Clear search'**
   String get clearSearch;
 
-  /// No description provided for @addCover.
-  ///
-  /// In en, this message translates to:
-  /// **'Add cover'**
-  String get addCover;
-
   /// No description provided for @replace.
   ///
   /// In en, this message translates to:
@@ -147,12 +141,6 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Camera'**
   String get camera;
-
-  /// No description provided for @coverStillUploading.
-  ///
-  /// In en, this message translates to:
-  /// **'Please wait for the cover to finish uploading.'**
-  String get coverStillUploading;
 
   /// No description provided for @coverPickFailed.
   ///
@@ -220,71 +208,17 @@ abstract class EventsLocalizations {
   /// **'Done'**
   String get done;
 
-  /// No description provided for @unsavedChanges.
-  ///
-  /// In en, this message translates to:
-  /// **'Unsaved changes'**
-  String get unsavedChanges;
-
-  /// No description provided for @unsavedChangesMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Discard the changes to this event?'**
-  String get unsavedChangesMessage;
-
-  /// No description provided for @keepEditing.
-  ///
-  /// In en, this message translates to:
-  /// **'Keep editing'**
-  String get keepEditing;
-
   /// No description provided for @discard.
   ///
   /// In en, this message translates to:
   /// **'Discard'**
   String get discard;
 
-  /// No description provided for @submissionInProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'Please wait while the event is being submitted.'**
-  String get submissionInProgress;
-
-  /// No description provided for @restoreDraft.
-  ///
-  /// In en, this message translates to:
-  /// **'Restore draft?'**
-  String get restoreDraft;
-
-  /// No description provided for @restoreDraftMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'You have an unfinished event from this device. Continue editing it?'**
-  String get restoreDraftMessage;
-
-  /// No description provided for @startFresh.
-  ///
-  /// In en, this message translates to:
-  /// **'Start fresh'**
-  String get startFresh;
-
   /// No description provided for @restore.
   ///
   /// In en, this message translates to:
   /// **'Restore'**
   String get restore;
-
-  /// No description provided for @myRequests.
-  ///
-  /// In en, this message translates to:
-  /// **'My requests'**
-  String get myRequests;
-
-  /// No description provided for @noBookings.
-  ///
-  /// In en, this message translates to:
-  /// **'No requests'**
-  String get noBookings;
 
   /// No description provided for @coordinatorComment.
   ///
@@ -315,30 +249,6 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Edit event'**
   String get editEvent;
-
-  /// No description provided for @dateTimeTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Date & time'**
-  String get dateTimeTab;
-
-  /// No description provided for @basicTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Basic'**
-  String get basicTab;
-
-  /// No description provided for @resourcesTab.
-  ///
-  /// In en, this message translates to:
-  /// **'Resources'**
-  String get resourcesTab;
-
-  /// No description provided for @selectCategory.
-  ///
-  /// In en, this message translates to:
-  /// **'Select category'**
-  String get selectCategory;
 
   /// No description provided for @category.
   ///
@@ -397,20 +307,8 @@ abstract class EventsLocalizations {
   /// No description provided for @moderationTimeframe.
   ///
   /// In en, this message translates to:
-  /// **'Administrators will review within 1 to 2 business days.'**
+  /// **'You will hear back in 1 to 2 working days'**
   String get moderationTimeframe;
-
-  /// No description provided for @itEquipmentHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Projector, laptops, outlets'**
-  String get itEquipmentHint;
-
-  /// No description provided for @materialsHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Markers, A4 paper, flipchart'**
-  String get materialsHint;
 
   /// No description provided for @analytics.
   ///
@@ -802,18 +700,6 @@ abstract class EventsLocalizations {
   /// **'In review'**
   String get resubmitted;
 
-  /// No description provided for @editAndResubmit.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit & resubmit'**
-  String get editAndResubmit;
-
-  /// No description provided for @sorting.
-  ///
-  /// In en, this message translates to:
-  /// **'Sorting'**
-  String get sorting;
-
   /// No description provided for @organizer.
   ///
   /// In en, this message translates to:
@@ -838,47 +724,17 @@ abstract class EventsLocalizations {
   /// **'Search'**
   String get search;
 
-  /// No description provided for @noEventsForDay.
-  ///
-  /// In en, this message translates to:
-  /// **'No events for this day'**
-  String get noEventsForDay;
-
   /// No description provided for @today.
   ///
   /// In en, this message translates to:
   /// **'Today'**
   String get today;
 
-  /// No description provided for @fieldRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'Required field'**
-  String get fieldRequired;
-
-  /// No description provided for @specifyDate.
-  ///
-  /// In en, this message translates to:
-  /// **'Specify date'**
-  String get specifyDate;
-
-  /// No description provided for @specifyTime.
-  ///
-  /// In en, this message translates to:
-  /// **'Specify start time'**
-  String get specifyTime;
-
   /// No description provided for @endTime.
   ///
   /// In en, this message translates to:
   /// **'End time'**
   String get endTime;
-
-  /// No description provided for @specifyEndTime.
-  ///
-  /// In en, this message translates to:
-  /// **'Specify end time'**
-  String get specifyEndTime;
 
   /// No description provided for @offlineShowingCached.
   ///
@@ -939,12 +795,6 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Calendar'**
   String get calendar;
-
-  /// No description provided for @showPending.
-  ///
-  /// In en, this message translates to:
-  /// **'Show pending requests'**
-  String get showPending;
 
   /// No description provided for @showRejected.
   ///
@@ -1048,18 +898,6 @@ abstract class EventsLocalizations {
   /// **'Delete event'**
   String get deleteEvent;
 
-  /// No description provided for @cancelEventTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel event?'**
-  String get cancelEventTitle;
-
-  /// No description provided for @cancelEventDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The event will be unpublished and can only be deleted afterward.'**
-  String get cancelEventDescription;
-
   /// No description provided for @registration.
   ///
   /// In en, this message translates to:
@@ -1111,14 +949,8 @@ abstract class EventsLocalizations {
   /// No description provided for @deleteEventTitle.
   ///
   /// In en, this message translates to:
-  /// **'Delete event permanently?'**
+  /// **'Delete event?'**
   String get deleteEventTitle;
-
-  /// No description provided for @deleteEventDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'This removes the event, its reminders, reviews, and moderation history. This cannot be undone.'**
-  String get deleteEventDescription;
 
   /// No description provided for @deleteAction.
   ///
@@ -1131,54 +963,6 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Continue'**
   String get continueAction;
-
-  /// No description provided for @sortByTime.
-  ///
-  /// In en, this message translates to:
-  /// **'Time'**
-  String get sortByTime;
-
-  /// No description provided for @sortNearestFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Nearest first'**
-  String get sortNearestFirst;
-
-  /// No description provided for @sortFurthestFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Furthest first'**
-  String get sortFurthestFirst;
-
-  /// No description provided for @relevance.
-  ///
-  /// In en, this message translates to:
-  /// **'Relevance'**
-  String get relevance;
-
-  /// No description provided for @relevanceActive.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get relevanceActive;
-
-  /// No description provided for @relevanceAll.
-  ///
-  /// In en, this message translates to:
-  /// **'All'**
-  String get relevanceAll;
-
-  /// No description provided for @locations.
-  ///
-  /// In en, this message translates to:
-  /// **'Locations'**
-  String get locations;
-
-  /// No description provided for @eventsCalendar.
-  ///
-  /// In en, this message translates to:
-  /// **'Events calendar'**
-  String get eventsCalendar;
 
   /// No description provided for @submitEvent.
   ///
@@ -1197,24 +981,6 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Available'**
   String get available;
-
-  /// No description provided for @timeConflictTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Time conflict'**
-  String get timeConflictTitle;
-
-  /// No description provided for @timeConflictBody.
-  ///
-  /// In en, this message translates to:
-  /// **'\"{title}\" is already booked at {location} on this date ({time}). Please choose a different time or location.'**
-  String timeConflictBody(String title, String location, String time);
-
-  /// No description provided for @reviewHighlightedFields.
-  ///
-  /// In en, this message translates to:
-  /// **'Please review the highlighted fields.'**
-  String get reviewHighlightedFields;
 
   /// No description provided for @fieldTooLong.
   ///
@@ -1335,12 +1101,6 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Reminder could not be set. Try again.'**
   String get reminderFailed;
-
-  /// No description provided for @listView.
-  ///
-  /// In en, this message translates to:
-  /// **'List'**
-  String get listView;
 
   /// No description provided for @addToGroupTitle.
   ///
@@ -1479,6 +1239,162 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Could not open Telegram. Try again.'**
   String get addToGroupFailed;
+
+  /// No description provided for @tomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get tomorrow;
+
+  /// No description provided for @dayWithEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, has events'**
+  String dayWithEvents(String day);
+
+  /// No description provided for @remindOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me of {title}'**
+  String remindOf(String title);
+
+  /// No description provided for @nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing'**
+  String get nothing;
+
+  /// No description provided for @past.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get past;
+
+  /// No description provided for @pastEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'Past events'**
+  String get pastEvents;
+
+  /// No description provided for @myEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'My events'**
+  String get myEvents;
+
+  /// No description provided for @all.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get all;
+
+  /// No description provided for @searchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Event, club or place'**
+  String get searchHint;
+
+  /// No description provided for @register.
+  ///
+  /// In en, this message translates to:
+  /// **'Register'**
+  String get register;
+
+  /// No description provided for @reviewEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Review event'**
+  String get reviewEvent;
+
+  /// No description provided for @deletePublishedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'People will no longer see it. Their reminders and reviews go too.'**
+  String get deletePublishedBody;
+
+  /// No description provided for @name.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get name;
+
+  /// No description provided for @about.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get about;
+
+  /// No description provided for @organizerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Club or organizer'**
+  String get organizerHint;
+
+  /// No description provided for @cover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get cover;
+
+  /// No description provided for @whenAndWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'When and where'**
+  String get whenAndWhere;
+
+  /// No description provided for @ifNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'If needed'**
+  String get ifNeeded;
+
+  /// No description provided for @starts.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts'**
+  String get starts;
+
+  /// No description provided for @ends.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get ends;
+
+  /// No description provided for @choose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get choose;
+
+  /// No description provided for @hours.
+  ///
+  /// In en, this message translates to:
+  /// **'Hours'**
+  String get hours;
+
+  /// No description provided for @minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get minutes;
+
+  /// No description provided for @startOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Start over'**
+  String get startOver;
+
+  /// No description provided for @registrationLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Registration link'**
+  String get registrationLink;
+
+  /// No description provided for @placeTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{title}\" is there at {time}. Choose another time or place.'**
+  String placeTaken(String title, String time);
 }
 
 class _EventsLocalizationsDelegate
