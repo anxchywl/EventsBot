@@ -1,0 +1,377 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:numer_ui/numer_ui.dart';
+
+import '../../core/auth_store.dart';
+import '../../core/cache_store.dart';
+import '../../core/campus_time.dart';
+import '../../core/exceptions.dart';
+import '../../l10n/events_formats.dart';
+import '../../l10n/events_strings.dart';
+import '../../models/event_model.dart';
+import '../coordinator/coordinator_dashboard_screen.dart';
+import '../event_manager/event_manager_screen.dart';
+import '../events/event_sheet.dart';
+import '../my_events/my_event_sheet.dart';
+import '../submit/event_form_sheet.dart';
+import 'day_strip.dart';
+import 'event_feed.dart';
+import 'event_lists.dart';
+import 'event_search.dart';
+import 'title_menu.dart';
+
+const _pollInterval = Duration(seconds: 20);
+const _roleTaps = 5;
+
+enum _Section { upcoming, past, mine, requests, analytics }
+
+// every list of the module behind one title
+class EventsHomeScreen extends StatefulWidget {
+  const EventsHomeScreen({
+    super.key,
+    this.initialEventToken,
+    this.onInitialEventHandled,
+    this.openLink,
+    this.accountAction,
+    this.onDevelopmentRoleSwitch,
+  });
+
+  final String? initialEventToken;
+  final VoidCallback? onInitialEventHandled;
+  final Future<bool> Function(Uri)? openLink;
+
+  // of the host, stands in the header of my events
+  final Widget? accountAction;
+  final Future<void> Function()? onDevelopmentRoleSwitch;
+
+  @override
+  State<EventsHomeScreen> createState() => _EventsHomeScreenState();
+}
+
+class _EventsHomeScreenState extends State<EventsHomeScreen> {
+  final _approved = EventFeed.approved();
+  final _mine = EventFeed.mine();
+  final _searchText = TextEditingController();
+  final _title = GlobalKey();
+  late final Timer _poll;
+  _Section _section = _Section.upcoming;
+  DateTime? _day;
+  bool _isSearching = false;
+  bool _isMenuOpen = false;
+  String? _category;
+  List<String> _categories = const [];
+  bool _isOpening = false;
+  int _roleTapCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    EventCache.instance.attachRealtime();
+    _approved.addListener(_openInitialEvent);
+    // changes arrive on their own, this only covers a lost connection
+    _poll = Timer.periodic(_pollInterval, (_) => _refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_start());
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll.cancel();
+    _approved.dispose();
+    _mine.dispose();
+    _searchText.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    _openInitialEvent();
+    final hasAnswer = await _approved.refresh(
+      force: widget.initialEventToken != null,
+    );
+    // the server does not list it any more
+    if (mounted && hasAnswer && widget.initialEventToken != null) {
+      widget.onInitialEventHandled?.call();
+    }
+  }
+
+  void _openInitialEvent() {
+    final token = widget.initialEventToken;
+    if (token == null || _isOpening) return;
+    final event = _approved.items
+        ?.where((event) => event.publicToken == token)
+        .firstOrNull;
+    if (event == null) return;
+    _isOpening = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _isOpening = false;
+      if (!mounted) return;
+      widget.onInitialEventHandled?.call();
+      _open(event);
+    });
+  }
+
+  EventFeed get _feed => _section == _Section.mine ? _mine : _approved;
+
+  Future<void> _refresh({bool force = false}) => _feed.refresh(force: force);
+
+  void _open(EventModel event) =>
+      unawaited(showEventSheet(context, event, openLink: widget.openLink));
+
+  Future<void> _openMine(EventModel event) async {
+    await showMyEventSheet(context, event);
+    if (mounted) unawaited(_mine.refresh(force: true));
+  }
+
+  Future<void> _create() async {
+    final isSent = await showEventFormSheet(context, day: _day);
+    if (isSent && mounted) _show(_Section.mine);
+  }
+
+  void _show(_Section section) {
+    if (_isSearching) _closeSearch();
+    setState(() {
+      _section = section;
+      _day = null;
+    });
+    unawaited(_refresh());
+  }
+
+  Future<void> _choose() async {
+    final title = _title.currentContext?.findRenderObject();
+    if (title is! RenderBox || _isMenuOpen) return;
+    final sections = _sections;
+    setState(() => _isMenuOpen = true);
+    final picked = await showTitleMenu(
+      context,
+      top:
+          title.localToGlobal(Offset(0, title.size.height / 2)).dy +
+          kToolbarHeight / 2,
+      labels: [for (final section in sections) _label(section)],
+      selected: sections.indexOf(_section),
+    );
+    if (!mounted) return;
+    setState(() => _isMenuOpen = false);
+    if (picked == null) return;
+    _show(sections[picked]);
+    unawaited(_countRoleTap(sections[picked]));
+  }
+
+  Future<void> _countRoleTap(_Section section) async {
+    final switchRole = widget.onDevelopmentRoleSwitch;
+    if (switchRole == null) return;
+    _roleTapCount = section == _Section.upcoming ? _roleTapCount + 1 : 0;
+    if (_roleTapCount < _roleTaps) return;
+    _roleTapCount = 0;
+    await switchRole();
+  }
+
+  void _openSearch() {
+    setState(() {
+      _section = _Section.upcoming;
+      _isSearching = true;
+      _day = null;
+    });
+    unawaited(_loadCategories());
+  }
+
+  // without them the search still works
+  Future<void> _loadCategories() async {
+    try {
+      final categories = await EventCache.instance.categories();
+      if (!mounted) return;
+      setState(
+        () => _categories = [for (final category in categories) category.name],
+      );
+    } on ApiException {
+      return;
+    }
+  }
+
+  void _closeSearch() {
+    _searchText.clear();
+    setState(() {
+      _isSearching = false;
+      _category = null;
+    });
+  }
+
+  List<_Section> get _sections => [
+    _Section.upcoming,
+    _Section.past,
+    _Section.mine,
+    if (AuthStore.isAdmin) ...[_Section.requests, _Section.analytics],
+  ];
+
+  String _label(_Section section) {
+    final strings = EventsL10n.current;
+    return switch (section) {
+      _Section.upcoming => strings.upcomingEvents,
+      _Section.past => strings.past,
+      _Section.mine => strings.myEvents,
+      _Section.requests => strings.requests,
+      _Section.analytics => strings.analytics,
+    };
+  }
+
+  String get _heading => switch (_section) {
+    _Section.upcoming => EventsL10n.current.events,
+    _Section.past => EventsL10n.current.pastEvents,
+    final section => _label(section),
+  };
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    // the way back leaves the search first
+    canPop: !_isSearching,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _isSearching) _closeSearch();
+    },
+    child: switch (_section) {
+      _Section.requests => CoordinatorDashboardScreen(header: _bar()),
+      _Section.analytics => EventManagerScreen(header: _bar()),
+      _ => ListenableBuilder(
+        listenable: Listenable.merge([_feed, _searchText]),
+        builder: (context, _) => NumerScrollPage(
+          title: _isSearching
+              ? EventSearchField(controller: _searchText)
+              : _titleButton(),
+          actions: _isSearching ? const [] : _actions(),
+          onRefresh: () => _refresh(force: true),
+          slivers: _slivers(context),
+        ),
+      ),
+    },
+  );
+
+  Widget _bar() => SliverAppBar(
+    titleSpacing: 0,
+    title: _titleButton(),
+    actions: [
+      ..._actions(),
+      const SizedBox(width: NumerSpace.xs),
+    ],
+  );
+
+  Widget _titleButton() => NumerTitleButton(
+    key: _title,
+    label: _heading,
+    isOpen: _isMenuOpen,
+    onTap: () => unawaited(_choose()),
+  );
+
+  List<Widget> _actions() {
+    final strings = EventsL10n.current;
+    return [
+      if (_section == _Section.mine)
+        ?widget.accountAction
+      else if (_section == _Section.upcoming)
+        NumerIconAction(
+          icon: const Icon(Icons.search_rounded),
+          tooltip: strings.search,
+          onPressed: _openSearch,
+        ),
+      NumerIconAction(
+        icon: const Icon(Icons.add_rounded, size: 28),
+        tooltip: strings.newEvent,
+        onPressed: () => unawaited(_create()),
+      ),
+    ];
+  }
+
+  List<Widget> _slivers(BuildContext context) {
+    final events = _feed.items ?? const <EventModel>[];
+    final today = campusToday();
+    final strings = EventsL10n.current;
+    return switch (_section) {
+      _Section.mine => [
+        _list(strings.nothing, [
+          for (final event in events) _mineLine(event, today),
+        ]),
+      ],
+      _Section.past => [
+        _list(strings.nothing, [
+          for (final event in _byStart(events.where(isEventOver)).reversed)
+            _pastLine(event, today),
+        ]),
+      ],
+      _ => _upcoming(
+        context,
+        _byStart(events.where((event) => !isEventOver(event))),
+        today,
+      ),
+    };
+  }
+
+  List<EventModel> _byStart(Iterable<EventModel> events) =>
+      [...events]..sort((a, b) {
+        final first = eventStartsAt(a);
+        final second = eventStartsAt(b);
+        if (first == null || second == null) return a.id.compareTo(b.id);
+        final order = first.compareTo(second);
+        return order == 0 ? a.id.compareTo(b.id) : order;
+      });
+
+  List<Widget> _upcoming(
+    BuildContext context,
+    List<EventModel> events,
+    DateTime today,
+  ) {
+    final day = _day;
+    final shown = _isSearching
+        ? findEvents(events, text: _searchText.text, category: _category)
+        : day == null
+        ? events
+        : [
+            for (final event in events)
+              if (eventDay(event) == day) event,
+          ];
+    return [
+      SliverToBoxAdapter(
+        child: _isSearching
+            ? CategoryChooser(
+                categories: _categories,
+                selected: _category,
+                onSelect: (category) => setState(() => _category = category),
+              )
+            : DayStrip(
+                today: today,
+                chosen: day,
+                busy: {for (final event in events) ?eventDay(event)},
+                onChoose: (day) => setState(() => _day = day),
+              ),
+      ),
+      _list(
+        _isSearching
+            ? EventsL10n.current.nothingFound
+            : EventsL10n.current.nothing,
+        dayGroups(context, events: shown, today: today, onOpen: _open),
+      ),
+    ];
+  }
+
+  Widget _list(String emptyText, List<Widget> children) =>
+      FeedSliver(feed: _feed, emptyText: emptyText, children: children);
+
+  Widget _mineLine(EventModel event, DateTime today) => EventLine(
+    key: ValueKey(event.id),
+    title: event.title,
+    detail: _short(event, today),
+    trailing: NumerStatusLabel(event.statusLabel, tone: event.statusTone),
+    onTap: () => unawaited(_openMine(event)),
+  );
+
+  Widget _pastLine(EventModel event, DateTime today) => EventLine(
+    key: ValueKey(event.id),
+    title: event.title,
+    detail: event.location,
+    trailing: Text(_short(event, today), style: context.text.label),
+    onTap: () => _open(event),
+  );
+
+  String _short(EventModel event, DateTime today) => switch (eventDay(event)) {
+    null => event.eventDate,
+    final day => shortDay(day, today),
+  };
+}
