@@ -29,9 +29,10 @@ import 'analytics_ranking_sheet.dart';
 /// dashboard. Polling + realtime events bump [_refreshSignal], which each panel
 /// watches to silently reload.
 class EventManagerScreen extends StatefulWidget {
-  const EventManagerScreen({super.key, this.hostChrome = false});
+  const EventManagerScreen({super.key, required this.header});
 
-  final bool hostChrome;
+  // scrolls away with the page
+  final Widget header;
 
   @override
   State<EventManagerScreen> createState() => _EventManagerScreenState();
@@ -315,10 +316,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
     final reloadKey = _reloadKeyFor(filters);
     return NestedScrollView(
       key: _nestedKey,
-      headerSliverBuilder: (ctx, _) => [
-        if (!widget.hostChrome)
-          AppSliverAppBar(title: EventsL10n.current.analytics),
-      ],
+      headerSliverBuilder: (ctx, _) => [widget.header],
       body: RefreshIndicator(
         onRefresh: () async => AnalyticsCache.instance.bumpAll(),
         child: NotificationListener<ScrollNotification>(

@@ -12,13 +12,10 @@ import 'core/event_reminders.dart';
 import 'core/exceptions.dart';
 import 'core/host_session.dart';
 import 'core/realtime_updates.dart';
-import 'features/shell/app_shell.dart';
-import 'features/shell/host_tabs.dart';
+import 'features/home/events_home_screen.dart';
 import 'l10n/events_strings.dart';
 
 export 'core/host_session.dart';
-
-enum EventsChrome { own, host }
 
 enum _StartupFailure { offline, forbidden, unavailable }
 
@@ -88,25 +85,32 @@ class EventsFeature extends StatefulWidget {
     super.key,
     required EventsHostSession session,
     required Uri this.baseUrl,
-    this.chrome = EventsChrome.own,
     this.reminders,
     this.initialEventToken,
+    this.openLink,
+    this.accountAction,
   }) : _session = session,
        onDevelopmentRoleSwitch = null;
 
   const EventsFeature.standalone({super.key, this.onDevelopmentRoleSwitch})
     : _session = null,
       baseUrl = null,
-      chrome = EventsChrome.own,
       reminders = null,
-      initialEventToken = null;
+      initialEventToken = null,
+      openLink = null,
+      accountAction = null;
 
   final EventsHostSession? _session;
   final Uri? baseUrl;
   final Future<void> Function()? onDevelopmentRoleSwitch;
-  final EventsChrome chrome;
   final EventsReminders? reminders;
   final String? initialEventToken;
+
+  // opens a registration page, without it the address is copied
+  final Future<bool> Function(Uri)? openLink;
+
+  // stands in the header of my events
+  final Widget? accountAction;
 
   @override
   State<EventsFeature> createState() => _EventsFeatureState();
@@ -249,16 +253,16 @@ class _EventsFeatureState extends State<EventsFeature> {
     if (_ready && AuthStore.isLoggedIn) {
       return ValueListenableBuilder<int>(
         valueListenable: AuthStore.sessionChanges,
-        builder: (context, _, _) => switch (widget.chrome) {
-          EventsChrome.own => AppShell(
-            onDevelopmentRoleSwitch: widget.onDevelopmentRoleSwitch,
-          ),
-          EventsChrome.host => HostTabs(
-            initialEventToken: _pendingEventToken,
-            onInitialEventHandled: () =>
-                setState(() => _handledEventToken = widget.initialEventToken),
-          ),
-        },
+        builder: (context, _, _) => EventsHomeScreen(
+          // one account never shows the lists of another
+          key: ValueKey(AuthStore.userId),
+          initialEventToken: _pendingEventToken,
+          onInitialEventHandled: () =>
+              setState(() => _handledEventToken = widget.initialEventToken),
+          openLink: widget.openLink,
+          accountAction: widget.accountAction,
+          onDevelopmentRoleSwitch: widget.onDevelopmentRoleSwitch,
+        ),
       );
     }
     if (_loading) {
@@ -355,7 +359,7 @@ class _StandaloneSessionGateState extends State<_StandaloneSessionGate> {
         // UI can be built and iterated on while auth is unavailable. Debug-only
         // — release / NUmer builds still require a real session below.
         if (kDebugMode) {
-          return AppShell(
+          return EventsHomeScreen(
             onDevelopmentRoleSwitch: widget.onDevelopmentRoleSwitch,
           );
         }
@@ -390,59 +394,49 @@ class _FeatureStartupScreen extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
-    final heading = title;
-    final body = message;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+  Widget build(BuildContext context) => NumerScrollPage(
+    title: NumerFittedTitle(EventsL10n.current.events),
+    slivers: [
+      if (title == null)
+        const SliverToBoxAdapter(child: NumerSkeleton(rows: 6))
+      else
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: SafeArea(
+            top: false,
             child: Padding(
-              padding: AppSpacing.screenPadding,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon(
-                    AppIcons.event,
-                    size: 48,
-                    color: AppColors.of(context).primary,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  if (heading == null || body == null)
-                    const CircularProgressIndicator()
-                  else ...[
-                    Text(
-                      heading,
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.of(context).titleLarge,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      body,
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.of(context).bodyMedium.copyWith(
-                        color: AppColors.of(context).textSecondary,
-                      ),
-                    ),
-                    if (actionText != null && onAction != null) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      AppPrimaryButton(
-                        width: double.infinity,
-                        size: AppButtonSize.medium,
-                        text: actionText!,
-                        onPressed: onAction,
-                      ),
-                    ],
-                  ],
-                ],
-              ),
+              padding: const EdgeInsets.all(NumerSpace.xl),
+              child: _failure(context),
             ),
           ),
         ),
+    ],
+  );
+
+  Widget _failure(BuildContext context) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    spacing: NumerSpace.sm,
+    children: [
+      Text(
+        title ?? '',
+        textAlign: TextAlign.center,
+        style: context.text.figureSmall,
       ),
-    );
-  }
+      Text(
+        message ?? '',
+        textAlign: TextAlign.center,
+        style: context.text.body,
+      ),
+      if (onAction != null)
+        Padding(
+          padding: const EdgeInsets.only(top: NumerSpace.lg),
+          child: FilledButton(
+            onPressed: onAction,
+            child: Text(actionText ?? ''),
+          ),
+        ),
+    ],
+  );
 }
 
 class _SessionRequiredScreen extends StatelessWidget {

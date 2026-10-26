@@ -1,4 +1,4 @@
-part of 'event_detail_screen.dart';
+part of 'moderation_screen.dart';
 
 const String _commentFieldId = 'comment';
 
