@@ -201,7 +201,7 @@ class EventCache extends ChangeNotifier {
 
   // ── Realtime (SSE) ─────────────────────────────────────────────────────────
 
-  /// Subscribe to the realtime stream once, from a post-login surface (AppShell).
+  /// Subscribe to the realtime stream once, from the screen shown after sign-in.
   /// Handling SSE centrally means one `event_status_changed` patches the shared
   /// map a single time instead of every screen re-fetching independently.
   void attachRealtime() {
