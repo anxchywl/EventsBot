@@ -34,7 +34,9 @@ void main() {
       }
       return jsonResponse({'detail': 'Unavailable in widget test'}, 503);
     });
-    await tester.pumpWidget(eventsTestApp(const EventManagerScreen()));
+    await tester.pumpWidget(
+      eventsTestApp(const EventManagerScreen(header: SliverToBoxAdapter())),
+    );
     await settle(tester);
 
     await tester.tap(find.text('All events').first);
