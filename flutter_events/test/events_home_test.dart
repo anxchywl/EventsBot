@@ -44,9 +44,13 @@ Future<void> _pump(
   await settle(tester);
 }
 
-class _NoReminders implements EventsReminders {
+class _Kept implements EventsReminders {
+  _Kept([this.kept = const {}]);
+
+  final Set<int> kept;
+
   @override
-  bool isSet(int eventId) => false;
+  bool isSet(int eventId) => kept.contains(eventId);
 
   @override
   Future<void> set(EventReminder reminder) async {}
@@ -57,7 +61,10 @@ class _NoReminders implements EventsReminders {
 
 Finder _day(int daysFromToday) => find
     .descendant(
-      of: find.byType(DayStrip),
+      of: find.descendant(
+        of: find.byType(DayStrip),
+        matching: find.byType(SingleChildScrollView),
+      ),
       matching: find.byType(NumerPressable),
     )
     .at(daysFromToday);
@@ -88,7 +95,7 @@ void main() {
   });
 
   testWidgets('an event shows its picture and no bell', (tester) async {
-    HostReminders.current = _NoReminders();
+    HostReminders.current = _Kept();
     addTearDown(() => HostReminders.current = null);
     await _pump(tester);
     Finder picture(String title) => find.descendant(
@@ -126,6 +133,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Jazz evening'), findsOneWidget);
     expect(find.text('Chess evening'), findsOneWidget);
+  });
+
+  testWidgets('all days come back with one button', (tester) async {
+    await _pump(tester);
+    expect(find.text('All'), findsNothing);
+
+    await tester.tap(_day(1));
+    await tester.pumpAndSettle();
+    expect(find.text('Chess evening'), findsNothing);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chess evening'), findsOneWidget);
+    expect(find.text('All'), findsNothing);
+  });
+
+  testWidgets('a day at the edge stays in view beside the button', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(_day(6));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_day(6)).right, lessThanOrEqualTo(400));
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(_day(0)).left, NumerSpace.sm + 2);
+  });
+
+  testWidgets('the heart leaves only the favorites', (tester) async {
+    HostReminders.current = _Kept({2});
+    addTearDown(() => HostReminders.current = null);
+    await _pump(tester);
+    await tester.tap(find.byTooltip('Favorites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jazz evening'), findsOneWidget);
+    expect(find.text('Chess evening'), findsNothing);
+
+    await tester.tap(find.byTooltip('Favorites'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chess evening'), findsOneWidget);
+
+    await chooseSection(tester, 'Past');
+    expect(find.byTooltip('Favorites'), findsNothing);
+  });
+
+  testWidgets('no heart where nothing can be kept', (tester) async {
+    await _pump(tester);
+    expect(find.byTooltip('Favorites'), findsNothing);
   });
 
   testWidgets('the menu lists what a role can open', (tester) async {
@@ -232,7 +288,7 @@ void main() {
     await tester.tap(find.text('Jazz evening'));
     await tester.pumpAndSettle();
     expect(find.byType(EventSheet), findsOneWidget);
-    expect(find.text('18:00 – 20:00'), findsOneWidget);
+    expect(find.textContaining(', 18:00 – 20:00'), findsOneWidget);
     expect(find.text('Jazz club'), findsOneWidget);
     expect(find.byTooltip('Review event'), findsNothing);
   });

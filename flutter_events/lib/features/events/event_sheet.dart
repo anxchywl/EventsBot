@@ -9,8 +9,9 @@ import '../../core/cache_store.dart';
 import '../../core/exceptions.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
+import 'event_actions.dart';
 import 'event_details.dart';
-import 'event_reminder.dart';
+import 'event_favorite.dart';
 import 'moderation_screen.dart';
 
 Future<void> showEventSheet(
@@ -68,59 +69,42 @@ class _EventSheetState extends State<EventSheet> {
     builder: (context, _) {
       final event =
           EventCache.instance.peekEvent(widget.event.id) ?? widget.event;
-      return NumerSheetFrame(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            NumerSheetBar(
-              title: event.title,
-              hasBack: false,
-              actions: [
-                if (AuthStore.isAdmin)
-                  NumerSheetBarAction(
-                    icon: Icons.fact_check_outlined,
-                    tooltip: EventsL10n.current.reviewEvent,
-                    onPressed: () => openModeration(context, event),
-                  ),
-              ],
-            ),
-            const SizedBox(height: NumerSpace.sm),
-            EventDetails(event: event),
-            _buttons(event),
-          ],
-        ),
+      return EventFavoriteBuilder(
+        event: event,
+        builder: (context, favorite) => _content(context, event, favorite),
       );
     },
   );
 
-  Widget _buttons(EventModel event) {
-    final strings = EventsL10n.current;
+  Widget _content(
+    BuildContext context,
+    EventModel event,
+    EventFavorite? favorite,
+  ) {
     final url = _link(event);
-    final canRemind = canRemindOf(event);
-    if (!canRemind && url == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: NumerSpace.xl),
-      child: Row(
-        spacing: NumerSpace.sm,
+    return NumerSheetFrame(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (canRemind)
-            Expanded(
-              child: EventReminderBuilder(
-                event: event,
-                builder: (context, isSet, toggle) => FilledButton(
-                  onPressed: toggle,
-                  child: Text(isSet ? strings.reminderSet : strings.remindMe),
+          NumerSheetBar(
+            title: event.title,
+            hasBack: false,
+            actions: [
+              if (AuthStore.isAdmin)
+                NumerSheetBarAction(
+                  icon: Icons.fact_check_outlined,
+                  tooltip: EventsL10n.current.reviewEvent,
+                  onPressed: () => openModeration(context, event),
                 ),
-              ),
-            ),
-          if (url != null)
-            Expanded(
-              child: FilledButton(
-                onPressed: () => unawaited(_register(url)),
-                child: Text(strings.register),
-              ),
-            ),
+            ],
+          ),
+          const SizedBox(height: NumerSpace.sm),
+          EventDetails(event: event),
+          EventActions(
+            favorite: favorite,
+            onRegister: url == null ? null : () => unawaited(_register(url)),
+          ),
         ],
       ),
     );

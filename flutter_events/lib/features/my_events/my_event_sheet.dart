@@ -117,18 +117,12 @@ class _MyEventSheetState extends State<MyEventSheet> {
           event: event,
           children: [
             const SizedBox(height: NumerSpace.md),
-            Center(
-              child: NumerStatusLabel(
-                event.statusLabel,
-                tone: event.statusTone,
-              ),
-            ),
+            NumerStatusLabel(event.statusLabel, tone: event.statusTone),
             if (note != null && note.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: NumerSpace.md),
                 child: Text(
                   note,
-                  textAlign: TextAlign.center,
                   style: context.text.item.copyWith(
                     fontWeight: FontWeight.w400,
                   ),

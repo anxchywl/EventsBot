@@ -164,9 +164,7 @@
   "compactThousands": "{value} тыс.",
   "compactMillions": "{value} млн",
   "approvalShare": "Одобрено: {percent}%",
-  "remindMe": "Напомнить",
-  "reminderSet": "Напоминание установлено",
-  "reminderFailed": "Не удалось установить напоминание. Попробуйте снова.",
+  "reminderFailed": "Не удалось сохранить. Попробуйте снова.",
   "addToGroupTitle": "Добавить в группу",
   "addToGroupIntro": "Добавьте бота NU Events в группу в Telegram, и он будет публиковать там события университета. Настраивается он в самой группе, а не в NUmer.",
   "addToGroupDoesTitle": "Что он делает",
@@ -214,5 +212,8 @@
   "minutes": "Минуты",
   "startOver": "Начать заново",
   "registrationLink": "Ссылка на регистрацию",
-  "placeTaken": "Там уже «{title}», {time}. Выберите другое время или место."
+  "placeTaken": "Там уже «{title}», {time}. Выберите другое время или место.",
+  "addToFavorites": "В избранное",
+  "favorites": "Избранное",
+  "inFavorites": "В избранном"
 }

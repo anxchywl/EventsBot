@@ -261,9 +261,7 @@
       }
     }
   },
-  "remindMe": "Remind me",
-  "reminderSet": "Reminder set",
-  "reminderFailed": "Reminder could not be set. Try again.",
+  "reminderFailed": "Could not be saved. Try again.",
   "addToGroupTitle": "Add to a group",
   "addToGroupIntro": "Add the NU Events bot to a Telegram group and it posts university events there. You set it up in the group, not in NUmer.",
   "addToGroupDoesTitle": "What it does",
@@ -328,5 +326,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "addToFavorites": "Add to favorites",
+  "favorites": "Favorites",
+  "inFavorites": "In favorites"
 }

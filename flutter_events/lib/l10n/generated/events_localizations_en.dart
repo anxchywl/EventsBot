@@ -560,13 +560,7 @@ class EventsLocalizationsEn extends EventsLocalizations {
   }
 
   @override
-  String get remindMe => 'Remind me';
-
-  @override
-  String get reminderSet => 'Reminder set';
-
-  @override
-  String get reminderFailed => 'Reminder could not be set. Try again.';
+  String get reminderFailed => 'Could not be saved. Try again.';
 
   @override
   String get addToGroupTitle => 'Add to a group';
@@ -721,4 +715,13 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String placeTaken(String title, String time) {
     return '\"$title\" is there at $time. Choose another time or place.';
   }
+
+  @override
+  String get addToFavorites => 'Add to favorites';
+
+  @override
+  String get favorites => 'Favorites';
+
+  @override
+  String get inFavorites => 'In favorites';
 }

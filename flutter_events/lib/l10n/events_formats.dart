@@ -37,6 +37,15 @@ String longDay(DateTime day) {
   );
 }
 
+String monthName(DateTime day) => _capital(DateFormat.MMM, day);
+
+String weekdayName(DateTime day) => _capital(DateFormat.EEEE, day);
+
+String _capital(DateFormat Function(String) format, DateTime day) {
+  final locale = EventsL10n.current.localeName;
+  return toBeginningOfSentenceCase(format(locale).format(day), locale);
+}
+
 // the weekday cut short, for a value beside its name
 String mediumDay(DateTime day) {
   final locale = EventsL10n.current.localeName;

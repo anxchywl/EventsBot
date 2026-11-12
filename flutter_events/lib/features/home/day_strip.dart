@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -13,7 +15,7 @@ const double _circle = 38;
 const double _dot = 6;
 
 // the days ahead in one line, a chosen one leaves only its events below
-class DayStrip extends StatelessWidget {
+class DayStrip extends StatefulWidget {
   const DayStrip({
     super.key,
     required this.today,
@@ -28,19 +30,112 @@ class DayStrip extends StatelessWidget {
   // the days with events
   final Set<DateTime> busy;
 
-  // null when the chosen day is tapped again
+  // null for all of them
   final ValueChanged<DateTime?> onChoose;
+
+  @override
+  State<DayStrip> createState() => _DayStripState();
+}
+
+class _DayStripState extends State<DayStrip> {
+  final _chosenDay = GlobalKey();
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _choose(DateTime? day) {
+    HapticFeedback.selectionClick();
+    widget.onChoose(day);
+  }
+
+  // the way back takes room from the days, the last one may be left outside
+  void _keepChosenInView() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final day = _chosenDay.currentContext;
+    if (!mounted) return;
+    if (day == null) return _backToStart();
+    unawaited(
+      Scrollable.ensureVisible(
+        day,
+        duration: NumerMotion.of(context, NumerMotion.base),
+        curve: NumerMotion.enter,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  });
+
+  // what the button had pushed aside
+  void _backToStart() {
+    if (!_scroll.hasClients || _scroll.offset >= _slot) return;
+    unawaited(
+      _scroll.animateTo(
+        0,
+        duration: NumerMotion.fast,
+        curve: NumerMotion.enter,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: 1.3,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: NumerSpace.sm + 2),
-      child: Row(
+    child: Row(
+      children: [
+        AnimatedSize(
+          duration: NumerMotion.of(context, NumerMotion.slow),
+          curve: NumerMotion.enter,
+          alignment: AlignmentDirectional.centerStart,
+          onEnd: _keepChosenInView,
+          child: widget.chosen == null ? const SizedBox.shrink() : _all(),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: NumerSpace.sm + 2),
+            child: Row(
+              children: [
+                for (var index = 0; index < stripDays; index++)
+                  _day(context, dayAfter(widget.today, index)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  // stays while the days are swiped
+  Widget _all() => NumerPressable(
+    onTap: () => _choose(null),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        NumerSpace.lg,
+        NumerSpace.sm,
+        NumerSpace.xs,
+        NumerSpace.sm,
+      ),
+      // built like a day, so it stands on the line of the numbers
+      child: Column(
+        spacing: NumerSpace.xs,
         children: [
-          for (var index = 0; index < stripDays; index++)
-            _day(context, dayAfter(today, index)),
+          Text('', style: context.text.label),
+          SizedBox(
+            height: _circle,
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                EventsL10n.current.all,
+                style: context.text.heading.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: _dot),
         ],
       ),
     ),
@@ -48,18 +143,16 @@ class DayStrip extends StatelessWidget {
 
   Widget _day(BuildContext context, DateTime day) {
     final scheme = Theme.of(context).colorScheme;
-    final isChosen = day == chosen;
-    final isBusy = busy.contains(day);
+    final isChosen = day == widget.chosen;
+    final isBusy = widget.busy.contains(day);
     final duration = NumerMotion.of(context, NumerMotion.slow);
     final name = longDay(day);
     return NumerPressable(
       semanticLabel: isBusy ? EventsL10n.current.dayWithEvents(name) : name,
       selected: isChosen,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onChoose(isChosen ? null : day);
-      },
+      onTap: () => _choose(isChosen ? null : day),
       child: SizedBox(
+        key: isChosen ? _chosenDay : null,
         width: _slot,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: NumerSpace.sm),

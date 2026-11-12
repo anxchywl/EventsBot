@@ -1084,22 +1084,10 @@ abstract class EventsLocalizations {
   /// **'{percent}% approved'**
   String approvalShare(String percent);
 
-  /// No description provided for @remindMe.
-  ///
-  /// In en, this message translates to:
-  /// **'Remind me'**
-  String get remindMe;
-
-  /// No description provided for @reminderSet.
-  ///
-  /// In en, this message translates to:
-  /// **'Reminder set'**
-  String get reminderSet;
-
   /// No description provided for @reminderFailed.
   ///
   /// In en, this message translates to:
-  /// **'Reminder could not be set. Try again.'**
+  /// **'Could not be saved. Try again.'**
   String get reminderFailed;
 
   /// No description provided for @addToGroupTitle.
@@ -1389,6 +1377,24 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'\"{title}\" is there at {time}. Choose another time or place.'**
   String placeTaken(String title, String time);
+
+  /// No description provided for @addToFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to favorites'**
+  String get addToFavorites;
+
+  /// No description provided for @favorites.
+  ///
+  /// In en, this message translates to:
+  /// **'Favorites'**
+  String get favorites;
+
+  /// No description provided for @inFavorites.
+  ///
+  /// In en, this message translates to:
+  /// **'In favorites'**
+  String get inFavorites;
 }
 
 class _EventsLocalizationsDelegate

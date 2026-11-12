@@ -569,14 +569,7 @@ class EventsLocalizationsRu extends EventsLocalizations {
   }
 
   @override
-  String get remindMe => 'Напомнить';
-
-  @override
-  String get reminderSet => 'Напоминание установлено';
-
-  @override
-  String get reminderFailed =>
-      'Не удалось установить напоминание. Попробуйте снова.';
+  String get reminderFailed => 'Не удалось сохранить. Попробуйте снова.';
 
   @override
   String get addToGroupTitle => 'Добавить в группу';
@@ -732,4 +725,13 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String placeTaken(String title, String time) {
     return 'Там уже «$title», $time. Выберите другое время или место.';
   }
+
+  @override
+  String get addToFavorites => 'В избранное';
+
+  @override
+  String get favorites => 'Избранное';
+
+  @override
+  String get inFavorites => 'В избранном';
 }

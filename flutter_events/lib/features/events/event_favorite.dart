@@ -7,28 +7,37 @@ import '../../core/event_reminders.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 
-bool canRemindOf(EventModel event) =>
+bool canKeep(EventModel event) =>
     HostReminders.current != null &&
     event.isApproved &&
     (eventStartsAt(event)?.isAfter(DateTime.now()) ?? false);
 
-// follows the reminder of one event, nothing is built while there can be none
-class EventReminderBuilder extends StatefulWidget {
-  const EventReminderBuilder({
+// what the host keeps about one event
+class EventFavorite {
+  const EventFavorite({required this.isKept, required this.toggle});
+
+  final bool isKept;
+  final Future<void> Function() toggle;
+}
+
+// follows the favorite of one event, also when it changes elsewhere
+class EventFavoriteBuilder extends StatefulWidget {
+  const EventFavoriteBuilder({
     super.key,
     required this.event,
     required this.builder,
   });
 
   final EventModel event;
-  final Widget Function(BuildContext context, bool isSet, VoidCallback toggle)
-  builder;
+
+  // gets null while the event cannot be kept
+  final Widget Function(BuildContext context, EventFavorite? favorite) builder;
 
   @override
-  State<EventReminderBuilder> createState() => _EventReminderBuilderState();
+  State<EventFavoriteBuilder> createState() => _EventFavoriteBuilderState();
 }
 
-class _EventReminderBuilderState extends State<EventReminderBuilder>
+class _EventFavoriteBuilderState extends State<EventFavoriteBuilder>
     with WidgetsBindingObserver {
   bool _isBusy = false;
   Listenable? _listening;
@@ -49,7 +58,6 @@ class _EventReminderBuilderState extends State<EventReminderBuilder>
     super.dispose();
   }
 
-  // a reminder removed elsewhere, such as from the host's home, must not keep showing as set
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _reread();
@@ -76,13 +84,11 @@ class _EventReminderBuilderState extends State<EventReminderBuilder>
     final reminder = eventReminderOf(widget.event);
     if (reminders == null || reminder == null || _isBusy) return;
     _isBusy = true;
+    HapticFeedback.lightImpact();
     try {
-      if (reminders.isSet(reminder.eventId)) {
-        await reminders.clear(reminder.eventId);
-      } else {
-        await reminders.set(reminder);
-        HapticFeedback.lightImpact();
-      }
+      reminders.isSet(reminder.eventId)
+          ? await reminders.clear(reminder.eventId)
+          : await reminders.set(reminder);
     } on Exception {
       if (mounted) {
         showNumerMessage(
@@ -98,11 +104,14 @@ class _EventReminderBuilderState extends State<EventReminderBuilder>
   }
 
   @override
-  Widget build(BuildContext context) => canRemindOf(widget.event)
-      ? widget.builder(
-          context,
-          HostReminders.current!.isSet(widget.event.id),
-          _toggle,
-        )
-      : const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final reminders = HostReminders.current;
+    final id = widget.event.id;
+    return widget.builder(
+      context,
+      reminders == null || !canKeep(widget.event)
+          ? null
+          : EventFavorite(isKept: reminders.isSet(id), toggle: _toggle),
+    );
+  }
 }

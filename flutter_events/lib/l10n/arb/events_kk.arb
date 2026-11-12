@@ -164,9 +164,7 @@
   "compactThousands": "{value} мың",
   "compactMillions": "{value} млн",
   "approvalShare": "Мақұлданды: {percent}%",
-  "remindMe": "Еске салу",
-  "reminderSet": "Еске салу қосылды",
-  "reminderFailed": "Еске салуды қосу мүмкін болмады. Қайталап көріңіз.",
+  "reminderFailed": "Сақтау мүмкін болмады. Қайталап көріңіз.",
   "addToGroupTitle": "Топқа қосу",
   "addToGroupIntro": "NU Events ботын Telegram тобына қосыңыз, сонда ол университет іс-шараларын сол жерде жариялайды. Ол NUmer-де емес, топтың өзінде бапталады.",
   "addToGroupDoesTitle": "Ол не істейді",
@@ -214,5 +212,8 @@
   "minutes": "Минут",
   "startOver": "Қайта бастау",
   "registrationLink": "Тіркелу сілтемесі",
-  "placeTaken": "Онда «{title}» өтеді, {time}. Басқа уақыт немесе орын таңдаңыз."
+  "placeTaken": "Онда «{title}» өтеді, {time}. Басқа уақыт немесе орын таңдаңыз.",
+  "addToFavorites": "Таңдаулыға қосу",
+  "favorites": "Таңдаулы",
+  "inFavorites": "Таңдаулыда"
 }

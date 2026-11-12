@@ -76,6 +76,15 @@ class FeedSliver extends StatelessWidget {
   }
 }
 
+List<EventModel> eventsByStart(Iterable<EventModel> events) =>
+    [...events]..sort((a, b) {
+      final first = eventStartsAt(a);
+      final second = eventStartsAt(b);
+      if (first == null || second == null) return a.id.compareTo(b.id);
+      final order = first.compareTo(second);
+      return order == 0 ? a.id.compareTo(b.id) : order;
+    });
+
 // the nearest first, under the name of their day
 List<Widget> dayGroups(
   BuildContext context, {

@@ -6,6 +6,7 @@ import 'package:numer_ui/numer_ui.dart';
 import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
 import '../../core/campus_time.dart';
+import '../../core/event_reminders.dart';
 import '../../core/exceptions.dart';
 import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
@@ -19,6 +20,7 @@ import 'day_strip.dart';
 import 'event_feed.dart';
 import 'event_lists.dart';
 import 'event_search.dart';
+import 'favorites_action.dart';
 import 'title_menu.dart';
 
 const _pollInterval = Duration(seconds: 20);
@@ -53,11 +55,13 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
   final _approved = EventFeed.approved();
   final _mine = EventFeed.mine();
   final _searchText = TextEditingController();
+  final _searchFocus = FocusNode();
   final _title = GlobalKey();
   late final Timer _poll;
   _Section _section = _Section.upcoming;
   DateTime? _day;
   bool _isSearching = false;
+  bool _onlyFavorites = false;
   bool _isMenuOpen = false;
   String? _category;
   List<String> _categories = const [];
@@ -82,6 +86,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     _approved.dispose();
     _mine.dispose();
     _searchText.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -134,6 +139,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     setState(() {
       _section = section;
       _day = null;
+      _onlyFavorites = false;
     });
     unawaited(_refresh());
   }
@@ -172,6 +178,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       _section = _Section.upcoming;
       _isSearching = true;
       _day = null;
+      _onlyFavorites = false;
     });
     unawaited(_loadCategories());
   }
@@ -232,12 +239,16 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       _Section.requests => CoordinatorDashboardScreen(header: _bar()),
       _Section.analytics => EventManagerScreen(header: _bar()),
       _ => ListenableBuilder(
-        listenable: Listenable.merge([_feed, _searchText]),
+        listenable: Listenable.merge([
+          _feed,
+          _searchText,
+          HostReminders.changes,
+          if (HostReminders.current case final Listenable kept) kept,
+        ]),
         builder: (context, _) => NumerScrollPage(
-          title: _isSearching
-              ? EventSearchField(controller: _searchText)
-              : _titleButton(),
-          actions: _isSearching ? const [] : _actions(),
+          title: _titleButton(),
+          actions: _actions(),
+          search: _section == _Section.upcoming ? _search() : null,
           onRefresh: () => _refresh(force: true),
           slivers: _slivers(context),
         ),
@@ -261,16 +272,27 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     onTap: () => unawaited(_choose()),
   );
 
+  NumerSearch _search() => NumerSearch(
+    isOpen: _isSearching,
+    controller: _searchText,
+    focus: _searchFocus,
+    tooltip: EventsL10n.current.search,
+    hint: EventsL10n.current.searchHint,
+    maxLength: eventSearchMaxLength,
+    onOpen: _openSearch,
+  );
+
   List<Widget> _actions() {
     final strings = EventsL10n.current;
     return [
-      if (_section == _Section.mine)
-        ?widget.accountAction
-      else if (_section == _Section.upcoming)
-        NumerIconAction(
-          icon: const Icon(Icons.search_rounded),
-          tooltip: strings.search,
-          onPressed: _openSearch,
+      if (_section == _Section.mine) ?widget.accountAction,
+      if (_section == _Section.upcoming && HostReminders.current != null)
+        FavoritesAction(
+          isOn: _onlyFavorites,
+          onChanged: (isOn) => setState(() {
+            _onlyFavorites = isOn;
+            _day = null;
+          }),
         ),
       NumerIconAction(
         icon: const Icon(Icons.add_rounded, size: 28),
@@ -279,6 +301,10 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       ),
     ];
   }
+
+  bool _isListed(EventModel event) =>
+      !isEventOver(event) &&
+      (!_onlyFavorites || (HostReminders.current?.isSet(event.id) ?? false));
 
   List<Widget> _slivers(BuildContext context) {
     final events = _feed.items ?? const <EventModel>[];
@@ -292,26 +318,13 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       ],
       _Section.past => [
         _list(strings.nothing, [
-          for (final event in _byStart(events.where(isEventOver)).reversed)
+          for (final event in eventsByStart(events.where(isEventOver)).reversed)
             _pastLine(event, today),
         ]),
       ],
-      _ => _upcoming(
-        context,
-        _byStart(events.where((event) => !isEventOver(event))),
-        today,
-      ),
+      _ => _upcoming(context, eventsByStart(events.where(_isListed)), today),
     };
   }
-
-  List<EventModel> _byStart(Iterable<EventModel> events) =>
-      [...events]..sort((a, b) {
-        final first = eventStartsAt(a);
-        final second = eventStartsAt(b);
-        if (first == null || second == null) return a.id.compareTo(b.id);
-        final order = first.compareTo(second);
-        return order == 0 ? a.id.compareTo(b.id) : order;
-      });
 
   List<Widget> _upcoming(
     BuildContext context,
@@ -329,24 +342,31 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
           ];
     return [
       SliverToBoxAdapter(
-        child: _isSearching
-            ? CategoryChooser(
-                categories: _categories,
-                selected: _category,
-                onSelect: (category) => setState(() => _category = category),
-              )
-            : DayStrip(
-                today: today,
-                chosen: day,
-                busy: {for (final event in events) ?eventDay(event)},
-                onChoose: (day) => setState(() => _day = day),
-              ),
+        child: NumerStepMorph(
+          child: _isSearching
+              ? CategoryChooser(
+                  key: const ValueKey('categories'),
+                  categories: _categories,
+                  selected: _category,
+                  onSelect: (category) => setState(() => _category = category),
+                )
+              : DayStrip(
+                  key: const ValueKey('days'),
+                  today: today,
+                  chosen: day,
+                  busy: {for (final event in events) ?eventDay(event)},
+                  onChoose: (day) => setState(() => _day = day),
+                ),
+        ),
       ),
-      _list(
-        _isSearching
-            ? EventsL10n.current.nothingFound
-            : EventsL10n.current.nothing,
-        dayGroups(context, events: shown, today: today, onOpen: _open),
+      NumerSliverSwap(
+        shown: (_onlyFavorites, day),
+        sliver: _list(
+          _isSearching
+              ? EventsL10n.current.nothingFound
+              : EventsL10n.current.nothing,
+          dayGroups(context, events: shown, today: today, onOpen: _open),
+        ),
       ),
     ];
   }

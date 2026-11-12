@@ -560,14 +560,7 @@ class EventsLocalizationsKk extends EventsLocalizations {
   }
 
   @override
-  String get remindMe => 'Еске салу';
-
-  @override
-  String get reminderSet => 'Еске салу қосылды';
-
-  @override
-  String get reminderFailed =>
-      'Еске салуды қосу мүмкін болмады. Қайталап көріңіз.';
+  String get reminderFailed => 'Сақтау мүмкін болмады. Қайталап көріңіз.';
 
   @override
   String get addToGroupTitle => 'Топқа қосу';
@@ -724,4 +717,13 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String placeTaken(String title, String time) {
     return 'Онда «$title» өтеді, $time. Басқа уақыт немесе орын таңдаңыз.';
   }
+
+  @override
+  String get addToFavorites => 'Таңдаулыға қосу';
+
+  @override
+  String get favorites => 'Таңдаулы';
+
+  @override
+  String get inFavorites => 'Таңдаулыда';
 }

@@ -20,6 +20,7 @@ class EventReminder {
   final DateTime startsAt;
 }
 
+// the favorites of the host, which decides when to remind of each
 abstract interface class EventsReminders {
   bool isSet(int eventId);
   Future<void> set(EventReminder reminder);
