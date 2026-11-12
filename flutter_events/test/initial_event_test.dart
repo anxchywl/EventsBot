@@ -1,7 +1,7 @@
 import 'package:events_feature/app.dart';
 import 'package:events_feature/core/auth_store.dart';
 import 'package:events_feature/core/cache_store.dart';
-import 'package:events_feature/features/events/event_detail_screen.dart';
+import 'package:events_feature/features/events/event_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,17 +13,14 @@ final _events = [
   eventJson(id: 2, token: 'token-2', title: 'Jazz evening'),
 ];
 
-Widget _feature(String token, {String accountId = 'uid-1'}) => Scaffold(
-  body: EventsFeature(
-    session: FakeHost(accountId: accountId).session,
-    baseUrl: Uri.parse('http://events.test'),
-    chrome: EventsChrome.host,
-    initialEventToken: token,
-  ),
+Widget _feature(String token, {String accountId = 'uid-1'}) => EventsFeature(
+  session: FakeHost(accountId: accountId).session,
+  baseUrl: Uri.parse('http://events.test'),
+  initialEventToken: token,
 );
 
 int _openedId(WidgetTester tester) =>
-    tester.widget<EventDetailScreen>(find.byType(EventDetailScreen)).event.id;
+    tester.widget<EventSheet>(find.byType(EventSheet)).event.id;
 
 void _pop(WidgetTester tester) =>
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
@@ -43,7 +40,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
   }
 
-  testWidgets('a listed token opens its detail once, also across tabs', (
+  testWidgets('a listed token opens its detail once, also across sections', (
     tester,
   ) async {
     await tall(tester);
@@ -55,14 +52,12 @@ void main() {
     _pop(tester);
     await settle(tester);
 
-    await tester.tap(find.widgetWithText(Tab, 'My requests'));
-    await settle(tester);
-    await tester.tap(find.widgetWithText(Tab, 'Events'));
-    await settle(tester);
+    await chooseSection(tester, 'My events');
+    await chooseSection(tester, 'Upcoming');
     await EventCache.instance.approved(force: true);
     await settle(tester);
 
-    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.byType(EventSheet), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -82,7 +77,7 @@ void main() {
     );
     await settle(tester);
 
-    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.byType(EventSheet), findsNothing);
     expect(find.text('Jazz evening'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -93,7 +88,7 @@ void main() {
     await tester.pumpWidget(eventsTestApp(_feature('missing')));
     await settle(tester);
 
-    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.byType(EventSheet), findsNothing);
     expect(find.text('Jazz evening'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -121,7 +116,7 @@ void main() {
 
     await tester.pumpWidget(eventsTestApp(_feature('token-2')));
     await settle(tester);
-    expect(find.byType(EventDetailScreen), findsNothing);
+    expect(find.byType(EventSheet), findsNothing);
 
     online = true;
     listed = _events;

@@ -14,3 +14,5 @@ ${EventsL10n.current.coordinatorComment}: ${_event.moderationNote!}
 ${stat.value}
 ${formatDecimal(average as num)} / 5
 $score
+${day.day}
+$url

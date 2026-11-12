@@ -48,12 +48,14 @@ Web flow: auth dependency → route → services and SQLAlchemy → PostgreSQL
   `flutter_events/lib/events_host.dart`. The package keeps its own layering and
   never imports NUmer.
 - NUmer owns identity, locale, theme and navigation chrome. It passes the API
-  base URL and opens `EventsFeature` with `EventsChrome.host`. The feature draws
-  Events and My requests tabs, plus Requests and Analytics for administrators.
-  Keep initialization lazy.
+  base URL and opens `EventsFeature`, which draws its own scrolling header. The
+  title opens Upcoming, Past and My events, plus Requests and Analytics for
+  administrators. Keep initialization lazy.
 - NUmer supplies the reminder implementation for Upcoming and notifications.
   `initialEventToken` opens a specific event. `requestEventsTelegramLink` and
-  `eventsTelegramLinked` support the host's Telegram menu while Events is mounted.
+  `eventsTelegramLinked` support the host's Telegram icon while Events is mounted;
+  it is passed as `accountAction` and stands in My events. `openLink` opens
+  registration pages.
 - Keep `numer_ui` pinned by git tag (`numer-ui-v<version>`) in
   `flutter_events/pubspec.yaml`. Make shared token and component changes in
   the NUmer repository. Follow NUmer's DESIGN.md sections 1 and 9. New UI uses

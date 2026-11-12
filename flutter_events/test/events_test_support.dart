@@ -4,12 +4,14 @@ import 'package:events_feature/app.dart';
 import 'package:events_feature/core/api_client.dart';
 import 'package:events_feature/core/auth_store.dart';
 import 'package:events_feature/core/cache_store.dart';
+import 'package:events_feature/core/campus_time.dart';
 import 'package:events_feature/core/constants.dart';
 import 'package:events_feature/l10n/events_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:numer_ui/compat.dart';
+import 'package:intl/intl.dart';
+import 'package:numer_ui/numer_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef FakeRoute = Future<http.Response> Function(http.Request request);
@@ -135,3 +137,14 @@ void showKeyboard(WidgetTester tester) {
   tester.view.viewInsets = const FakeViewPadding(bottom: 900);
   addTearDown(tester.view.resetViewInsets);
 }
+
+// through the menu under the title
+Future<void> chooseSection(WidgetTester tester, String label) async {
+  await tester.tap(find.byType(NumerTitleButton));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await settle(tester);
+}
+
+String campusDate(int daysFromToday) =>
+    DateFormat('yyyy-MM-dd').format(dayAfter(campusToday(), daysFromToday));

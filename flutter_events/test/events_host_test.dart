@@ -3,7 +3,7 @@ import 'package:events_feature/core/auth_store.dart';
 import 'package:events_feature/core/cache_store.dart';
 import 'package:events_feature/core/event_reminders.dart';
 import 'package:events_feature/events_host.dart';
-import 'package:events_feature/features/events/event_detail_screen.dart';
+import 'package:events_feature/features/events/event_sheet.dart';
 import 'package:events_feature/models/event_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,20 +45,19 @@ Future<void> _pumpDetail(
 ) async {
   useFakeHttp(eventsRoute([event]));
   await tester.pumpWidget(
-    eventsTestApp(EventDetailScreen(event: EventModel.fromJson(event))),
+    eventsTestApp(
+      Scaffold(body: EventSheet(event: EventModel.fromJson(event))),
+    ),
   );
   await settle(tester);
 }
 
 Widget _hostFeature({required String token, EventsReminders? reminders}) {
-  return Scaffold(
-    body: EventsFeature(
-      session: FakeHost().session,
-      baseUrl: Uri.parse('http://events.test'),
-      chrome: EventsChrome.host,
-      reminders: reminders,
-      initialEventToken: token,
-    ),
+  return EventsFeature(
+    session: FakeHost().session,
+    baseUrl: Uri.parse('http://events.test'),
+    reminders: reminders,
+    initialEventToken: token,
   );
 }
 
@@ -201,7 +200,7 @@ void main() {
     testWidgets('no reminder button without reminders', (tester) async {
       await _pumpDetail(tester, eventJson());
 
-      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.text('Robotics night'), findsOneWidget);
       expect(find.text('Remind me'), findsNothing);
       expect(find.text('Reminder set'), findsNothing);
     });
@@ -235,6 +234,54 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
       expect(HostReminders.current, isNull);
+    });
+  });
+
+  group('registration', () {
+    setUp(() => AuthStore.save(token: 'user-token', role: 'user', userId: 7));
+
+    Future<void> pumpSheet(
+      WidgetTester tester,
+      String? url, {
+      Future<bool> Function(Uri)? openLink,
+    }) async {
+      final event = {...eventJson(), 'registration_url': url};
+      useFakeHttp(eventsRoute([event]));
+      await tester.pumpWidget(
+        eventsTestApp(
+          Scaffold(
+            body: EventSheet(
+              event: EventModel.fromJson(event),
+              openLink: openLink,
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+    }
+
+    testWidgets('the host opens the registration page', (tester) async {
+      final opened = <Uri>[];
+      await pumpSheet(
+        tester,
+        'https://example.com/join',
+        openLink: (url) async {
+          opened.add(url);
+          return true;
+        },
+      );
+      await tester.tap(find.text('Register'));
+      await tester.pumpAndSettle();
+      expect(opened, [Uri.parse('https://example.com/join')]);
+    });
+
+    testWidgets('no button without a web address', (tester) async {
+      await pumpSheet(tester, null);
+      expect(find.text('Register'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await CacheStore.clearAll();
+      await pumpSheet(tester, 'javascript:alert(1)');
+      expect(find.text('Register'), findsNothing);
     });
   });
 

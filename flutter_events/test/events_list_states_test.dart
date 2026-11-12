@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:events_feature/core/auth_store.dart';
-import 'package:events_feature/features/events/event_card.dart';
-import 'package:events_feature/features/events/events_screen.dart';
+import 'package:events_feature/features/home/event_lists.dart';
+import 'package:events_feature/features/home/events_home_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:numer_ui/compat.dart';
+import 'package:numer_ui/numer_ui.dart';
 
 import 'events_test_support.dart';
 
@@ -24,11 +24,11 @@ void main() {
     final pending = Completer<http.Response>();
     useFakeHttp((_) => pending.future);
 
-    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.byType(NumerSkeleton), findsOneWidget);
-    expect(find.text('Nothing found'), findsNothing);
+    expect(find.text('Nothing'), findsNothing);
     pending.complete(jsonResponse([]));
     await settle(tester);
   });
@@ -36,10 +36,10 @@ void main() {
   testWidgets('an empty list shows the empty text', (tester) async {
     useFakeHttp(eventsRoute([]));
 
-    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await settle(tester);
 
-    expect(find.text('Nothing found'), findsOneWidget);
+    expect(find.text('Nothing'), findsOneWidget);
     expect(find.byType(NumerSkeleton), findsNothing);
   });
 
@@ -53,7 +53,7 @@ void main() {
       return ok(request);
     });
 
-    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await settle(tester);
 
     expect(find.text('Events are down'), findsOneWidget);
@@ -75,10 +75,10 @@ void main() {
       ]),
     );
 
-    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await settle(tester);
 
-    expect(find.byType(EventCard), findsNWidgets(2));
+    expect(find.byType(EventRow), findsNWidgets(2));
     expect(find.text('Robotics night'), findsOneWidget);
     expect(find.text('Jazz evening'), findsOneWidget);
   });
@@ -86,25 +86,25 @@ void main() {
   testWidgets('a student never asks for the review queue', (tester) async {
     final client = useFakeHttp(eventsRoute([eventJson()]));
 
-    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await settle(tester);
 
     expect(client.count('/api/flutter/events/pending'), 0);
     expect(find.text('Robotics night'), findsOneWidget);
   });
 
-  testWidgets('a card is announced as one button', (tester) async {
+  testWidgets('a row is announced as one button', (tester) async {
     final handle = tester.ensureSemantics();
     useFakeHttp(eventsRoute([eventJson()]));
 
-    await tester.pumpWidget(eventsTestApp(const EventsScreen()));
+    await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await settle(tester);
 
-    final card = tester.getSemantics(
+    final row = tester.getSemantics(
       find.bySemanticsLabel(RegExp('Robotics night')),
     );
-    expect(card.flagsCollection.isButton, isTrue);
-    expect(card.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(row.flagsCollection.isButton, isTrue);
+    expect(row.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     handle.dispose();
   });
 }
