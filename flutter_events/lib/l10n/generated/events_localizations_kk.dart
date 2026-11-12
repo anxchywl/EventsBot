@@ -654,11 +654,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
   }
 
   @override
-  String remindOf(String title) {
-    return '«$title» туралы еске салу';
-  }
-
-  @override
   String get nothing => 'Ештеңе жоқ';
 
   @override

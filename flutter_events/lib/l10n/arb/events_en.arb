@@ -296,14 +296,6 @@
       }
     }
   },
-  "remindOf": "Remind me of {title}",
-  "@remindOf": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
   "nothing": "Nothing",
   "past": "Past",
   "pastEvents": "Past events",

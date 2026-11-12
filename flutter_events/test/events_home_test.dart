@@ -1,6 +1,8 @@
 import 'package:events_feature/core/auth_store.dart';
+import 'package:events_feature/core/event_reminders.dart';
 import 'package:events_feature/features/events/event_sheet.dart';
 import 'package:events_feature/features/home/day_strip.dart';
+import 'package:events_feature/features/home/event_lists.dart';
 import 'package:events_feature/features/home/events_home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,9 +19,11 @@ List<Map<String, dynamic>> get _week => [
   ),
   eventJson(id: 2, token: 'token-2', title: 'Jazz evening', date: campusDate(1))
     ..['category'] = 'Music'
-    ..['organizer_name'] = 'Jazz club',
+    ..['organizer_name'] = 'Jazz club'
+    ..['cover_url'] = 'https://events.test/jazz.webp',
   eventJson(id: 4, token: 'token-4', title: 'Older one', date: campusDate(-9)),
-  eventJson(id: 5, token: 'token-5', title: 'Old one', date: campusDate(-2)),
+  eventJson(id: 5, token: 'token-5', title: 'Old one', date: campusDate(-2))
+    ..['cover_url'] = 'https://events.test/old.webp',
 ];
 
 Future<void> _pump(
@@ -38,6 +42,17 @@ Future<void> _pump(
     eventsTestApp(EventsHomeScreen(accountAction: accountAction)),
   );
   await settle(tester);
+}
+
+class _NoReminders implements EventsReminders {
+  @override
+  bool isSet(int eventId) => false;
+
+  @override
+  Future<void> set(EventReminder reminder) async {}
+
+  @override
+  Future<void> clear(int eventId) async {}
 }
 
 Finder _day(int daysFromToday) => find
@@ -70,6 +85,27 @@ void main() {
     expect(find.text('Old one'), findsNothing);
     expect(find.text('18:00'), findsNWidgets(2));
     expect(find.text('20:00'), findsNWidgets(2));
+  });
+
+  testWidgets('an event shows its picture and no bell', (tester) async {
+    HostReminders.current = _NoReminders();
+    addTearDown(() => HostReminders.current = null);
+    await _pump(tester);
+    Finder picture(String title) => find.descendant(
+      of: find.ancestor(
+        of: find.text(title),
+        matching: find.byType(NumerPressable),
+      ),
+      matching: find.byType(EventThumbnail),
+    );
+
+    expect(picture('Jazz evening'), findsOneWidget);
+    expect(picture('Chess evening'), findsNothing);
+    expect(find.byType(NumerBell), findsNothing);
+
+    await chooseSection(tester, 'Past');
+    expect(picture('Old one'), findsOneWidget);
+    expect(picture('Older one'), findsNothing);
   });
 
   testWidgets('a day leaves its events and shows all when tapped again', (

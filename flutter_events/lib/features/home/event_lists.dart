@@ -5,10 +5,11 @@ import '../../core/campus_time.dart';
 import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
-import '../events/event_reminder.dart';
+import '../shared/event_cover_image.dart';
 import 'event_feed.dart';
 
 const double _timeWidth = 56;
+const double _coverSide = 72;
 const double _maxTextScale = 1.6;
 
 // what a list shows while it has nothing, otherwise the list
@@ -133,33 +134,24 @@ class EventRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
     maxScaleFactor: _maxTextScale,
-    child: Row(
-      children: [
-        Expanded(
-          child: NumerPressable(
-            style: NumerPressStyle.tile,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: NumerSpace.sm + 1),
-              child: Builder(builder: _content),
-            ),
-          ),
+    child: NumerPressable(
+      style: NumerPressStyle.tile,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          0,
+          NumerSpace.sm + 1,
+          NumerSpace.lg,
+          NumerSpace.sm + 1,
         ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: NumerSpace.lg),
-          child: Padding(
-            padding: const EdgeInsets.only(right: NumerSpace.xs),
-            child: EventReminderBuilder(
-              event: event,
-              builder: (context, isSet, toggle) => NumerBell(
-                isOn: isSet,
-                label: EventsL10n.current.remindOf(event.title),
-                onChanged: (_) => toggle(),
-              ),
-            ),
-          ),
+        child: Row(
+          spacing: NumerSpace.lg,
+          children: [
+            Expanded(child: Builder(builder: _content)),
+            if (event.coverUrl case final url?) EventThumbnail(url: url),
+          ],
         ),
-      ],
+      ),
     ),
   );
 
@@ -198,19 +190,36 @@ Widget _lines(
   ],
 );
 
-// a row with its date or status on the right
+class EventThumbnail extends StatelessWidget {
+  const EventThumbnail({super.key, required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(NumerRadius.lg),
+      child: SizedBox.square(
+        dimension: _coverSide,
+        child: EventCoverImage(url: url, side: _coverSide),
+      ),
+    ),
+  );
+}
+
+// a row with its status or picture on the right
 class EventLine extends StatelessWidget {
   const EventLine({
     super.key,
     required this.title,
     required this.detail,
-    required this.trailing,
+    this.trailing,
     required this.onTap,
   });
 
   final String title;
   final String detail;
-  final Widget trailing;
+  final Widget? trailing;
   final VoidCallback onTap;
 
   @override
@@ -228,7 +237,7 @@ class EventLine extends StatelessWidget {
         spacing: NumerSpace.lg,
         children: [
           Expanded(child: _lines(context, title, detail)),
-          trailing,
+          ?trailing,
         ],
       ),
     ),

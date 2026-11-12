@@ -1252,12 +1252,6 @@ abstract class EventsLocalizations {
   /// **'{day}, has events'**
   String dayWithEvents(String day);
 
-  /// No description provided for @remindOf.
-  ///
-  /// In en, this message translates to:
-  /// **'Remind me of {title}'**
-  String remindOf(String title);
-
   /// No description provided for @nothing.
   ///
   /// In en, this message translates to:

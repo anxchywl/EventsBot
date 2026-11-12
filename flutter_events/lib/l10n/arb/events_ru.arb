@@ -192,7 +192,6 @@
   "addToGroupFailed": "Не удалось открыть Telegram. Попробуйте снова.",
   "tomorrow": "Завтра",
   "dayWithEvents": "{day}, есть события",
-  "remindOf": "Напомнить о событии «{title}»",
   "nothing": "Ничего",
   "past": "Прошедшие",
   "pastEvents": "Прошедшие события",

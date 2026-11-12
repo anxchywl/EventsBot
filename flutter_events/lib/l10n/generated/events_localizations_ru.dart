@@ -662,11 +662,6 @@ class EventsLocalizationsRu extends EventsLocalizations {
   }
 
   @override
-  String remindOf(String title) {
-    return 'Напомнить о событии «$title»';
-  }
-
-  @override
   String get nothing => 'Ничего';
 
   @override

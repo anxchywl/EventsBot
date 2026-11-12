@@ -192,7 +192,6 @@
   "addToGroupFailed": "Telegram ашылмады. Қайталап көріңіз.",
   "tomorrow": "Ертең",
   "dayWithEvents": "{day}, іс-шаралар бар",
-  "remindOf": "«{title}» туралы еске салу",
   "nothing": "Ештеңе жоқ",
   "past": "Өткен",
   "pastEvents": "Өткен іс-шаралар",

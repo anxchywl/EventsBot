@@ -365,8 +365,11 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
   Widget _pastLine(EventModel event, DateTime today) => EventLine(
     key: ValueKey(event.id),
     title: event.title,
-    detail: event.location,
-    trailing: Text(_short(event, today), style: context.text.label),
+    detail: _short(event, today),
+    trailing: switch (event.coverUrl) {
+      null => null,
+      final url => EventThumbnail(url: url),
+    },
     onTap: () => _open(event),
   );
 

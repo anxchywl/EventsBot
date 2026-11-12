@@ -2,6 +2,9 @@ import 'package:numer_ui/compat.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+// a wide picture stays sharp after its sides are cut off
+const double _spare = 2;
+
 /// Cover image with on-disk caching, shared by the list card and the detail
 /// screen so both cache identically.
 ///
@@ -16,21 +19,30 @@ class EventCoverImage extends StatelessWidget {
     super.key,
     required this.url,
     this.fit = BoxFit.cover,
+    this.side,
   });
 
   final String? url;
   final BoxFit fit;
 
+  // of a small square, which needs no full size picture in memory
+  final double? side;
+
   @override
   Widget build(BuildContext context) {
     final coverUrl = url;
     if (coverUrl == null) return const _NoCover();
+    final small = side;
     return CachedNetworkImage(
       imageUrl: coverUrl,
       fit: fit,
+      memCacheWidth: small == null
+          ? null
+          : (small * _spare * MediaQuery.devicePixelRatioOf(context)).round(),
       fadeInDuration: const Duration(milliseconds: 120),
       placeholder: (_, _) => const _MutedCover(),
-      errorWidget: (_, _, _) => const _NoCover(),
+      errorWidget: (_, _, _) =>
+          small == null ? const _NoCover() : const _MutedCover(),
     );
   }
 }
