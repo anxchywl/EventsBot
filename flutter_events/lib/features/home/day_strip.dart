@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:numer_ui/numer_ui.dart';
 
@@ -56,7 +55,7 @@ class DayStrip extends StatelessWidget {
       semanticLabel: isBusy ? EventsL10n.current.dayWithEvents(name) : name,
       selected: isChosen,
       onTap: () {
-        HapticFeedback.selectionClick();
+        NumerFeedback.play(NumerTouch.pick);
         onChoose(isChosen ? null : day);
       },
       child: SizedBox(

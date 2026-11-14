@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:numer_ui/numer_ui.dart';
 
 const _unfold = Duration(milliseconds: 360);
@@ -111,7 +110,7 @@ class _TitleMenuRoute extends PopupRoute<int> {
             selected: index == selected,
             onTap: () {
               if (!isCurrent) return;
-              HapticFeedback.selectionClick();
+              NumerFeedback.play(NumerTouch.pick);
               Navigator.pop(context, index);
             },
             child: ConstrainedBox(

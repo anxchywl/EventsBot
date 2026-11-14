@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:numer_ui/numer_ui.dart';
 
 import '../../l10n/events_strings.dart';
@@ -47,7 +46,7 @@ class CategoryChooser extends StatelessWidget {
           label: category ?? EventsL10n.current.all,
           isSelected: category == selected,
           onTap: () {
-            HapticFeedback.selectionClick();
+            NumerFeedback.play(NumerTouch.pick);
             onSelect(category);
           },
         ),

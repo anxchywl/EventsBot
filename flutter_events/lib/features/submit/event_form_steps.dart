@@ -98,7 +98,7 @@ class EventAboutStep extends StatelessWidget {
             label: category.name,
             isSelected: category.name == form.category,
             onTap: () {
-              HapticFeedback.selectionClick();
+              NumerFeedback.play(NumerTouch.pick);
               form.pickCategory(category.name);
             },
           ),

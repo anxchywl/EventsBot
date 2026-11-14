@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:numer_ui/numer_ui.dart';
 
 import '../../core/campus_time.dart';
@@ -84,7 +83,7 @@ class _EventGoingBuilderState extends State<EventGoingBuilder>
     final reminder = eventReminderOf(widget.event);
     if (reminders == null || reminder == null || _isBusy) return;
     _isBusy = true;
-    HapticFeedback.lightImpact();
+    NumerFeedback.play(NumerTouch.done);
     try {
       reminders.isSet(reminder.eventId)
           ? await reminders.clear(reminder.eventId)

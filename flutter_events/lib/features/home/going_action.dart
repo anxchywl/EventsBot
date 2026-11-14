@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:numer_ui/numer_ui.dart';
 
 import '../../l10n/events_strings.dart';
@@ -23,7 +22,7 @@ class GoingAction extends StatelessWidget {
     ),
     tooltip: EventsL10n.current.going,
     onPressed: () {
-      HapticFeedback.selectionClick();
+      NumerFeedback.play(isOn ? NumerTouch.off : NumerTouch.done);
       onChanged(!isOn);
     },
   );
