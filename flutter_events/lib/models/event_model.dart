@@ -140,6 +140,13 @@ class EventModel {
     return '${EventsApi.baseUrl}$url';
   }
 
+  NumerStatusTone get statusTone => switch (status) {
+    'approved' => NumerStatusTone.positive,
+    'needs_changes' => NumerStatusTone.caution,
+    'rejected' => NumerStatusTone.negative,
+    _ => NumerStatusTone.neutral,
+  };
+
   Color statusColor(BuildContext context) {
     switch (status) {
       case 'approved':

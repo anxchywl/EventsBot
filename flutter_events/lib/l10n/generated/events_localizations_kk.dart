@@ -15,9 +15,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get clearSearch => 'Іздеуді тазалау';
 
   @override
-  String get addCover => 'Мұқаба қосу';
-
-  @override
   String get replace => 'Ауыстыру';
 
   @override
@@ -31,9 +28,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get camera => 'Камера';
-
-  @override
-  String get coverStillUploading => 'Мұқаба жүктелгенше күте тұрыңыз.';
 
   @override
   String get coverPickFailed => 'Суретті ашу мүмкін болмады. Қайталап көріңіз.';
@@ -71,39 +65,10 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get done => 'Дайын';
 
   @override
-  String get unsavedChanges => 'Сақталмаған өзгерістер';
-
-  @override
-  String get unsavedChangesMessage =>
-      'Іс-шараға енгізілген өзгерістер сақталмасын ба?';
-
-  @override
-  String get keepEditing => 'Өңдеуді жалғастыру';
-
-  @override
   String get discard => 'Сақтамай шығу';
 
   @override
-  String get submissionInProgress => 'Іс-шара жіберілгенше күте тұрыңыз.';
-
-  @override
-  String get restoreDraft => 'Нобайды қалпына келтіру керек пе?';
-
-  @override
-  String get restoreDraftMessage =>
-      'Бұл құрылғыда аяқталмаған іс-шара бар. Өңдеуді жалғастырасыз ба?';
-
-  @override
-  String get startFresh => 'Жаңадан бастау';
-
-  @override
   String get restore => 'Қалпына келтіру';
-
-  @override
-  String get myRequests => 'Менің сұранымдарым';
-
-  @override
-  String get noBookings => 'Сұранымдар жоқ';
 
   @override
   String get coordinatorComment => 'Үйлестірушінің түсініктемесі';
@@ -120,18 +85,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get editEvent => 'Іс-шараны өңдеу';
-
-  @override
-  String get dateTimeTab => 'Күні мен уақыты';
-
-  @override
-  String get basicTab => 'Негізгі';
-
-  @override
-  String get resourcesTab => 'Ресурстар';
-
-  @override
-  String get selectCategory => 'Санатты таңдаңыз';
 
   @override
   String get category => 'Санат';
@@ -161,14 +114,7 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get sent => 'Жіберілді';
 
   @override
-  String get moderationTimeframe =>
-      'Әкімшілер 1-2 жұмыс күні ішінде қарастырады.';
-
-  @override
-  String get itEquipmentHint => 'Проектор, ноутбуктер, розеткалар';
-
-  @override
-  String get materialsHint => 'Маркерлер, А4 қағазы, флипчарт';
+  String get moderationTimeframe => 'Жауап 1–2 жұмыс күнінде келеді';
 
   @override
   String get analytics => 'Аналитика';
@@ -366,12 +312,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get resubmitted => 'Тексеруде';
 
   @override
-  String get editAndResubmit => 'Өңдеп қайта жіберу';
-
-  @override
-  String get sorting => 'Сұрыптау';
-
-  @override
   String get organizer => 'Ұйымдастырушы';
 
   @override
@@ -384,25 +324,10 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get search => 'Іздеу';
 
   @override
-  String get noEventsForDay => 'Бұл күнге іс-шаралар жоқ';
-
-  @override
   String get today => 'Бүгін';
 
   @override
-  String get fieldRequired => 'Міндетті өріс';
-
-  @override
-  String get specifyDate => 'Күнді көрсетіңіз';
-
-  @override
-  String get specifyTime => 'Басталу уақытын көрсетіңіз';
-
-  @override
   String get endTime => 'Аяқталу уақыты';
-
-  @override
-  String get specifyEndTime => 'Аяқталу уақытын көрсетіңіз';
 
   @override
   String get offlineShowingCached => 'Желі жоқ. Сақталған деректер көрсетілді.';
@@ -433,9 +358,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get calendar => 'Күнтізбе';
-
-  @override
-  String get showPending => 'Модерациядағы сұранымдарды көрсету';
 
   @override
   String get showRejected => 'Қабылданбаған сұранымдарды көрсету';
@@ -494,13 +416,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get deleteEvent => 'Іс-шараны жою';
 
   @override
-  String get cancelEventTitle => 'Іс-шараны болдырмайсыз ба?';
-
-  @override
-  String get cancelEventDescription =>
-      'Іс-шара жарияланымнан алынады, содан кейін оны тек жоюға болады.';
-
-  @override
   String get registration => 'Тіркелу';
 
   @override
@@ -528,41 +443,13 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get requestChanges => 'Түзету сұрау';
 
   @override
-  String get deleteEventTitle => 'Іс-шараны біржола жоясыз ба?';
-
-  @override
-  String get deleteEventDescription =>
-      'Іс-шара, оның еске салғыштары, пікірлері және модерация тарихы жойылады. Бұл әрекетті қайтару мүмкін емес.';
+  String get deleteEventTitle => 'Іс-шараны жою керек пе?';
 
   @override
   String get deleteAction => 'Жою';
 
   @override
   String get continueAction => 'Жалғастыру';
-
-  @override
-  String get sortByTime => 'Уақыт';
-
-  @override
-  String get sortNearestFirst => 'Алдымен жақындары';
-
-  @override
-  String get sortFurthestFirst => 'Алдымен алыстары';
-
-  @override
-  String get relevance => 'Өзектілік';
-
-  @override
-  String get relevanceActive => 'Өзекті';
-
-  @override
-  String get relevanceAll => 'Барлығы';
-
-  @override
-  String get locations => 'Орындар';
-
-  @override
-  String get eventsCalendar => 'Іс-шаралар күнтізбесі';
 
   @override
   String get submitEvent => 'Іс-шара жіберу';
@@ -572,17 +459,6 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get available => 'Бос';
-
-  @override
-  String get timeConflictTitle => 'Уақыт қақтығысы';
-
-  @override
-  String timeConflictBody(String title, String location, String time) {
-    return '«$title» бұл күні «$location» орнын брондап қойған ($time). Басқа уақытты немесе орынды таңдаңыз.';
-  }
-
-  @override
-  String get reviewHighlightedFields => 'Белгіленген өрістерді тексеріңіз.';
 
   @override
   String fieldTooLong(String field, int max) {
@@ -684,17 +560,7 @@ class EventsLocalizationsKk extends EventsLocalizations {
   }
 
   @override
-  String get remindMe => 'Еске салу';
-
-  @override
-  String get reminderSet => 'Еске салу қосылды';
-
-  @override
-  String get reminderFailed =>
-      'Еске салуды қосу мүмкін болмады. Қайталап көріңіз.';
-
-  @override
-  String get listView => 'Тізім';
+  String get reminderFailed => 'Сақтау мүмкін болмады. Қайталап көріңіз.';
 
   @override
   String get addToGroupTitle => 'Топқа қосу';
@@ -771,4 +637,90 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get addToGroupFailed => 'Telegram ашылмады. Қайталап көріңіз.';
+
+  @override
+  String get tomorrow => 'Ертең';
+
+  @override
+  String dayWithEvents(String day) {
+    return '$day, іс-шаралар бар';
+  }
+
+  @override
+  String get nothing => 'Ештеңе жоқ';
+
+  @override
+  String get past => 'Өткен';
+
+  @override
+  String get pastEvents => 'Өткен іс-шаралар';
+
+  @override
+  String get myEvents => 'Менің іс-шараларым';
+
+  @override
+  String get all => 'Барлығы';
+
+  @override
+  String get searchHint => 'Іс-шара, клуб немесе орын';
+
+  @override
+  String get register => 'Тіркелу';
+
+  @override
+  String get reviewEvent => 'Іс-шараны қарау';
+
+  @override
+  String get deletePublishedBody =>
+      'Оны енді ешкім көрмейді. Еске салулар мен пікірлер де жойылады.';
+
+  @override
+  String get name => 'Атауы';
+
+  @override
+  String get about => 'Сипаттама';
+
+  @override
+  String get organizerHint => 'Клуб немесе ұйымдастырушы';
+
+  @override
+  String get cover => 'Мұқаба';
+
+  @override
+  String get whenAndWhere => 'Қашан және қайда';
+
+  @override
+  String get ifNeeded => 'Қажет болса';
+
+  @override
+  String get starts => 'Басталуы';
+
+  @override
+  String get ends => 'Аяқталуы';
+
+  @override
+  String get choose => 'Таңдау';
+
+  @override
+  String get hours => 'Сағат';
+
+  @override
+  String get minutes => 'Минут';
+
+  @override
+  String get startOver => 'Қайта бастау';
+
+  @override
+  String get registrationLink => 'Тіркелу сілтемесі';
+
+  @override
+  String placeTaken(String title, String time) {
+    return 'Онда «$title» өтеді, $time. Басқа уақыт немесе орын таңдаңыз.';
+  }
+
+  @override
+  String get goToEvent => 'Бару';
+
+  @override
+  String get going => 'Барамын';
 }

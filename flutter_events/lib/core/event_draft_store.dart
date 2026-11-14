@@ -7,7 +7,6 @@ class EventDraft {
     required this.userId,
     required this.clientRequestId,
     required this.updatedAt,
-    required this.currentStep,
     required this.title,
     required this.description,
     required this.organizer,
@@ -18,14 +17,18 @@ class EventDraft {
     this.eventDate,
     this.startTime,
     this.endTime,
-    this.categoryId,
     this.categoryName,
+    this.eventId,
+    this.base,
   });
 
   final int userId;
+
+  // the event it changes and how that looked, null for a new one
+  final int? eventId;
+  final String? base;
   final String clientRequestId;
   final DateTime updatedAt;
-  final int currentStep;
   final String title;
   final String description;
   final String organizer;
@@ -36,14 +39,12 @@ class EventDraft {
   final String? eventDate;
   final String? startTime;
   final String? endTime;
-  final int? categoryId;
   final String? categoryName;
 
   Map<String, dynamic> toJson() => {
     'user_id': userId,
     'client_request_id': clientRequestId,
     'updated_at': updatedAt.toUtc().toIso8601String(),
-    'current_step': currentStep,
     'title': title,
     'description': description,
     'organizer': organizer,
@@ -54,8 +55,9 @@ class EventDraft {
     'event_date': eventDate,
     'start_time': startTime,
     'end_time': endTime,
-    'category_id': categoryId,
     'category_name': categoryName,
+    'event_id': eventId,
+    'base': base,
   };
 
   static EventDraft? fromJson(Map<String, dynamic> json) {
@@ -70,7 +72,6 @@ class EventDraft {
       userId: userId,
       clientRequestId: requestId,
       updatedAt: updatedAt,
-      currentStep: (json['current_step'] as int? ?? 0).clamp(0, 2),
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
       organizer: json['organizer'] as String? ?? '',
@@ -81,8 +82,9 @@ class EventDraft {
       eventDate: json['event_date'] as String?,
       startTime: json['start_time'] as String?,
       endTime: json['end_time'] as String?,
-      categoryId: json['category_id'] as int?,
       categoryName: json['category_name'] as String?,
+      eventId: json['event_id'] as int?,
+      base: json['base'] as String?,
     );
   }
 }
@@ -93,9 +95,13 @@ class EventDraftStore {
   static const Duration retention = Duration(days: 7);
   static const String _prefix = 'event_create_draft_';
 
-  static Future<EventDraft?> load(int userId, {DateTime? now}) async {
+  static Future<EventDraft?> load(
+    int userId, {
+    int? eventId,
+    DateTime? now,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = _key(userId);
+    final key = _key(userId, eventId);
     final raw = prefs.getString(key);
     if (raw == null) return null;
 
@@ -123,13 +129,17 @@ class EventDraftStore {
 
   static Future<void> save(EventDraft draft) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key(draft.userId), jsonEncode(draft.toJson()));
+    await prefs.setString(
+      _key(draft.userId, draft.eventId),
+      jsonEncode(draft.toJson()),
+    );
   }
 
-  static Future<void> clear(int userId) async {
+  static Future<void> clear(int userId, {int? eventId}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key(userId));
+    await prefs.remove(_key(userId, eventId));
   }
 
-  static String _key(int userId) => '$_prefix$userId';
+  static String _key(int userId, int? eventId) =>
+      eventId == null ? '$_prefix$userId' : '$_prefix${userId}_$eventId';
 }

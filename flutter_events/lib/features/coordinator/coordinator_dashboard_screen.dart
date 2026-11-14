@@ -8,21 +8,22 @@ import '../../core/cache_store.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../events/event_card.dart';
-import '../events/event_detail_screen.dart';
+import '../events/moderation_screen.dart';
 import '../shared/stale_banner.dart';
 
 /// University Coordinator dashboard: every incoming request awaiting a decision,
 /// with work filters by club (organizer) and by date.
 ///
 /// Data source: `GET /api/flutter/events/pending` (admin-only). Tapping a
-/// request opens [EventDetailScreen], which already carries the full context
+/// request opens [ModerationScreen], which already carries the full context
 /// (IT needs, materials, location, organizer) and the approve / request-changes
 /// / reject actions wired to `PATCH /events/{id}/status`. On approval the slot
 /// auto-blocks in the shared calendar, since the calendar reads approved events.
 class CoordinatorDashboardScreen extends StatefulWidget {
-  const CoordinatorDashboardScreen({super.key, this.hostChrome = false});
+  const CoordinatorDashboardScreen({super.key, required this.header});
 
-  final bool hostChrome;
+  // scrolls away with the page
+  final Widget header;
 
   @override
   State<CoordinatorDashboardScreen> createState() =>
@@ -195,16 +196,12 @@ class _CoordinatorDashboardScreenState
   }
 
   Future<void> _openDetail(EventModel event) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => EventDetailScreen(event: event)),
-    );
+    await openModeration(context, event);
     await _refresh(force: true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = EventsL10n.current.requests;
     return Scaffold(
       body: ScrollConfiguration(
         behavior: ScrollConfiguration.of(
@@ -212,42 +209,24 @@ class _CoordinatorDashboardScreenState
         ).copyWith(physics: const ClampingScrollPhysics()),
         child: NestedScrollView(
           headerSliverBuilder: (ctx, _) => [
-            if (widget.hostChrome)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: NumerBlock(
-                    children: [
-                      NumerRow(
-                        title: EventsL10n.current.showRejected,
-                        trailing: Switch(
-                          value: _showRejected,
-                          onChanged: (_) => _toggleRejected(),
-                        ),
-                        onTap: _toggleRejected,
+            widget.header,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: NumerBlock(
+                  children: [
+                    NumerRow(
+                      title: EventsL10n.current.showRejected,
+                      trailing: Switch(
+                        value: _showRejected,
+                        onChanged: (_) => _toggleRejected(),
                       ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              AppSliverAppBar(
-                title: title,
-                actions: [
-                  IconButton(
-                    tooltip: _showRejected
-                        ? EventsL10n.current.showPending
-                        : EventsL10n.current.showRejected,
-                    icon: Icon(
-                      Icons.block_rounded,
-                      color: _showRejected
-                          ? AppColors.of(context).primary
-                          : AppColors.of(context).textSecondary,
+                      onTap: _toggleRejected,
                     ),
-                    onPressed: _toggleRejected,
-                  ),
-                ],
+                  ],
+                ),
               ),
+            ),
           ],
           body: _buildBody(context),
         ),

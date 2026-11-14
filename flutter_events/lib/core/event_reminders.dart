@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/event_model.dart';
+import 'campus_time.dart';
 
 @immutable
 class EventReminder {
@@ -19,6 +20,7 @@ class EventReminder {
   final DateTime startsAt;
 }
 
+// the events the person goes to, past ones too; the host decides when to remind
 abstract interface class EventsReminders {
   bool isSet(int eventId);
   Future<void> set(EventReminder reminder);
@@ -75,26 +77,4 @@ Future<void> _quietly(Future<void> work) async {
   } on Exception {
     return;
   }
-}
-
-// event dates and times are campus local time, UTC+05:00 as in D-37
-const Duration _campusOffset = Duration(hours: 5);
-
-DateTime? eventStartsAt(EventModel event) {
-  final date = event.eventDate.split('-');
-  final time = event.eventTime.split(':');
-  if (date.length != 3 || time.length < 2) return null;
-  final year = int.tryParse(date[0]);
-  final month = int.tryParse(date[1]);
-  final day = int.tryParse(date[2]);
-  final hour = int.tryParse(time[0]);
-  final minute = int.tryParse(time[1]);
-  if (year == null ||
-      month == null ||
-      day == null ||
-      hour == null ||
-      minute == null) {
-    return null;
-  }
-  return DateTime.utc(year, month, day, hour, minute).subtract(_campusOffset);
 }

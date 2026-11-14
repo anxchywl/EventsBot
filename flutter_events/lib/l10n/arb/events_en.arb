@@ -2,13 +2,11 @@
   "@@locale": "en",
   "loading": "Loading",
   "clearSearch": "Clear search",
-  "addCover": "Add cover",
   "replace": "Replace",
   "remove": "Remove",
   "uploading": "Uploading",
   "gallery": "Gallery",
   "camera": "Camera",
-  "coverStillUploading": "Please wait for the cover to finish uploading.",
   "coverPickFailed": "Could not open the image. Please try again.",
   "coverUnsupported": "Unsupported image. Use JPEG, PNG, WebP or GIF.",
   "coverUploadFailed": "Cover upload failed. Please retry.",
@@ -20,26 +18,13 @@
   "itEquipment": "IT equipment",
   "materials": "Materials",
   "done": "Done",
-  "unsavedChanges": "Unsaved changes",
-  "unsavedChangesMessage": "Discard the changes to this event?",
-  "keepEditing": "Keep editing",
   "discard": "Discard",
-  "submissionInProgress": "Please wait while the event is being submitted.",
-  "restoreDraft": "Restore draft?",
-  "restoreDraftMessage": "You have an unfinished event from this device. Continue editing it?",
-  "startFresh": "Start fresh",
   "restore": "Restore",
-  "myRequests": "My requests",
-  "noBookings": "No requests",
   "coordinatorComment": "Coordinator comment",
   "somethingWentWrong": "Something went wrong",
   "networkUnavailable": "No connection. Check your network and try again.",
   "newEvent": "New event",
   "editEvent": "Edit event",
-  "dateTimeTab": "Date & time",
-  "basicTab": "Basic",
-  "resourcesTab": "Resources",
-  "selectCategory": "Select category",
   "category": "Category",
   "date": "Date",
   "time": "Start time",
@@ -49,9 +34,7 @@
   "next": "Next",
   "sendRequest": "Send request",
   "sent": "Sent",
-  "moderationTimeframe": "Administrators will review within 1 to 2 business days.",
-  "itEquipmentHint": "Projector, laptops, outlets",
-  "materialsHint": "Markers, A4 paper, flipchart",
+  "moderationTimeframe": "You will hear back in 1 to 2 working days",
   "analytics": "Analytics",
   "categories": "Categories",
   "organizers": "Organizers",
@@ -117,19 +100,12 @@
   "cancelledLabel": "Cancelled",
   "archivedLabel": "Archived",
   "resubmitted": "In review",
-  "editAndResubmit": "Edit & resubmit",
-  "sorting": "Sorting",
   "organizer": "Organizer",
   "requests": "Requests",
   "noRequestsUnderReview": "No requests under review",
   "search": "Search",
-  "noEventsForDay": "No events for this day",
   "today": "Today",
-  "fieldRequired": "Required field",
-  "specifyDate": "Specify date",
-  "specifyTime": "Specify start time",
   "endTime": "End time",
-  "specifyEndTime": "Specify end time",
   "offlineShowingCached": "Offline. Showing saved data.",
   "approve": "Approve",
   "edits": "Edits",
@@ -140,7 +116,6 @@
   "location": "Location",
   "nothingFound": "Nothing found",
   "calendar": "Calendar",
-  "showPending": "Show pending requests",
   "showRejected": "Show rejected requests",
   "sessionEndedTitle": "Signed out of Events",
   "sessionEndedBody": "Your NUmer session has ended. Go back and open Events again.",
@@ -158,8 +133,6 @@
   "periodTo": "To",
   "cancelEvent": "Cancel event",
   "deleteEvent": "Delete event",
-  "cancelEventTitle": "Cancel event?",
-  "cancelEventDescription": "The event will be unpublished and can only be deleted afterward.",
   "registration": "Registration",
   "approveEventTitle": "Approve event?",
   "approveEventDescription": "The event will be published and the organiser notified.",
@@ -168,37 +141,12 @@
   "requestChangesTitle": "Request changes?",
   "requestChangesDescription": "Add a comment explaining what needs to be fixed.",
   "requestChanges": "Request changes",
-  "deleteEventTitle": "Delete event permanently?",
-  "deleteEventDescription": "This removes the event, its reminders, reviews, and moderation history. This cannot be undone.",
+  "deleteEventTitle": "Delete event?",
   "deleteAction": "Delete",
   "continueAction": "Continue",
-  "sortByTime": "Time",
-  "sortNearestFirst": "Nearest first",
-  "sortFurthestFirst": "Furthest first",
-  "relevance": "Relevance",
-  "relevanceActive": "Active",
-  "relevanceAll": "All",
-  "locations": "Locations",
-  "eventsCalendar": "Events calendar",
   "submitEvent": "Submit event",
   "clearAll": "Clear all",
   "available": "Available",
-  "timeConflictTitle": "Time conflict",
-  "timeConflictBody": "\"{title}\" is already booked at {location} on this date ({time}). Please choose a different time or location.",
-  "@timeConflictBody": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      },
-      "location": {
-        "type": "String"
-      },
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "reviewHighlightedFields": "Please review the highlighted fields.",
   "fieldTooLong": "{field} must be {max, plural, one{{max} character} other{{max} characters}} or fewer.",
   "@fieldTooLong": {
     "placeholders": {
@@ -313,10 +261,7 @@
       }
     }
   },
-  "remindMe": "Remind me",
-  "reminderSet": "Reminder set",
-  "reminderFailed": "Reminder could not be set. Try again.",
-  "listView": "List",
+  "reminderFailed": "Could not be saved. Try again.",
   "addToGroupTitle": "Add to a group",
   "addToGroupIntro": "Add the NU Events bot to a Telegram group and it posts university events there. You set it up in the group, not in NUmer.",
   "addToGroupDoesTitle": "What it does",
@@ -339,5 +284,49 @@
   "addToGroupRemoveTitle": "How to remove it",
   "addToGroupRemoveNote": "Open the group info, find NU Events in Members and remove it. The bot deletes the group's settings when it leaves.",
   "addToGroupAction": "Add to a group",
-  "addToGroupFailed": "Could not open Telegram. Try again."
+  "addToGroupFailed": "Could not open Telegram. Try again.",
+  "tomorrow": "Tomorrow",
+  "dayWithEvents": "{day}, has events",
+  "@dayWithEvents": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "nothing": "Nothing",
+  "past": "Past",
+  "pastEvents": "Past events",
+  "myEvents": "My events",
+  "all": "All",
+  "searchHint": "Event, club or place",
+  "register": "Register",
+  "reviewEvent": "Review event",
+  "deletePublishedBody": "People will no longer see it. Their reminders and reviews go too.",
+  "name": "Name",
+  "about": "About",
+  "organizerHint": "Club or organizer",
+  "cover": "Cover",
+  "whenAndWhere": "When and where",
+  "ifNeeded": "If needed",
+  "starts": "Starts",
+  "ends": "Ends",
+  "choose": "Choose",
+  "hours": "Hours",
+  "minutes": "Minutes",
+  "startOver": "Start over",
+  "registrationLink": "Registration link",
+  "placeTaken": "\"{title}\" is there at {time}. Choose another time or place.",
+  "@placeTaken": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "goToEvent": "I'm going",
+  "going": "Going"
 }

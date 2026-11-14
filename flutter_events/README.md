@@ -91,15 +91,16 @@ EventsFeature(
         (await user.getIdToken(forceRefresh))!,
     onSessionExpired: () async => await session.handleSessionExpired() != null,
   ),
-  chrome: EventsChrome.host,
   reminders: eventReminders,
   initialEventToken: newsEventToken,
+  openLink: openOutside,
+  accountAction: const EventsTelegramLink(),
 )
 ```
 
-With `chrome: EventsChrome.host` the feature draws its sections as a text-only tab bar (Events and My requests, plus Requests and Analytics for admins) for the host to place under its own app bar. The tabs keep their state when the user switches, and no section draws an app bar of its own: the list/calendar switch sits under the tabs, "Submit event" is the floating action, and the coordinators' "Show rejected requests" is a switch row. The default `EventsChrome.own` keeps the standalone bottom bar and app bars.
+The feature draws its own header, which scrolls away with the page: back, a title that opens the sections (Upcoming, Past and My events, plus Requests and Analytics for admins), search and new event. `openLink` opens registration pages, and `accountAction` is a host widget placed in the header of My events.
 
-`reminders` is the host's `EventsReminders` store; the feature stores nothing itself. The event detail shows "Remind me" for an approved event that has not started and hands the host an `EventReminder` (`eventId`, `publicToken`, `title`, `startsAt` read as UTC+05:00). `publicToken` is an addition to the D-42 contract, so the host's Upcoming item can reopen the event through `initialEventToken`. The feature keeps a set reminder in step: a cancel, a delete or an update that leaves the event not approved calls `clear`, and a new start or title calls `set` again. A store that is also a `Listenable` makes the detail reread `isSet` when it notifies; the detail also rereads on app resume.
+`reminders` is the host's `EventsReminders` store of the events the person goes to; the feature stores nothing itself. The event pop-up shows "I'm going" for an approved event that has not started and hands the host an `EventReminder` (`eventId`, `publicToken`, `title`, `startsAt` read as UTC+05:00). A second tap takes it out again. When to remind is up to the host. The Going filter in the header lists only the events for which `isSet` is true, those that are over under "Past", so the host keeps answering for past events. `publicToken` is an addition to the D-42 contract, so the host's Upcoming item can reopen the event through `initialEventToken`. The feature keeps the answer in step: a cancel, a delete or an update that leaves the event not approved calls `clear`, and a new start or title calls `set` again. A store that is also a `Listenable` makes the pages reread it when it notifies; the pop-up also rereads on app resume.
 
 `initialEventToken` opens the event with that public token once, after a list load that reached the server or found it; an account switch does not open it again, a new token does.
 
