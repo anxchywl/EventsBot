@@ -43,7 +43,11 @@ class FeedSliver extends StatelessWidget {
     if (children.isEmpty) {
       return SliverFillRemaining(
         hasScrollBody: false,
-        child: Center(child: Text(emptyText, style: context.text.heading)),
+        child: Center(
+          child: NumerPending(
+            child: Text(emptyText, style: context.text.heading),
+          ),
+        ),
       );
     }
     return SliverPadding(

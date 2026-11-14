@@ -144,6 +144,9 @@ class _EventsFeatureState extends State<EventsFeature> {
   void didUpdateWidget(covariant EventsFeature oldWidget) {
     super.didUpdateWidget(oldWidget);
     HostReminders.current = widget.reminders;
+    if (widget.initialEventToken != oldWidget.initialEventToken) {
+      _handledEventToken = null;
+    }
     final session = widget._session;
     if (session == null) return;
     if (widget.baseUrl != oldWidget.baseUrl) _useBaseUrl();

@@ -79,6 +79,14 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     });
   }
 
+  // a host that keeps the feature open hands over the next event this way
+  @override
+  void didUpdateWidget(EventsHomeScreen old) {
+    super.didUpdateWidget(old);
+    final token = widget.initialEventToken;
+    if (token != null && token != old.initialEventToken) unawaited(_start());
+  }
+
   @override
   void dispose() {
     _poll.cancel();
@@ -255,14 +263,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     },
   );
 
-  Widget _bar() => SliverAppBar(
-    titleSpacing: 0,
-    title: _titleButton(),
-    actions: [
-      ..._actions(),
-      const SizedBox(width: NumerSpace.xs),
-    ],
-  );
+  Widget _bar() => NumerPageBar(title: _titleButton(), actions: _actions());
 
   Widget _titleButton() => NumerTitleButton(
     key: _title,
