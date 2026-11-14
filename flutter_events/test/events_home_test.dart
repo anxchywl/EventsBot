@@ -135,53 +135,43 @@ void main() {
     expect(find.text('Chess evening'), findsOneWidget);
   });
 
-  testWidgets('all days come back with one button', (tester) async {
-    await _pump(tester);
-    expect(find.text('All'), findsNothing);
-
-    await tester.tap(_day(1));
-    await tester.pumpAndSettle();
-    expect(find.text('Chess evening'), findsNothing);
-
-    await tester.tap(find.text('All'));
-    await tester.pumpAndSettle();
-    expect(find.text('Chess evening'), findsOneWidget);
-    expect(find.text('All'), findsNothing);
-  });
-
-  testWidgets('a day at the edge stays in view beside the button', (
+  testWidgets('going leaves the events I go to, past ones last', (
     tester,
   ) async {
-    await _pump(tester);
-    await tester.tap(_day(6));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(_day(6)).right, lessThanOrEqualTo(400));
-
-    await tester.tap(find.text('All'));
-    await tester.pumpAndSettle();
-    expect(tester.getRect(_day(0)).left, NumerSpace.sm + 2);
-  });
-
-  testWidgets('the heart leaves only the favorites', (tester) async {
-    HostReminders.current = _Kept({2});
+    HostReminders.current = _Kept({2, 5});
     addTearDown(() => HostReminders.current = null);
     await _pump(tester);
-    await tester.tap(find.byTooltip('Favorites'));
+    expect(find.text('Old one'), findsNothing);
+    await tester.tap(find.byTooltip('Going'));
     await tester.pumpAndSettle();
     expect(find.text('Jazz evening'), findsOneWidget);
     expect(find.text('Chess evening'), findsNothing);
+    expect(find.text('Older one'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Past')).dy,
+      greaterThan(tester.getTopLeft(find.text('Jazz evening')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Old one')).dy,
+      greaterThan(tester.getTopLeft(find.text('Past')).dy),
+    );
 
-    await tester.tap(find.byTooltip('Favorites'));
+    await tester.tap(_day(1));
+    await tester.pumpAndSettle();
+    expect(find.text('Past'), findsNothing);
+
+    await tester.tap(find.byTooltip('Going'));
     await tester.pumpAndSettle();
     expect(find.text('Chess evening'), findsOneWidget);
+    expect(find.text('Old one'), findsNothing);
 
     await chooseSection(tester, 'Past');
-    expect(find.byTooltip('Favorites'), findsNothing);
+    expect(find.byTooltip('Going'), findsNothing);
   });
 
-  testWidgets('no heart where nothing can be kept', (tester) async {
+  testWidgets('no going filter where the host keeps nothing', (tester) async {
     await _pump(tester);
-    expect(find.byTooltip('Favorites'), findsNothing);
+    expect(find.byTooltip('Going'), findsNothing);
   });
 
   testWidgets('the menu lists what a role can open', (tester) async {

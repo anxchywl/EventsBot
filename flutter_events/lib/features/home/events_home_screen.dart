@@ -8,7 +8,6 @@ import '../../core/cache_store.dart';
 import '../../core/campus_time.dart';
 import '../../core/event_reminders.dart';
 import '../../core/exceptions.dart';
-import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../coordinator/coordinator_dashboard_screen.dart';
@@ -20,7 +19,7 @@ import 'day_strip.dart';
 import 'event_feed.dart';
 import 'event_lists.dart';
 import 'event_search.dart';
-import 'favorites_action.dart';
+import 'going_action.dart';
 import 'title_menu.dart';
 
 const _pollInterval = Duration(seconds: 20);
@@ -61,7 +60,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
   _Section _section = _Section.upcoming;
   DateTime? _day;
   bool _isSearching = false;
-  bool _onlyFavorites = false;
+  bool _onlyGoing = false;
   bool _isMenuOpen = false;
   String? _category;
   List<String> _categories = const [];
@@ -139,7 +138,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     setState(() {
       _section = section;
       _day = null;
-      _onlyFavorites = false;
+      _onlyGoing = false;
     });
     unawaited(_refresh());
   }
@@ -178,7 +177,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       _section = _Section.upcoming;
       _isSearching = true;
       _day = null;
-      _onlyFavorites = false;
+      _onlyGoing = false;
     });
     unawaited(_loadCategories());
   }
@@ -287,10 +286,10 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     return [
       if (_section == _Section.mine) ?widget.accountAction,
       if (_section == _Section.upcoming && HostReminders.current != null)
-        FavoritesAction(
-          isOn: _onlyFavorites,
+        GoingAction(
+          isOn: _onlyGoing,
           onChanged: (isOn) => setState(() {
-            _onlyFavorites = isOn;
+            _onlyGoing = isOn;
             _day = null;
           }),
         ),
@@ -303,8 +302,10 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
   }
 
   bool _isListed(EventModel event) =>
-      !isEventOver(event) &&
-      (!_onlyFavorites || (HostReminders.current?.isSet(event.id) ?? false));
+      !isEventOver(event) && (!_onlyGoing || _isGoing(event));
+
+  bool _isGoing(EventModel event) =>
+      HostReminders.current?.isSet(event.id) ?? false;
 
   List<Widget> _slivers(BuildContext context) {
     final events = _feed.items ?? const <EventModel>[];
@@ -317,10 +318,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
         ]),
       ],
       _Section.past => [
-        _list(strings.nothing, [
-          for (final event in eventsByStart(events.where(isEventOver)).reversed)
-            _pastLine(event, today),
-        ]),
+        _list(strings.nothing, pastLines(events, today: today, onOpen: _open)),
       ],
       _ => _upcoming(context, eventsByStart(events.where(_isListed)), today),
     };
@@ -360,12 +358,20 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
         ),
       ),
       NumerSliverSwap(
-        shown: (_onlyFavorites, day),
+        shown: (_onlyGoing, day),
         sliver: _list(
           _isSearching
               ? EventsL10n.current.nothingFound
               : EventsL10n.current.nothing,
-          dayGroups(context, events: shown, today: today, onOpen: _open),
+          [
+            ...dayGroups(context, events: shown, today: today, onOpen: _open),
+            if (_onlyGoing && day == null)
+              ...pastGroup(
+                (_feed.items ?? const []).where(_isGoing),
+                today: today,
+                onOpen: _open,
+              ),
+          ],
         ),
       ),
     ];
@@ -377,24 +383,8 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
   Widget _mineLine(EventModel event, DateTime today) => EventLine(
     key: ValueKey(event.id),
     title: event.title,
-    detail: _short(event, today),
+    detail: eventDate(event, today),
     trailing: NumerStatusLabel(event.statusLabel, tone: event.statusTone),
     onTap: () => unawaited(_openMine(event)),
   );
-
-  Widget _pastLine(EventModel event, DateTime today) => EventLine(
-    key: ValueKey(event.id),
-    title: event.title,
-    detail: _short(event, today),
-    trailing: switch (event.coverUrl) {
-      null => null,
-      final url => EventThumbnail(url: url),
-    },
-    onTap: () => _open(event),
-  );
-
-  String _short(EventModel event, DateTime today) => switch (eventDay(event)) {
-    null => event.eventDate,
-    final day => shortDay(day, today),
-  };
 }

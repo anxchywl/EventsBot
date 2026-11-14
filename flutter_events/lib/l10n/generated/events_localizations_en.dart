@@ -717,11 +717,8 @@ class EventsLocalizationsEn extends EventsLocalizations {
   }
 
   @override
-  String get addToFavorites => 'Add to favorites';
+  String get goToEvent => 'I\'m going';
 
   @override
-  String get favorites => 'Favorites';
-
-  @override
-  String get inFavorites => 'In favorites';
+  String get going => 'Going';
 }

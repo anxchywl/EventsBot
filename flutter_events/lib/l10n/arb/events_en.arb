@@ -327,7 +327,6 @@
       }
     }
   },
-  "addToFavorites": "Add to favorites",
-  "favorites": "Favorites",
-  "inFavorites": "In favorites"
+  "goToEvent": "I'm going",
+  "going": "Going"
 }

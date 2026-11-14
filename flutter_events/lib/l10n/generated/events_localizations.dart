@@ -1378,23 +1378,17 @@ abstract class EventsLocalizations {
   /// **'\"{title}\" is there at {time}. Choose another time or place.'**
   String placeTaken(String title, String time);
 
-  /// No description provided for @addToFavorites.
+  /// No description provided for @goToEvent.
   ///
   /// In en, this message translates to:
-  /// **'Add to favorites'**
-  String get addToFavorites;
+  /// **'I\'m going'**
+  String get goToEvent;
 
-  /// No description provided for @favorites.
+  /// No description provided for @going.
   ///
   /// In en, this message translates to:
-  /// **'Favorites'**
-  String get favorites;
-
-  /// No description provided for @inFavorites.
-  ///
-  /// In en, this message translates to:
-  /// **'In favorites'**
-  String get inFavorites;
+  /// **'Going'**
+  String get going;
 }
 
 class _EventsLocalizationsDelegate

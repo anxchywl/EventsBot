@@ -4,17 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:numer_ui/numer_ui.dart';
 
 import '../../l10n/events_strings.dart';
-import 'event_favorite.dart';
+import 'event_going.dart';
 
 class EventActions extends StatelessWidget {
   const EventActions({
     super.key,
-    required this.favorite,
+    required this.going,
     required this.onRegister,
   });
 
-  // null while the event cannot be kept
-  final EventFavorite? favorite;
+  // null once the event has started
+  final EventGoing? going;
 
   // null without a page to register on
   final VoidCallback? onRegister;
@@ -22,7 +22,7 @@ class EventActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buttons = [
-      if (favorite case final favorite?) _favoriteButton(context, favorite),
+      if (going case final going?) _goingButton(context, going),
       if (onRegister case final onRegister?)
         FilledButton(
           onPressed: onRegister,
@@ -39,26 +39,23 @@ class EventActions extends StatelessWidget {
     );
   }
 
-  Widget _favoriteButton(BuildContext context, EventFavorite favorite) {
+  // filled with the accent once the answer is yes
+  Widget _goingButton(BuildContext context, EventGoing going) {
     final strings = EventsL10n.current;
-    final isKept = favorite.isKept;
-    return FilledButton(
-      onPressed: () => unawaited(favorite.toggle()),
-      child: AnimatedSwitcher(
-        duration: NumerMotion.of(context, NumerMotion.slow),
-        child: Row(
-          key: ValueKey(isKept),
-          mainAxisSize: MainAxisSize.min,
-          spacing: NumerSpace.sm,
-          children: [
-            if (isKept) const Icon(Icons.favorite_rounded, size: 18),
-            Flexible(
-              child: Text(
-                isKept ? strings.inFavorites : strings.addToFavorites,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
+    final scheme = Theme.of(context).colorScheme;
+    final isGoing = going.isGoing;
+    return Semantics(
+      selected: isGoing,
+      child: FilledButton(
+        style: isGoing ? NumerTheme.chosen(scheme) : null,
+        onPressed: () => unawaited(going.toggle()),
+        child: AnimatedSwitcher(
+          duration: NumerMotion.of(context, NumerMotion.slow),
+          child: Text(
+            isGoing ? strings.going : strings.goToEvent,
+            key: ValueKey(isGoing),
+            textAlign: TextAlign.center,
+          ),
         ),
       ),
     );

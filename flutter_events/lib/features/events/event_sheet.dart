@@ -11,7 +11,7 @@ import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import 'event_actions.dart';
 import 'event_details.dart';
-import 'event_favorite.dart';
+import 'event_going.dart';
 import 'moderation_screen.dart';
 
 Future<void> showEventSheet(
@@ -69,18 +69,14 @@ class _EventSheetState extends State<EventSheet> {
     builder: (context, _) {
       final event =
           EventCache.instance.peekEvent(widget.event.id) ?? widget.event;
-      return EventFavoriteBuilder(
+      return EventGoingBuilder(
         event: event,
-        builder: (context, favorite) => _content(context, event, favorite),
+        builder: (context, going) => _content(context, event, going),
       );
     },
   );
 
-  Widget _content(
-    BuildContext context,
-    EventModel event,
-    EventFavorite? favorite,
-  ) {
+  Widget _content(BuildContext context, EventModel event, EventGoing? going) {
     final url = _link(event);
     return NumerSheetFrame(
       child: Column(
@@ -102,7 +98,7 @@ class _EventSheetState extends State<EventSheet> {
           const SizedBox(height: NumerSpace.sm),
           EventDetails(event: event),
           EventActions(
-            favorite: favorite,
+            going: going,
             onRegister: url == null ? null : () => unawaited(_register(url)),
           ),
         ],

@@ -719,11 +719,8 @@ class EventsLocalizationsKk extends EventsLocalizations {
   }
 
   @override
-  String get addToFavorites => 'Таңдаулыға қосу';
+  String get goToEvent => 'Бару';
 
   @override
-  String get favorites => 'Таңдаулы';
-
-  @override
-  String get inFavorites => 'Таңдаулыда';
+  String get going => 'Барамын';
 }

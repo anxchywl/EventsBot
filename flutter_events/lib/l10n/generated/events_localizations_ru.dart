@@ -727,11 +727,8 @@ class EventsLocalizationsRu extends EventsLocalizations {
   }
 
   @override
-  String get addToFavorites => 'В избранное';
+  String get goToEvent => 'Пойду';
 
   @override
-  String get favorites => 'Избранное';
-
-  @override
-  String get inFavorites => 'В избранном';
+  String get going => 'Иду';
 }

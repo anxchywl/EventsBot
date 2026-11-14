@@ -5,7 +5,7 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 ## Product surfaces
 
 - **Telegram Mini App:** student discovery, event details, favorites, registration links, sharing, reminders, reviews, friends, privacy settings, and the web admin area.
-- **NUmer Events module:** event discovery, favorites and reminders kept by the host, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
+- **NUmer Events module:** event discovery, a Going list and reminders kept by the host, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
 - **Telegram bot:** group connection through a minimal-rights `startgroup` link, an in-group setup panel, permission checks, category selection, dashboard recreation, and dashboard event pages.
 - **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, the rights it asks for and how to remove it.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.

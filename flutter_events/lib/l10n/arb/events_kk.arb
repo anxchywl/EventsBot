@@ -213,7 +213,6 @@
   "startOver": "Қайта бастау",
   "registrationLink": "Тіркелу сілтемесі",
   "placeTaken": "Онда «{title}» өтеді, {time}. Басқа уақыт немесе орын таңдаңыз.",
-  "addToFavorites": "Таңдаулыға қосу",
-  "favorites": "Таңдаулы",
-  "inFavorites": "Таңдаулыда"
+  "goToEvent": "Бару",
+  "going": "Барамын"
 }

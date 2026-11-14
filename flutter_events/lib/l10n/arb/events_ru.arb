@@ -213,7 +213,6 @@
   "startOver": "Начать заново",
   "registrationLink": "Ссылка на регистрацию",
   "placeTaken": "Там уже «{title}», {time}. Выберите другое время или место.",
-  "addToFavorites": "В избранное",
-  "favorites": "Избранное",
-  "inFavorites": "В избранном"
+  "goToEvent": "Пойду",
+  "going": "Иду"
 }

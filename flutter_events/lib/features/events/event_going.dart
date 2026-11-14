@@ -7,22 +7,22 @@ import '../../core/event_reminders.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 
-bool canKeep(EventModel event) =>
+bool canGo(EventModel event) =>
     HostReminders.current != null &&
     event.isApproved &&
     (eventStartsAt(event)?.isAfter(DateTime.now()) ?? false);
 
-// what the host keeps about one event
-class EventFavorite {
-  const EventFavorite({required this.isKept, required this.toggle});
+// whether the person goes, the host keeps the answer
+class EventGoing {
+  const EventGoing({required this.isGoing, required this.toggle});
 
-  final bool isKept;
+  final bool isGoing;
   final Future<void> Function() toggle;
 }
 
-// follows the favorite of one event, also when it changes elsewhere
-class EventFavoriteBuilder extends StatefulWidget {
-  const EventFavoriteBuilder({
+// follows the answer about one event, also when it changes elsewhere
+class EventGoingBuilder extends StatefulWidget {
+  const EventGoingBuilder({
     super.key,
     required this.event,
     required this.builder,
@@ -30,14 +30,14 @@ class EventFavoriteBuilder extends StatefulWidget {
 
   final EventModel event;
 
-  // gets null while the event cannot be kept
-  final Widget Function(BuildContext context, EventFavorite? favorite) builder;
+  // gets null once the event has started
+  final Widget Function(BuildContext context, EventGoing? going) builder;
 
   @override
-  State<EventFavoriteBuilder> createState() => _EventFavoriteBuilderState();
+  State<EventGoingBuilder> createState() => _EventGoingBuilderState();
 }
 
-class _EventFavoriteBuilderState extends State<EventFavoriteBuilder>
+class _EventGoingBuilderState extends State<EventGoingBuilder>
     with WidgetsBindingObserver {
   bool _isBusy = false;
   Listenable? _listening;
@@ -109,9 +109,9 @@ class _EventFavoriteBuilderState extends State<EventFavoriteBuilder>
     final id = widget.event.id;
     return widget.builder(
       context,
-      reminders == null || !canKeep(widget.event)
+      reminders == null || !canGo(widget.event)
           ? null
-          : EventFavorite(isKept: reminders.isSet(id), toggle: _toggle),
+          : EventGoing(isGoing: reminders.isSet(id), toggle: _toggle),
     );
   }
 }

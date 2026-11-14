@@ -111,6 +111,42 @@ List<Widget> dayGroups(
   return children;
 }
 
+// the latest first, with their date instead of a day above them
+List<Widget> pastLines(
+  Iterable<EventModel> events, {
+  required DateTime today,
+  required ValueChanged<EventModel> onOpen,
+}) => [
+  for (final event in eventsByStart(events.where(isEventOver)).reversed)
+    EventLine(
+      key: ValueKey(event.id),
+      title: event.title,
+      detail: eventDate(event, today),
+      trailing: switch (event.coverUrl) {
+        null => null,
+        final url => EventThumbnail(url: url),
+      },
+      onTap: () => onOpen(event),
+    ),
+];
+
+// the same under one title, nothing when there are none
+List<Widget> pastGroup(
+  Iterable<EventModel> events, {
+  required DateTime today,
+  required ValueChanged<EventModel> onOpen,
+}) {
+  final lines = pastLines(events, today: today, onOpen: onOpen);
+  return lines.isEmpty
+      ? const []
+      : [_DayTitle(EventsL10n.current.past), ...lines];
+}
+
+String eventDate(EventModel event, DateTime today) => switch (eventDay(event)) {
+  null => event.eventDate,
+  final day => shortDay(day, today),
+};
+
 class _DayTitle extends StatelessWidget {
   const _DayTitle(this.title);
 

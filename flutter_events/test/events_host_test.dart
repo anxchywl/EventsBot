@@ -139,32 +139,32 @@ void main() {
   group('reminders', () {
     setUp(() => AuthStore.save(token: 'user-token', role: 'user', userId: 7));
 
-    testWidgets('one button keeps an event and lets it go', (tester) async {
+    testWidgets('one button says going and takes it back', (tester) async {
       final reminders = FakeReminders();
       HostReminders.current = reminders;
       await _pumpDetail(tester, eventJson(id: 4, title: 'Jazz evening'));
-      await tester.tap(find.text('Add to favorites'));
+      await tester.tap(find.text("I'm going"));
       await tester.pumpAndSettle();
       final kept = reminders.stored[4]!;
       expect(kept.publicToken, 'token-1');
       expect(kept.title, 'Jazz evening');
       expect(kept.startsAt, DateTime.utc(2099, 5, 1, 13));
 
-      await tester.tap(find.text('In favorites'));
+      await tester.tap(find.text('Going'));
       await tester.pumpAndSettle();
       expect(reminders.cleared, [4]);
-      expect(find.text('Add to favorites'), findsOneWidget);
+      expect(find.text("I'm going"), findsOneWidget);
     });
 
     testWidgets('a failed set shows a message', (tester) async {
       HostReminders.current = FakeReminders()..failSet = true;
       await _pumpDetail(tester, eventJson());
 
-      await tester.tap(find.text('Add to favorites'));
+      await tester.tap(find.text("I'm going"));
       await tester.pumpAndSettle();
 
       expect(find.text('Could not be saved. Try again.'), findsOneWidget);
-      expect(find.text('Add to favorites'), findsOneWidget);
+      expect(find.text("I'm going"), findsOneWidget);
     });
 
     testWidgets('a reminder removed elsewhere stops showing as set', (
@@ -173,34 +173,34 @@ void main() {
       final reminders = FakeReminders();
       HostReminders.current = reminders;
       await _pumpDetail(tester, eventJson());
-      await tester.tap(find.text('Add to favorites'));
+      await tester.tap(find.text("I'm going"));
       await tester.pumpAndSettle();
 
       reminders.removeElsewhere(1);
       await tester.pump();
-      expect(find.text('Add to favorites'), findsOneWidget);
+      expect(find.text("I'm going"), findsOneWidget);
 
-      await tester.tap(find.text('Add to favorites'));
+      await tester.tap(find.text("I'm going"));
       await tester.pumpAndSettle();
       reminders.stored.remove(1);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(find.text('Add to favorites'), findsOneWidget);
+      expect(find.text("I'm going"), findsOneWidget);
     });
 
     testWidgets('no reminder button without reminders', (tester) async {
       await _pumpDetail(tester, eventJson());
 
       expect(find.text('Robotics night'), findsOneWidget);
-      expect(find.text('Add to favorites'), findsNothing);
+      expect(find.text("I'm going"), findsNothing);
     });
 
     testWidgets('no reminder button for a started event', (tester) async {
       HostReminders.current = FakeReminders();
       await _pumpDetail(tester, eventJson(date: '2020-01-01'));
 
-      expect(find.text('Add to favorites'), findsNothing);
+      expect(find.text("I'm going"), findsNothing);
     });
 
     testWidgets('no reminder button for an event that is not approved', (
@@ -209,7 +209,7 @@ void main() {
       HostReminders.current = FakeReminders();
       await _pumpDetail(tester, eventJson(status: 'pending'));
 
-      expect(find.text('Add to favorites'), findsNothing);
+      expect(find.text("I'm going"), findsNothing);
     });
 
     testWidgets('the feature hands its reminders to the detail', (

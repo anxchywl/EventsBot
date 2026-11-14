@@ -20,7 +20,7 @@ class EventReminder {
   final DateTime startsAt;
 }
 
-// the favorites of the host, which decides when to remind of each
+// the events the person goes to, past ones too; the host decides when to remind
 abstract interface class EventsReminders {
   bool isSet(int eventId);
   Future<void> set(EventReminder reminder);
