@@ -92,6 +92,18 @@ void main() {
       expect(server.count(_detail), 0);
     });
 
+    test('tells a host that kept no token which event it is', () async {
+      await goTo(eventJson(token: 'token-1'));
+      reminders.hasTokens = false;
+      await refresh();
+      expect(reminders.sets.single.publicToken, 'token-1');
+
+      reminders.hasTokens = true;
+      reminders.sets.clear();
+      await refresh();
+      expect(reminders.sets, isEmpty);
+    });
+
     test('without the event asks for it and marks it cancelled', () async {
       await goTo(eventJson());
       listed = [];

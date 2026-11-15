@@ -26,11 +26,15 @@ class KeptEvent {
   const KeptEvent({
     required this.title,
     required this.startsAt,
+    this.publicToken,
     this.isCancelled = false,
   });
 
   final String title;
   final DateTime startsAt;
+
+  // null when the host kept it before it stored tokens
+  final String? publicToken;
   final bool isCancelled;
 }
 
@@ -85,6 +89,7 @@ void syncEventReminder(EventModel event, Map<int, KeptEvent> keptEvents) {
 bool _isSame(KeptEvent kept, EventReminder reminder) =>
     !kept.isCancelled &&
     kept.title == reminder.title &&
+    kept.publicToken == reminder.publicToken &&
     kept.startsAt.isAtSameMomentAs(reminder.startsAt);
 
 void cancelEventReminder(int eventId, Map<int, KeptEvent> keptEvents) {

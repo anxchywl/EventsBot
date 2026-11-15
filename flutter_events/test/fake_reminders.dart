@@ -8,6 +8,9 @@ class FakeReminders extends ChangeNotifier implements EventsReminders {
   final List<int> cancelled = [];
   bool failSet = false;
 
+  // an earlier host kept none
+  bool hasTokens = true;
+
   @override
   bool isSet(int eventId) => stored.containsKey(eventId);
 
@@ -17,6 +20,7 @@ class FakeReminders extends ChangeNotifier implements EventsReminders {
       key: KeptEvent(
         title: value.title,
         startsAt: value.startsAt,
+        publicToken: hasTokens ? value.publicToken : null,
         isCancelled: cancelled.contains(key),
       ),
   };
