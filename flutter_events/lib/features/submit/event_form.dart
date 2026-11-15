@@ -254,6 +254,7 @@ class EventForm extends ChangeNotifier {
     for (final other in _others) {
       final from = minutesOfDay(other.eventTime);
       if (other.id == editing?.id ||
+          other.id == editing?.parentEventId ||
           from == null ||
           eventDay(other) != _day ||
           other.location.trim().toLowerCase() != place) {
@@ -276,9 +277,23 @@ class EventForm extends ChangeNotifier {
     if (event == null) {
       await EventCache.instance.submit(body);
     } else {
-      await EventCache.instance.resubmit(event.id, body);
+      final replaced = _replaced;
+      await EventCache.instance.resubmit(replaced?.parentEventId ?? event.id, {
+        ...body,
+        'base_event_id': ?replaced?.id,
+      });
     }
   }
+
+  // an edit under review is not changed itself, its event gets a new one instead
+  EventModel? get _replaced => switch (editing) {
+    final event?
+        when event.parentEventId != null &&
+            event.isUndecided &&
+            !event.isNeedsChanges =>
+      event,
+    _ => null,
+  };
 
   Map<String, dynamic> _body() => {
     'title': _text(EventField.title).trim(),

@@ -277,6 +277,17 @@ class EventCache extends ChangeNotifier {
   List<EventModel>? peekPending({bool includeRejected = false}) =>
       _peekList(_pendingKey(includeRejected));
   EventModel? peekEvent(int id) => _events[id];
+
+  // the newest edit of a published event that is not decided yet
+  EventModel? peekEditOf(int eventId) {
+    EventModel? newest;
+    for (final event in _events.values) {
+      if (event.parentEventId != eventId || !event.isUndecided) continue;
+      if (newest == null || event.id > newest.id) newest = event;
+    }
+    return newest;
+  }
+
   List<CategoryModel>? peekCategories() => _categories;
 
   List<EventModel>? _peekList(String key) {
@@ -415,6 +426,21 @@ class EventCache extends ChangeNotifier {
     }();
     _eventInFlight[id] = future;
     return future;
+  }
+
+  // an approved edit is gone, its event has what it said
+  Future<void> refreshEditOf(int eventId) async {
+    final edit = peekEditOf(eventId);
+    if (edit == null) return;
+    final generation = CacheStore.generation;
+    try {
+      await event(edit.id, force: true);
+    } on NotFoundException {
+      if (generation != CacheStore.generation) return;
+      _removeEvent(edit.id);
+      _persistAll();
+      notifyListeners();
+    }
   }
 
   /// Seed the map from an event handed in by a caller (e.g. the list row that

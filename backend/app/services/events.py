@@ -255,6 +255,7 @@ async def create_event_update_draft(
     parent: Event,
     creator: User,
     event_data: dict,
+    replaces: Event | None = None,
     orphaned_covers: list[int] | None = None,
 ) -> Event:
     draft = await create_pending_event(
@@ -266,10 +267,43 @@ async def create_event_update_draft(
     draft.club_id = parent.club_id
     draft.timezone = parent.timezone
     await replace_pending_drafts_for_parent(
-        session, parent.id, draft.id, orphaned_covers=orphaned_covers
+        session,
+        parent.id,
+        draft.id,
+        replaced_id=replaces.id if replaces else None,
+        orphaned_covers=orphaned_covers,
     )
     await session.flush()
     return draft
+
+
+# a retired draft still tells what the form it filled had shown
+async def get_update_draft(
+    session: AsyncSession, parent_event_id: int, draft_id: int | None
+) -> Event | None:
+    if draft_id is None:
+        return None
+    return await session.scalar(
+        select(Event).where(
+            Event.id == draft_id, Event.parent_event_id == parent_event_id
+        )
+    )
+
+
+async def get_waiting_update_draft(
+    session: AsyncSession, parent_event_id: int
+) -> Event | None:
+    return await session.scalar(
+        select(Event)
+        .where(
+            Event.parent_event_id == parent_event_id,
+            Event.status.in_(
+                (EventStatus.PENDING.value, EventStatus.RESUBMITTED.value)
+            ),
+        )
+        .order_by(Event.id.desc())
+        .limit(1)
+    )
 
 
 # load one event with relationships needed by handlers
@@ -670,6 +704,7 @@ async def replace_pending_drafts_for_parent(
     session: AsyncSession,
     parent_event_id: int,
     new_draft_id: int,
+    replaced_id: int | None = None,
     orphaned_covers: list[int] | None = None,
 ) -> None:
     """
@@ -685,7 +720,10 @@ async def replace_pending_drafts_for_parent(
         select(Event).where(
             and_(
                 Event.parent_event_id == parent_event_id,
-                Event.status == EventStatus.PENDING.value,
+                or_(
+                    Event.status == EventStatus.PENDING.value,
+                    Event.id == replaced_id,
+                ),
                 Event.id != new_draft_id,
             )
         )

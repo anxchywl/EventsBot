@@ -31,6 +31,9 @@ class EventModel {
   final String? moderationNote;
   final String? submittedAt;
 
+  // the published event an edit belongs to, null from an older server
+  final int? parentEventId;
+
   const EventModel({
     required this.id,
     required this.publicToken,
@@ -49,6 +52,7 @@ class EventModel {
     this.registrationUrl,
     this.moderationNote,
     this.submittedAt,
+    this.parentEventId,
   });
 
   factory EventModel.fromJson(Map<String, dynamic> json) {
@@ -70,6 +74,7 @@ class EventModel {
       registrationUrl: json['registration_url'] as String?,
       moderationNote: json['moderation_note'] as String?,
       submittedAt: json['submitted_at'] as String?,
+      parentEventId: json['parent_event_id'] as int?,
     );
   }
 
@@ -95,6 +100,7 @@ class EventModel {
     'registration_url': registrationUrl,
     'moderation_note': moderationNote,
     'submitted_at': submittedAt,
+    'parent_event_id': parentEventId,
   };
 
   bool get isApproved => status == 'approved';
@@ -104,6 +110,9 @@ class EventModel {
   bool get isNeedsChanges => status == 'needs_changes';
 
   bool get isResubmitted => status == 'resubmitted';
+
+  // the creator or a coordinator still has to act on it
+  bool get isUndecided => isPending || isNeedsChanges || isResubmitted;
 
   bool get canCreatorCancel =>
       status == 'pending' ||

@@ -43,10 +43,16 @@ class _MyEventSheetState extends State<MyEventSheet> {
   }
 
   Future<void> _refresh() async {
-    try {
-      await EventCache.instance.event(widget.event.id, force: true);
-    } on ApiException {
-      return;
+    final id = widget.event.id;
+    for (final ask in [
+      () => EventCache.instance.event(id, force: true),
+      () => EventCache.instance.refreshEditOf(id),
+    ]) {
+      try {
+        await ask();
+      } on ApiException {
+        continue;
+      }
     }
   }
 
@@ -88,7 +94,8 @@ class _MyEventSheetState extends State<MyEventSheet> {
         child: _isEditing
             ? EventFormSheet(
                 key: const ValueKey(true),
-                editing: event,
+                // a second edit starts from the first, or it would replace it
+                editing: EventCache.instance.peekEditOf(event.id) ?? event,
                 onBack: () => setState(() => _isEditing = false),
               )
             : PopScope(
