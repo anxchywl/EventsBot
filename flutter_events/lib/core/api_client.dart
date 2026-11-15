@@ -74,11 +74,13 @@ bool _isOk(int code) => code >= 200 && code < 300;
 
 Never _throwFor(http.Response response) {
   String message;
+  var isFromApi = false;
   try {
     final body = jsonDecode(response.body);
     final detail = body is Map ? body['detail'] : null;
     if (detail is String) {
       message = detail;
+      isFromApi = true;
     } else if (detail is Map && detail['detail'] is String) {
       message = detail['detail'] as String;
     } else if (detail is List && detail.isNotEmpty) {
@@ -102,6 +104,8 @@ Never _throwFor(http.Response response) {
       throw UnauthorizedException(message);
     case 403:
       throw ForbiddenException(message);
+    case 404 when isFromApi:
+      throw NotFoundException(message);
     case 409:
       throw ConflictException(message);
     default:

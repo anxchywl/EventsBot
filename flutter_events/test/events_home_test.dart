@@ -45,12 +45,18 @@ Future<void> _pump(
 }
 
 class _Kept implements EventsReminders {
-  _Kept([this.kept = const {}]);
+  _Kept([this.ids = const {}]);
 
-  final Set<int> kept;
+  final Set<int> ids;
 
   @override
-  bool isSet(int eventId) => kept.contains(eventId);
+  bool isSet(int eventId) => ids.contains(eventId);
+
+  @override
+  Map<int, KeptEvent> get kept => const {};
+
+  @override
+  Future<void> markCancelled(int eventId) async {}
 
   @override
   Future<void> set(EventReminder reminder) async {}

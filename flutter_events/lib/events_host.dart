@@ -1,7 +1,8 @@
 import 'core/api_client.dart';
 import 'core/auth_store.dart';
 
-export 'core/event_reminders.dart' show EventReminder, EventsReminders;
+export 'core/event_reminders.dart'
+    show EventReminder, EventsReminders, KeptEvent;
 export 'core/exceptions.dart' show ConflictException;
 export 'features/add_to_group/add_to_group_screen.dart'
     show EventsAddToGroupScreen, OpenExternal;

@@ -97,8 +97,6 @@ class AuthStore {
     required int userId,
   }) async {
     final normalizedRole = role == 'admin' ? 'admin' : 'user';
-    final accessChanged = _userId != userId || _role != normalizedRole;
-
     _token = null;
     _role = normalizedRole;
     _firstName = firstName;
@@ -107,7 +105,7 @@ class AuthStore {
 
     await Future.wait([
       _clearPersistedSession(),
-      if (accessChanged) CacheStore.clearAll(),
+      CacheStore.claim('${_host?.accountId}/$userId/$normalizedRole'),
     ]);
     CacheStore.reconnectRealtime();
     _sessionRevision.value++;

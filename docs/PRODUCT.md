@@ -100,7 +100,8 @@ Rules:
 - The Mini App compares a database-backed sync version and listens for SSE updates.
 - Mini App SSE connections use short-lived, one-time stream tickets. Flutter's separate updates stream uses a bearer token in the authorization header.
 - Reconnect creates a new ticket and triggers normal refresh/version reconciliation, so missed or duplicate signals do not become the source of truth.
-- Flutter clears session-scoped private cache when identity changes or a session expires and refetches server-authoritative state after mutations.
+- Flutter clears session-scoped private cache when identity changes or a session expires and refetches server-authoritative state after mutations. In a host the saved events carry the account and role they belong to, so they survive a restart for that account only.
+- Flutter compares the events a host user goes to with every list and live update. A moved event is handed to the host again, and a cancelled, deleted or hidden one is marked as cancelled once the server says so for that event.
 
 ## Append-only records
 

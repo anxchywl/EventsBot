@@ -19,6 +19,11 @@ class ForbiddenException extends ApiException {
   const ForbiddenException(String message) : super(403, message);
 }
 
+// only when the api itself says so, a proxy can answer 404 too
+class NotFoundException extends ApiException {
+  const NotFoundException(String message) : super(404, message);
+}
+
 /// Thrown on HTTP 409 responses.
 class ConflictException extends ApiException {
   const ConflictException(String message) : super(409, message);
