@@ -6,7 +6,7 @@ import warnings
 from PIL import Image, UnidentifiedImageError
 from PIL.Image import DecompressionBombWarning, DecompressionBombError
 
-_ALLOWED_FORMATS = frozenset({"jpeg", "png", "webp", "gif"})
+_ALLOWED_FORMATS = frozenset({"jpeg", "png", "webp"})
 
 
 def process_image(
@@ -32,7 +32,7 @@ def process_image(
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", DecompressionBombWarning)
-            img = Image.open(io.BytesIO(data))
+            img = Image.open(io.BytesIO(data), formats=(image_format,))
             img.load()
 
             if img.mode != "RGB":
@@ -75,6 +75,4 @@ def _detect_image_format(data: bytes) -> str | None:
         return "png"
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    if data.startswith((b"GIF87a", b"GIF89a")):
-        return "gif"
     return None

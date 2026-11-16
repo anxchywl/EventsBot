@@ -34,7 +34,7 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get coverUnsupported =>
-      'Қолдау көрсетілмейді. JPEG, PNG, WebP немесе GIF пайдаланыңыз.';
+      'Қолдау көрсетілмейді. JPEG, PNG немесе WebP пайдаланыңыз.';
 
   @override
   String get coverUploadFailed =>

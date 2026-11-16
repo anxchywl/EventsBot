@@ -23,13 +23,11 @@ _FORMAT_TO_MIME = {
     "jpeg": frozenset({"image/jpeg", "image/jpg", "image/pjpeg"}),
     "png": frozenset({"image/png"}),
     "webp": frozenset({"image/webp"}),
-    "gif": frozenset({"image/gif"}),
 }
 _FORMAT_TO_EXT = {
     "jpeg": frozenset({".jpg", ".jpeg"}),
     "png": frozenset({".png"}),
     "webp": frozenset({".webp"}),
-    "gif": frozenset({".gif"}),
 }
 _ALLOWED_MIME = frozenset().union(*_FORMAT_TO_MIME.values())
 _ALLOWED_EXT = frozenset().union(*_FORMAT_TO_EXT.values())
@@ -61,7 +59,7 @@ def validate_cover_bytes(
 
     ext = _extension(filename)
     if ext not in _ALLOWED_EXT:
-        raise CoverUploadError(415, "Only JPEG, PNG, WebP or GIF images are accepted.")
+        raise CoverUploadError(415, "Only JPEG, PNG or WebP images are accepted.")
 
     ctype = (content_type or "").split(";", 1)[0].strip().lower()
     if ctype not in _ALLOWED_MIME:

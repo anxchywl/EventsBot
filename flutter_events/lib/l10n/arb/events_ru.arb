@@ -8,7 +8,7 @@
   "gallery": "Галерея",
   "camera": "Камера",
   "coverPickFailed": "Не удалось открыть изображение. Попробуйте снова.",
-  "coverUnsupported": "Формат не поддерживается. Используйте JPEG, PNG, WebP или GIF.",
+  "coverUnsupported": "Формат не поддерживается. Используйте JPEG, PNG или WebP.",
   "coverUploadFailed": "Не удалось загрузить обложку. Повторите.",
   "events": "События",
   "title": "Название",

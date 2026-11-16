@@ -8,7 +8,7 @@
   "gallery": "Gallery",
   "camera": "Camera",
   "coverPickFailed": "Could not open the image. Please try again.",
-  "coverUnsupported": "Unsupported image. Use JPEG, PNG, WebP or GIF.",
+  "coverUnsupported": "Unsupported image. Use JPEG, PNG or WebP.",
   "coverUploadFailed": "Cover upload failed. Please retry.",
   "events": "Events",
   "title": "Title",

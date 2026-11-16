@@ -128,7 +128,6 @@ String? imageTypeOf(Uint8List bytes) {
       listEquals(bytes.sublist(at, at + magic.length), magic);
   if (starts(const [0xFF, 0xD8, 0xFF])) return 'jpg';
   if (starts(const [0x89, 0x50, 0x4E, 0x47])) return 'png';
-  if (starts(const [0x47, 0x49, 0x46])) return 'gif';
   if (starts(const [0x52, 0x49, 0x46, 0x46]) &&
       starts(const [0x57, 0x45, 0x42, 0x50], 8)) {
     return 'webp';

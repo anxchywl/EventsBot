@@ -151,7 +151,7 @@ abstract class EventsLocalizations {
   /// No description provided for @coverUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Unsupported image. Use JPEG, PNG, WebP or GIF.'**
+  /// **'Unsupported image. Use JPEG, PNG or WebP.'**
   String get coverUnsupported;
 
   /// No description provided for @coverUploadFailed.
