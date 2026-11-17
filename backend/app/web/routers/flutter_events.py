@@ -32,6 +32,7 @@ from app.services.event_sync import (
     enqueue_event_sync,
 )
 from app.services import analytics_dashboard as analytics_service
+from app.services.image_processing import run_image_work
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
@@ -230,7 +231,7 @@ async def upload_cover(
 
     try:
         # pillow work belongs off the event loop
-        clean = await asyncio.to_thread(
+        clean = await run_image_work(
             validate_cover_bytes, raw, file.filename, file.content_type
         )
     except CoverUploadError as exc:

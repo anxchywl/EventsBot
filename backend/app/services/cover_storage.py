@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-import asyncio
 import io
 import logging
 import secrets
 
 from app.config import get_settings
 from app.db.redis import get_media_redis, get_redis
-from app.services.image_processing import _detect_image_format, process_image
+from app.services.image_processing import (
+    _detect_image_format,
+    process_image,
+    process_image_queued,
+)
 from app.web.telegram import get_web_bot
 
 logger = logging.getLogger(__name__)
@@ -143,8 +146,7 @@ async def revalidate_stored_cover(file_id: str) -> bool:
             return False
         buffer = io.BytesIO()
         await bot.download_file(file.file_path, destination=buffer)
-        await asyncio.to_thread(
-            process_image,
+        await process_image_queued(
             buffer.getvalue(),
             _STORAGE_MAX_PX,
             settings.media_max_upload_bytes,

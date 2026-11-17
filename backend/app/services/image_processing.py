@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import io
-import warnings
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
-from PIL import Image, UnidentifiedImageError
-from PIL.Image import DecompressionBombWarning, DecompressionBombError
+from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL.Image import DecompressionBombError, DecompressionBombWarning
 
 _ALLOWED_FORMATS = frozenset({"jpeg", "png", "webp"})
+MAX_PIXELS = 24_000_000
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+
+# one at a time, several large ones at once would not fit in the memory
+_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="images")
 
 
 def process_image(
@@ -26,46 +33,60 @@ def process_image(
     if output_format not in {"WEBP", "JPEG"}:
         raise ValueError("Unsupported output format")
 
-    # set before any Image.open() call — module-level so it applies globally
-    Image.MAX_IMAGE_PIXELS = 50_000_000
-
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", DecompressionBombWarning)
-            img = Image.open(io.BytesIO(data), formats=(image_format,))
-            img.load()
+        with Image.open(io.BytesIO(data), formats=(image_format,)) as source:
+            if source.width * source.height > MAX_PIXELS:
+                raise DecompressionBombError
+            # shrunk before anything copies it, a full photo takes a hundred megabytes
+            img = _flatten(ImageOps.exif_transpose(_shrink(source, max_px)))
 
-            if img.mode != "RGB":
-                bg = Image.new("RGB", img.size, (255, 255, 255))
-                if img.mode in ("RGBA", "LA", "PA"):
-                    alpha = img.convert("RGBA").split()[3]
-                    bg.paste(img.convert("RGB"), mask=alpha)
-                else:
-                    bg.paste(img.convert("RGB"))
-                img = bg
-
-            # new Image strips all EXIF, GPS, IPTC, XMP, and embedded metadata
-            clean = Image.new("RGB", img.size)
-            clean.paste(img)
-            img = clean
-
-            w, h = img.size
-            if w > max_px or h > max_px:
-                ratio = max_px / max(w, h)
-                img = img.resize((int(w * ratio), int(h * ratio)), Image.LANCZOS)
-
-            out = io.BytesIO()
-            if output_format == "WEBP":
-                img.save(out, format="WEBP", quality=88, method=4)
-            else:
-                # method is a webp-only encoder arg so it is omitted for jpeg
-                img.save(out, format="JPEG", quality=88, optimize=True)
-            return out.getvalue()
+        # exif, gps, xmp, profiles and comments end here
+        img.info.clear()
+        out = io.BytesIO()
+        if output_format == "WEBP":
+            img.save(out, format="WEBP", quality=88, method=4)
+        else:
+            # method is a webp-only encoder arg so it is omitted for jpeg
+            img.save(out, format="JPEG", quality=88, optimize=True)
+        return out.getvalue()
 
     except (DecompressionBombWarning, DecompressionBombError):
         raise ValueError("Image exceeds maximum pixel limit")
     except (UnidentifiedImageError, Exception):
         raise ValueError("Invalid or corrupt image")
+
+
+# off the event loop, the others wait their turn
+async def process_image_queued(
+    data: bytes,
+    max_px: int,
+    max_size_bytes: int = 5_000_000,
+    output_format: str = "WEBP",
+) -> bytes:
+    return await run_image_work(
+        process_image, data, max_px, max_size_bytes, output_format
+    )
+
+
+async def run_image_work[T](work: Callable[..., T], *args: object) -> T:
+    return await asyncio.get_running_loop().run_in_executor(_worker, work, *args)
+
+
+def _shrink(source: Image.Image, max_px: int) -> Image.Image:
+    # the resampling filter needs whole colours
+    img = source
+    if source.mode not in ("RGB", "RGBA", "L", "CMYK"):
+        img = source.convert("RGBA")
+    img.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+    return img
+
+
+def _flatten(img: Image.Image) -> Image.Image:
+    if img.mode != "RGBA":
+        return img.convert("RGB")
+    background = Image.new("RGB", img.size, (255, 255, 255))
+    background.paste(img, mask=img.getchannel("A"))
+    return background
 
 
 def _detect_image_format(data: bytes) -> str | None:

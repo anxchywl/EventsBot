@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db.redis import get_media_redis
 from app.db.session import get_session
 from app.services.events import get_event_by_public_token
-from app.services.image_processing import process_image
+from app.services.image_processing import process_image_queued
 from app.web.auth import MiniAppUser, get_real_ip, require_current_miniapp_user
 from app.web.limiter import check_rate_limit
 from app.web.routers.events import validate_public_token
@@ -69,7 +69,7 @@ async def event_cover(
         event.poster_file_id, "Cover", settings.media_max_upload_bytes
     )
     try:
-        webp = process_image(
+        webp = await process_image_queued(
             raw, max_px=800, max_size_bytes=settings.media_max_upload_bytes
         )
     except ValueError:
@@ -134,7 +134,7 @@ async def user_avatar(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Avatar fetch failed")
 
     try:
-        webp = process_image(
+        webp = await process_image_queued(
             raw, max_px=100, max_size_bytes=settings.media_max_upload_bytes
         )
     except ValueError:

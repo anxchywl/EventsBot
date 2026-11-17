@@ -15,7 +15,7 @@ from aiogram.utils.keyboard import ReplyKeyboardBuilder
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.services.image_processing import process_image
+from app.services.image_processing import process_image_queued
 from app.services.rate_limit import check_bot_rate_limit
 from app.services.events import (
     create_pending_event,
@@ -722,7 +722,7 @@ async def validate_poster_image(message: Message, bot: Bot, file_id: str) -> boo
             raise ValueError("File too large")
         buffer = LimitedBytesIO(settings.media_max_upload_bytes)
         await bot.download_file(file.file_path, destination=buffer)
-        process_image(
+        await process_image_queued(
             buffer.getvalue(),
             max_px=800,
             max_size_bytes=settings.media_max_upload_bytes,
