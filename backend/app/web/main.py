@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -8,6 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -43,6 +45,8 @@ from app.web.routers import (
 )
 from app.web.schemas import AuthRequest, AuthResponse
 
+
+logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).resolve().parents[3] / "frontend" / "static"
 
@@ -91,6 +95,20 @@ web_app.include_router(flutter_events_router)
 web_app.include_router(flutter_analytics_router)
 web_app.include_router(account_events_router)
 web_app.include_router(telegram_group_router)
+
+
+@web_app.exception_handler(PoolTimeout)
+async def database_busy(request: Request, exc: PoolTimeout) -> JSONResponse:
+    logger.warning("database_busy")
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Service temporarily unavailable."},
+        headers={"Retry-After": "5"},
+    )
+
+
+def _is_cover(path: str) -> bool:
+    return path.startswith("/api/events/") and path.endswith("/cover")
 
 
 # protect auth and realtime endpoints from burst traffic
@@ -189,8 +207,9 @@ async def rate_limit(request: Request, call_next):
                 "Too many streaming connections. Try again later.",
             )
 
-        # global burst guard (skip the session exchange endpoint — it has its own auth)
-        if path != "/api/auth/session":
+        # global burst guard (skip the session exchange endpoint — it has its own auth,
+        # and covers, which come without a token and have their own campus-sized limit)
+        if path != "/api/auth/session" and not _is_cover(path):
             if key.startswith("user:"):
                 burst = 180 if request.method not in {"GET", "HEAD", "OPTIONS"} else 600
             else:
