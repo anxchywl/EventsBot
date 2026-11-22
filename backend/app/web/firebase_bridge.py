@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
 from numer_identity import (
@@ -15,12 +15,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
+from app.models.account_event import ProcessedAccountEvent
 from app.models.identity import UserIdentity
 from app.models.user import User
 from app.services.telegram_account_links import advisory_lock, is_account_deleted
 
 NAME_MAX_LENGTH = 255
 EMAIL_MAX_LENGTH = 255
+# reads need no write each, the admin list shows the day only
+ACTIVE_EVERY = timedelta(minutes=5)
 
 verifier: FirebaseVerifier | None = None
 key_source: GoogleX509KeySource | None = None
@@ -143,7 +146,40 @@ async def _create_user(
     return user
 
 
+async def _recently_active(
+    session: AsyncSession, claims: FirebaseClaims
+) -> User | None:
+    return await session.scalar(
+        select(User)
+        .join(UserIdentity, UserIdentity.user_id == User.id)
+        .where(
+            UserIdentity.provider_issuer == claims.issuer,
+            UserIdentity.provider_subject == claims.uid,
+            User.last_active_at > datetime.now(UTC) - ACTIVE_EVERY,
+            ~select(ProcessedAccountEvent.id)
+            .where(ProcessedAccountEvent.id == f"deleted_{claims.uid}")
+            .exists(),
+        )
+    )
+
+
 async def resolve_firebase_user(
+    session: AsyncSession, claims: FirebaseClaims, settings: Settings
+) -> User:
+    user = await _recently_active(session, claims)
+    if user is None:
+        user = await _provision_user(session, claims, settings)
+    # unmapped on purpose so the token role is never written to users.role
+    setattr(
+        user,
+        "effective_role",
+        "admin" if settings.firebase_admin_role in claims.roles else "user",
+    )
+    setattr(user, "firebase_claims", claims)
+    return user
+
+
+async def _provision_user(
     session: AsyncSession, claims: FirebaseClaims, settings: Settings
 ) -> User:
     await advisory_lock(session, f"firebase:{claims.issuer}:{claims.uid}")
@@ -158,13 +194,6 @@ async def resolve_firebase_user(
         user = await _create_user(session, claims, email, university_email)
     user.last_active_at = datetime.now(UTC)
     await session.flush()
-    # unmapped on purpose so the token role is never written to users.role
-    setattr(
-        user,
-        "effective_role",
-        "admin" if settings.firebase_admin_role in claims.roles else "user",
-    )
-    setattr(user, "firebase_claims", claims)
     return user
 
 

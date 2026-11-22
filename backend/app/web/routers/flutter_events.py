@@ -17,6 +17,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import StreamingResponse
+from pydantic import TypeAdapter
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -32,6 +33,7 @@ from app.services.event_sync import (
     enqueue_event_sync,
 )
 from app.services import analytics_dashboard as analytics_service
+from app.services import approved_events
 from app.services.image_processing import run_image_work
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
@@ -207,6 +209,9 @@ def _serialize_event(event: Event) -> FlutterEventItem:
     )
 
 
+_event_list = TypeAdapter(list[FlutterEventItem])
+
+
 # sole trust boundary for flutter cover uploads
 @router.post("/cover")
 async def upload_cover(
@@ -337,13 +342,42 @@ async def list_events(
     offset: int = Query(default=0, ge=0, le=10_000),
     user: User = Depends(require_flutter_user),
     session: AsyncSession = Depends(get_session),
-) -> list[FlutterEventItem]:
+) -> Response:
+    if search:
+        return _json_page(
+            await _approved_page(session, search, category_slug, limit, offset)
+        )
+    # the page is the same for every student, so one request builds it for all
+    key = (category_slug, limit, offset)
+    version = await approved_events.approved_events_version(session)
+    page = approved_events.cached_page(version, key)
+    if page is None:
+        await session.commit()
+        async with approved_events.building:
+            page = approved_events.cached_page(version, key)
+            if page is None:
+                page = await _approved_page(session, None, category_slug, limit, offset)
+                approved_events.keep_page(version, key, page)
+    return _json_page(page)
+
+
+def _json_page(page: bytes) -> Response:
+    return Response(page, media_type="application/json")
+
+
+async def _approved_page(
+    session: AsyncSession,
+    search: str | None,
+    category_slug: str | None,
+    limit: int,
+    offset: int,
+) -> bytes:
     stmt = (
         select(Event)
         .join(Event.category)
         .where(Event.status == EventStatus.APPROVED.value)
         .options(selectinload(Event.category))
-        .order_by(Event.event_date.asc(), Event.event_time.asc())
+        .order_by(Event.event_date.asc(), Event.event_time.asc(), Event.id.asc())
     )
 
     if search:
@@ -362,7 +396,9 @@ async def list_events(
     stmt = stmt.offset(offset).limit(limit)
 
     result = await session.execute(stmt)
-    return [_serialize_event(event) for event in result.scalars().all()]
+    return _event_list.dump_json(
+        [_serialize_event(event) for event in result.scalars()]
+    )
 
 
 @router.get("/my", response_model=list[FlutterEventItem])
