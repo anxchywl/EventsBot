@@ -9,6 +9,9 @@ import '../../core/cache_store.dart';
 import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/analytics_model.dart';
+import 'analytics_skeletons.dart';
+
+const _waitingEvents = 6;
 
 /// Result of the event-picker sheet. A null [event] means "All events" (clear
 /// the event filter); a non-null selection scopes analytics to that event.
@@ -281,7 +284,19 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
 
   Widget _buildList() {
     if (_loading) {
-      return const NumerSkeleton();
+      return ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        children: [
+          _AllEventsTile(
+            selected: widget.selectedId == null,
+            onTap: () =>
+                Navigator.of(context).pop(const EventPickerResult(null)),
+          ),
+          for (var row = 0; row < _waitingEvents; row++)
+            const EventOptionSkeleton(),
+        ],
+      );
     }
     if (_error != null) {
       return Padding(
@@ -336,16 +351,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
         final itemIndex = index - 1;
         if (itemIndex >= _items.length) {
           // trailing loader while the next page streams in
-          return const Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
-            child: Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          );
+          return const EventOptionSkeleton();
         }
         final event = _items[itemIndex];
         final isSelected = event.id == widget.selectedId;

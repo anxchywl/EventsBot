@@ -20,6 +20,7 @@ import 'analytics_event_picker.dart';
 import 'analytics_period.dart';
 import 'analytics_period_picker.dart';
 import 'analytics_ranking_sheet.dart';
+import 'analytics_skeletons.dart';
 
 /// Coordinator analytics dashboard.
 ///
@@ -291,7 +292,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
     required Object Function(T value) encode,
     T Function(Object json)? decode,
     String? persistKey,
-    int skeletonLines = 3,
+    required Widget skeleton,
   }) {
     return _AnalyticsPanel<T>(
       key: ValueKey(keyId),
@@ -306,7 +307,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
       scrollingListenable: _scrolling,
       onResult: _onPanelResult,
       centerTitle: true,
-      skeletonLines: skeletonLines,
+      skeleton: skeleton,
     );
   }
 
@@ -368,7 +369,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                         ),
                         persistKey: _persistId('summary'),
                         builder: (s) => _SummaryBody(summary: s),
-                        skeletonLines: 4,
+                        skeleton: const SummarySkeleton(),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.lg),
@@ -382,7 +383,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                             fetchEventModerationDetail(_selectedEvent!.id),
                         encode: (m) => m.toJson(),
                         builder: (m) => _EventModerationDetailBody(data: m),
-                        skeletonLines: 6,
+                        skeleton: const ModerationHistorySkeleton(),
                       )
                     else
                       _panel<AnalyticsModeration>(
@@ -398,7 +399,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                         persistKey: _persistId('moderation'),
                         builder: (m) =>
                             _ModerationBody(data: m, eventPinned: false),
-                        skeletonLines: 5,
+                        skeleton: const ModerationSkeleton(),
                       ),
                     const SizedBox(height: AppSpacing.lg),
                     _panel<AnalyticsEngagement>(
@@ -416,7 +417,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                       ),
                       persistKey: _persistId('engagement'),
                       builder: (e) => _EngagementBody(data: e),
-                      skeletonLines: 4,
+                      skeleton: const EngagementSkeleton(),
                     ),
                     // cross-event ranking is meaningless for a single pinned event
                     if (!_eventPinned) ...[
@@ -439,7 +440,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                         persistKey: _persistId('ranking_top_views'),
                         builder: (rows) =>
                             _TopViewedBody(rows: rows, filters: filters),
-                        skeletonLines: 3,
+                        skeleton: const RankingSkeleton(),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.lg),
@@ -459,7 +460,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                         showRankings: !_eventPinned,
                         eventId: _eventPinned ? _selectedEvent!.id : null,
                       ),
-                      skeletonLines: 5,
+                      skeleton: RatingsSkeleton(hasRanking: !_eventPinned),
                     ),
                     // per-category / per-organizer breakdowns are cross-event and hidden
                     // while a single event is pinned
@@ -480,7 +481,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                         ],
                         persistKey: _persistId('categories'),
                         builder: (rows) => _CategoriesBody(rows: rows),
-                        skeletonLines: 4,
+                        skeleton: const BreakdownSkeleton(),
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       _panel<List<AnalyticsOrganizer>>(
@@ -500,7 +501,7 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
                         persistKey: _persistId('organizers'),
                         builder: (rows) =>
                             _OrganizersBody(rows: rows, filters: filters),
-                        skeletonLines: 4,
+                        skeleton: const BreakdownSkeleton(),
                       ),
                     ],
                     const SizedBox.shrink(),
@@ -698,7 +699,7 @@ class _AnalyticsPanel<T> extends StatefulWidget {
     this.persistKey,
     this.onResult,
     this.centerTitle = false,
-    this.skeletonLines = 3,
+    required this.skeleton,
     super.key,
   });
 
@@ -730,7 +731,7 @@ class _AnalyticsPanel<T> extends StatefulWidget {
 
   final ValueListenable<bool> scrollingListenable;
   final bool centerTitle;
-  final int skeletonLines;
+  final Widget skeleton;
 
   @override
   State<_AnalyticsPanel<T>> createState() => _AnalyticsPanelState<T>();
@@ -909,12 +910,7 @@ class _AnalyticsPanelState<T> extends State<_AnalyticsPanel<T>>
     return _PanelCard(
       title: widget.title,
       centerTitle: widget.centerTitle,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        switchInCurve: Curves.easeOut,
-        switchOutCurve: Curves.easeIn,
-        child: _buildBody(),
-      ),
+      child: NumerStepMorph(child: _buildBody()),
     );
   }
 
@@ -930,7 +926,7 @@ class _AnalyticsPanelState<T> extends State<_AnalyticsPanel<T>>
     if (_loading) {
       return KeyedSubtree(
         key: const ValueKey('skeleton'),
-        child: _PanelSkeleton(lines: widget.skeletonLines),
+        child: widget.skeleton,
       );
     }
     if (_error != null) {
@@ -952,7 +948,7 @@ class _AnalyticsPanelState<T> extends State<_AnalyticsPanel<T>>
   bool get wantKeepAlive => true;
 }
 
-// ── Shared chrome: card, skeleton, error, empty ──────────────────────────────
+// ── Shared chrome: card, error, empty ──────────────────────────────
 
 class _PanelCard extends StatelessWidget {
   const _PanelCard({
@@ -990,60 +986,6 @@ class _PanelCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           child,
         ],
-      ),
-    );
-  }
-}
-
-class _PanelSkeleton extends StatefulWidget {
-  const _PanelSkeleton({required this.lines});
-
-  final int lines;
-
-  @override
-  State<_PanelSkeleton> createState() => _PanelSkeletonState();
-}
-
-class _PanelSkeletonState extends State<_PanelSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.45, end: 0.9).animate(_controller),
-      child: Column(
-        children: [
-          for (var i = 0; i < widget.lines; i++) ...[
-            Row(
-              children: [
-                Expanded(flex: 3, child: _bar(height: 12)),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: _bar(height: 12)),
-              ],
-            ),
-            if (i != widget.lines - 1) const SizedBox(height: AppSpacing.md),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _bar({required double height}) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: AppColors.of(context).lightGrey,
-        borderRadius: BorderRadius.circular(999),
       ),
     );
   }
@@ -1484,6 +1426,8 @@ class _ModerationTimelineEntry extends StatelessWidget {
 
 // ── Reviews bottom sheet ─────────────────────────────────────────────────────
 
+const _waitingReviews = 4;
+
 class _ReviewsSheet extends StatefulWidget {
   const _ReviewsSheet({required this.eventId});
 
@@ -1577,7 +1521,16 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
 
   Widget _buildBody(ScrollController scrollController) {
     if (_loading && _items.isEmpty) {
-      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
+      return ListView(
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        children: List.filled(_waitingReviews, const ReviewCardSkeleton()),
+      );
     }
     if (_error != null && _items.isEmpty) {
       return Center(
@@ -1654,12 +1607,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
               );
             }
             if (_loading) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              );
+              return const ReviewCardSkeleton();
             }
             return const SizedBox.shrink();
           }

@@ -2,6 +2,9 @@ import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/events_strings.dart';
+import 'analytics_skeletons.dart';
+
+const _waitingRows = 6;
 
 /// One option in a capped selection sheet.
 class SelectionOption<T> {
@@ -227,7 +230,11 @@ class _RankingSheetState extends State<_RankingSheet> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const NumerSkeleton();
+      return ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+        children: List.filled(_waitingRows, const RankTileSkeleton()),
+      );
     }
     if (_error != null) {
       return Padding(
@@ -270,16 +277,7 @@ class _RankingSheetState extends State<_RankingSheet> {
       itemCount: _items.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index >= _items.length) {
-          return const Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
-            child: Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          );
+          return const RankTileSkeleton();
         }
         return _RankTile(rank: index + 1, row: _items[index]);
       },

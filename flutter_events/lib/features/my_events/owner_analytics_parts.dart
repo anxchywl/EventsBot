@@ -8,81 +8,76 @@ class _OwnerStat {
   final int span;
 }
 
-class _OwnerAnalyticsSkeleton extends StatefulWidget {
+// the three cards of the page, their titles are always the same
+class _OwnerAnalyticsSkeleton extends StatelessWidget {
   const _OwnerAnalyticsSkeleton();
 
   @override
-  State<_OwnerAnalyticsSkeleton> createState() =>
-      _OwnerAnalyticsSkeletonState();
+  Widget build(BuildContext context) {
+    final strings = EventsL10n.current;
+    return Column(
+      spacing: AppSpacing.lg,
+      children: [
+        _card(
+          context,
+          strings.moderationHealth,
+          const ModerationHistorySkeleton(canBeWide: false),
+        ),
+        _card(
+          context,
+          strings.engagement,
+          const EngagementSkeleton(canBeWide: false),
+        ),
+        _card(context, strings.ratings, const _OwnerRatingsSkeleton()),
+      ],
+    );
+  }
+
+  Widget _card(BuildContext context, String title, Widget content) => AppCard(
+    padding: const EdgeInsets.all(AppSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.md,
+      children: [
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: AppTextStyles.of(context).titleMedium,
+        ),
+        content,
+      ],
+    ),
+  );
 }
 
-class _OwnerAnalyticsSkeletonState extends State<_OwnerAnalyticsSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _OwnerRatingsSkeleton extends StatelessWidget {
+  const _OwnerRatingsSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.45, end: 0.9).animate(_controller),
+    final styles = AppTextStyles.of(context);
+    return NumerSkeletonShape(
       child: Column(
         children: [
-          _card(rows: 2),
-          const SizedBox(height: AppSpacing.lg),
-          _card(rows: 3),
-          const SizedBox(height: AppSpacing.lg),
-          _card(rows: 2),
-        ],
-      ),
-    );
-  }
-
-  Widget _card({required int rows}) {
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        children: [
-          FractionallySizedBox(widthFactor: 0.42, child: _bar(height: 14)),
+          NumerSkeletonLine(styles.titleLarge, width: 72),
+          const SizedBox(height: AppSpacing.xs),
+          NumerSkeletonLine(styles.bodySmall, width: 64),
           const SizedBox(height: AppSpacing.md),
-          for (var index = 0; index < rows; index++) ...[
-            Row(
-              children: [
-                Expanded(child: _block()),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: _block()),
-              ],
+          for (var score = 0; score < 5; score++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  NumerSkeletonLine(
+                    DefaultTextStyle.of(context).style,
+                    width: 16,
+                  ),
+                  const Expanded(child: NumerSkeletonBox(height: 6)),
+                ],
+              ),
             ),
-            if (index != rows - 1) const SizedBox(height: AppSpacing.sm),
-          ],
         ],
-      ),
-    );
-  }
-
-  Widget _block() {
-    return Container(
-      height: 72,
-      decoration: BoxDecoration(
-        color: AppColors.of(context).fieldBackground,
-        borderRadius: AppSpacing.borderRadiusMd,
-      ),
-    );
-  }
-
-  Widget _bar({required double height}) {
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: AppColors.of(context).lightGrey,
-        borderRadius: BorderRadius.circular(999),
       ),
     );
   }

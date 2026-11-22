@@ -10,6 +10,7 @@ import '../../models/event_model.dart';
 import '../events/event_card.dart';
 import '../events/moderation_screen.dart';
 import '../shared/stale_banner.dart';
+import 'request_list_skeleton.dart';
 
 /// University Coordinator dashboard: every incoming request awaiting a decision,
 /// with work filters by club (organizer) and by date.
@@ -228,7 +229,15 @@ class _CoordinatorDashboardScreenState
               ),
             ),
           ],
-          body: _buildBody(context),
+          body: AnimatedSwitcher(
+            duration: NumerMotion.of(context, NumerMotion.base),
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: KeyedSubtree(
+              key: ValueKey(_loading),
+              child: _buildBody(context),
+            ),
+          ),
         ),
       ),
     );
@@ -236,7 +245,7 @@ class _CoordinatorDashboardScreenState
 
   Widget _buildBody(BuildContext context) {
     if (_loading) {
-      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
+      return const RequestListSkeleton();
     }
 
     if (_error != null) {
