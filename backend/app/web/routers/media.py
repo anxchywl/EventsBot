@@ -21,7 +21,7 @@ from app.web.telegram import get_web_bot
 router = APIRouter(prefix="/api/events", tags=["miniapp-media"])
 
 # a whole campus can share one address, only a cover that is not cached costs much
-_COVERS_PER_MINUTE = 3000
+_COVERS_PER_MINUTE = 6000
 _NEW_COVERS_PER_MINUTE = 120
 
 _preparing: dict[str, asyncio.Task[bytes]] = {}

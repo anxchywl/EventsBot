@@ -73,7 +73,7 @@ def test_students_who_open_a_new_cover_together_share_one_download(limits, monke
     assert later.media_type == "image/webp"
     assert later.headers["content-length"] == str(len(later.body))
     # a cached cover counts only against the wide limit
-    assert limits == [("cover_media", 3000)]
+    assert limits == [("cover_media", 6000)]
     session.close.assert_awaited()
 
 

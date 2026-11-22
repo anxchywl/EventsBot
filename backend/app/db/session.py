@@ -14,7 +14,7 @@ engine = create_async_engine(
     pool_size=15,
     max_overflow=0,
     # below the 10 s the app waits, so no work is done for a request it gave up
-    pool_timeout=5,
+    pool_timeout=8,
 )
 
 # builds sessions used by handlers and services
