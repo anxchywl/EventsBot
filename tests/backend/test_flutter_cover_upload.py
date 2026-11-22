@@ -108,6 +108,12 @@ class ValidateCoverBytesTest(unittest.TestCase):
     def test_bad_magic_bytes_rejected_415(self):
         self._assert_status(b"NOT-AN-IMAGE" * 8, "photo.jpg", "image/jpeg", 415)
 
+    def test_gif_rejected_415(self):
+        buf = io.BytesIO()
+        Image.new("RGB", (16, 16), (30, 30, 200)).save(buf, "GIF")
+        self._assert_status(buf.getvalue(), "photo.gif", "image/gif", 415)
+        self._assert_status(buf.getvalue(), "photo.png", "image/png", 415)
+
     def test_spoofed_mime_and_extension_rejected_415(self):
         self._assert_status(_jpeg_bytes(), "photo.png", "image/png", 415)
 

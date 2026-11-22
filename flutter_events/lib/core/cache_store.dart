@@ -9,6 +9,7 @@ import '../models/event_model.dart';
 import 'api_client.dart';
 import 'auth_store.dart';
 import 'event_reminders.dart';
+import 'exceptions.dart';
 import 'realtime_updates.dart';
 
 /// Named cache lifetimes. Every per-endpoint policy is expressed here so the
@@ -54,6 +55,7 @@ class CacheStore {
 
   static const String _kSchemaKey = 'cache_schema_version';
   static const String _kPrefix = 'cache_';
+  static const String _kOwnerKey = 'cache_owner';
 
   static late SharedPreferences _prefs;
 
@@ -84,6 +86,13 @@ class CacheStore {
     AnalyticsSelectionCache.instance.clear();
     await _clearPrefs();
     await _prefs.setInt(_kSchemaKey, _kSchemaVersion);
+  }
+
+  // the saved events outlive the process, so whose they are is saved with them
+  static Future<void> claim(String owner) async {
+    if (_prefs.getString(_kOwnerKey) == owner) return;
+    await clearAll();
+    await _prefs.setString(_kOwnerKey, owner);
   }
 
   static Future<void> _clearPrefs() async {
@@ -234,10 +243,13 @@ class EventCache extends ChangeNotifier {
   }
 
   Future<void> _patchFromRealtime(int id, String? status) async {
+    final generation = CacheStore.generation;
     try {
       // Fetch only the affected event (de-duplicated) and patch it into the map;
       // every list containing it updates through the shared reference.
       await event(id, force: true);
+    } on NotFoundException {
+      if (generation == CacheStore.generation) _cancelKept(id);
     } catch (_) {
       // Offline / transient: leave the last known copy in place.
     }
@@ -265,6 +277,17 @@ class EventCache extends ChangeNotifier {
   List<EventModel>? peekPending({bool includeRejected = false}) =>
       _peekList(_pendingKey(includeRejected));
   EventModel? peekEvent(int id) => _events[id];
+
+  // the newest edit of a published event that is not decided yet
+  EventModel? peekEditOf(int eventId) {
+    EventModel? newest;
+    for (final event in _events.values) {
+      if (event.parentEventId != eventId || !event.isUndecided) continue;
+      if (newest == null || event.id > newest.id) newest = event;
+    }
+    return newest;
+  }
+
   List<CategoryModel>? peekCategories() => _categories;
 
   List<EventModel>? _peekList(String key) {
@@ -343,6 +366,8 @@ class EventCache extends ChangeNotifier {
         );
         _persistList(key);
         notifyListeners();
+        // only the whole list can miss an event
+        if (key == _kApproved) unawaited(_askForMissing(_lists[key]!.ids));
         return _peekList(key)!;
       } finally {
         _listInFlight.remove(key);
@@ -350,6 +375,29 @@ class EventCache extends ChangeNotifier {
     }();
     _listInFlight[key] = future;
     return future;
+  }
+
+  // a list without an event is no answer about it, so each one is asked for
+  Future<void> _askForMissing(List<int> listed) async {
+    final generation = CacheStore.generation;
+    final now = DateTime.now();
+    final missing = [
+      for (final MapEntry(key: id, value: kept) in _kept.entries)
+        if (!kept.isCancelled &&
+            kept.startsAt.isAfter(now) &&
+            !listed.contains(id))
+          id,
+    ];
+    for (final id in missing) {
+      try {
+        await event(id, force: true);
+      } on NotFoundException {
+        if (generation == CacheStore.generation) _cancelKept(id);
+      } catch (_) {
+        // no clear answer, the next list asks again
+      }
+      if (generation != CacheStore.generation) return;
+    }
   }
 
   /// Cache-first single event. The detail screen renders from the map instantly
@@ -378,6 +426,21 @@ class EventCache extends ChangeNotifier {
     }();
     _eventInFlight[id] = future;
     return future;
+  }
+
+  // an approved edit is gone, its event has what it said
+  Future<void> refreshEditOf(int eventId) async {
+    final edit = peekEditOf(eventId);
+    if (edit == null) return;
+    final generation = CacheStore.generation;
+    try {
+      await event(edit.id, force: true);
+    } on NotFoundException {
+      if (generation != CacheStore.generation) return;
+      _removeEvent(edit.id);
+      _persistAll();
+      notifyListeners();
+    }
   }
 
   /// Seed the map from an event handed in by a caller (e.g. the list row that
@@ -514,8 +577,15 @@ class EventCache extends ChangeNotifier {
   // ── Internal helpers ────────────────────────────────────────────────────
 
   void _absorb(Iterable<EventModel> events) {
-    events.forEach(_put);
+    final kept = _kept;
+    for (final event in events) {
+      _put(event, kept);
+    }
   }
+
+  Map<int, KeptEvent> get _kept => HostReminders.current?.kept ?? const {};
+
+  void _cancelKept(int id) => cancelEventReminder(id, _kept);
 
   void _markStale(String key) {
     final state = _lists[key];
@@ -537,13 +607,14 @@ class EventCache extends ChangeNotifier {
     }
   }
 
-  void _put(EventModel event) {
-    syncEventReminder(_events[event.id], event);
+  void _put(EventModel event, [Map<int, KeptEvent>? kept]) {
+    syncEventReminder(event, kept ?? _kept);
     _events[event.id] = event;
   }
 
   void _removeEvent(int id) {
-    syncEventReminder(_events.remove(id), null);
+    _events.remove(id);
+    _cancelKept(id);
     for (final state in _lists.values) {
       state.ids.remove(id);
     }

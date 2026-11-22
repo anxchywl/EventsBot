@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import secrets
+from datetime import time
 
 from fastapi import (
     APIRouter,
@@ -16,6 +17,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import StreamingResponse
+from pydantic import TypeAdapter
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -31,6 +33,8 @@ from app.services.event_sync import (
     enqueue_event_sync,
 )
 from app.services import analytics_dashboard as analytics_service
+from app.services import approved_events
+from app.services.image_processing import run_image_work
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
@@ -51,6 +55,8 @@ from app.services.events import (
     get_event_by_client_request_id,
     get_event_by_id,
     get_pending_events,
+    get_update_draft,
+    get_waiting_update_draft,
     normalize_event_location,
     update_event_status,
 )
@@ -199,7 +205,11 @@ def _serialize_event(event: Event) -> FlutterEventItem:
         registration_url=event.registration_url,
         moderation_note=event.moderation_note,
         submitted_at=event.created_at.isoformat() if event.created_at else "",
+        parent_event_id=event.parent_event_id,
     )
+
+
+_event_list = TypeAdapter(list[FlutterEventItem])
 
 
 # sole trust boundary for flutter cover uploads
@@ -226,7 +236,7 @@ async def upload_cover(
 
     try:
         # pillow work belongs off the event loop
-        clean = await asyncio.to_thread(
+        clean = await run_image_work(
             validate_cover_bytes, raw, file.filename, file.content_type
         )
     except CoverUploadError as exc:
@@ -332,13 +342,42 @@ async def list_events(
     offset: int = Query(default=0, ge=0, le=10_000),
     user: User = Depends(require_flutter_user),
     session: AsyncSession = Depends(get_session),
-) -> list[FlutterEventItem]:
+) -> Response:
+    if search:
+        return _json_page(
+            await _approved_page(session, search, category_slug, limit, offset)
+        )
+    # the page is the same for every student, so one request builds it for all
+    key = (category_slug, limit, offset)
+    version = await approved_events.approved_events_version(session)
+    page = approved_events.cached_page(version, key)
+    if page is None:
+        await session.commit()
+        async with approved_events.building:
+            page = approved_events.cached_page(version, key)
+            if page is None:
+                page = await _approved_page(session, None, category_slug, limit, offset)
+                approved_events.keep_page(version, key, page)
+    return _json_page(page)
+
+
+def _json_page(page: bytes) -> Response:
+    return Response(page, media_type="application/json")
+
+
+async def _approved_page(
+    session: AsyncSession,
+    search: str | None,
+    category_slug: str | None,
+    limit: int,
+    offset: int,
+) -> bytes:
     stmt = (
         select(Event)
         .join(Event.category)
         .where(Event.status == EventStatus.APPROVED.value)
         .options(selectinload(Event.category))
-        .order_by(Event.event_date.asc(), Event.event_time.asc())
+        .order_by(Event.event_date.asc(), Event.event_time.asc(), Event.id.asc())
     )
 
     if search:
@@ -357,7 +396,9 @@ async def list_events(
     stmt = stmt.offset(offset).limit(limit)
 
     result = await session.execute(stmt)
-    return [_serialize_event(event) for event in result.scalars().all()]
+    return _event_list.dump_json(
+        [_serialize_event(event) for event in result.scalars()]
+    )
 
 
 @router.get("/my", response_model=list[FlutterEventItem])
@@ -559,6 +600,47 @@ async def submit_event(
     return _serialize_event(created)
 
 
+_EDITED_FIELDS = (
+    "title",
+    "description",
+    "event_date",
+    "event_time",
+    "event_end_time",
+    "location",
+    "category_id",
+    "organizer_name",
+    "it_equipment",
+    "materials",
+    "registration_url",
+)
+
+
+# the shape the form sends, clients differ in the spaces around what is typed
+def _form_value(value: object) -> object:
+    if isinstance(value, time):
+        return value.strftime("%H:%M")
+    if isinstance(value, str):
+        lines = [" ".join(line.split()) for line in value.strip().splitlines()]
+        return "\n".join(lines) or None
+    return value
+
+
+# a field the form left as it was shown keeps what the waiting draft has
+def _keep_waiting_fields(
+    payload: FlutterEventResubmit, shown: Event, waiting: Event
+) -> FlutterEventResubmit:
+    kept = {}
+    for name in _EDITED_FIELDS:
+        sent = _form_value(getattr(payload, name))
+        is_untouched = shown.id != waiting.id and sent == _form_value(
+            getattr(shown, name)
+        )
+        if name not in payload.model_fields_set or is_untouched:
+            value = getattr(waiting, name)
+            kept[name] = _form_value(value) if isinstance(value, time) else value
+    return payload.model_copy(update=kept)
+
+
 # creator submits corrections or a moderated update to a published event
 @router.post("/{event_id}/resubmit", response_model=FlutterEventItem)
 async def resubmit_event(
@@ -600,7 +682,10 @@ async def resubmit_event(
                 "parent_event_id": event.id,
                 **payload.model_dump(
                     mode="json",
-                    exclude={"client_request_id"},
+                    # a retry of an older app has to match what it sent before
+                    exclude={"client_request_id"}
+                    if payload.base_event_id
+                    else {"client_request_id", "base_event_id"},
                 ),
             }
         )
@@ -631,6 +716,18 @@ async def resubmit_event(
         settings.flutter_event_submit_rate_window_seconds,
         "Too many event submissions. Please try again later.",
     )
+
+    shown = event
+    waiting: Event | None = None
+    if is_published_edit:
+        shown = (
+            await get_update_draft(session, event.id, payload.base_event_id) or event
+        )
+        waiting = await get_waiting_update_draft(session, event.id)
+        if waiting is None and shown.status == EventStatus.NEEDS_CHANGES.value:
+            waiting = shown
+        if waiting is not None:
+            payload = _keep_waiting_fields(payload, shown, waiting)
 
     event_date = payload.event_date or event.event_date
     event_time_value = payload.event_time or event.event_time.strftime("%H:%M")
@@ -665,7 +762,15 @@ async def resubmit_event(
         event_time=event_time,
         event_end_time=event_end_time,
         location=location,
-        exclude_event_ids={event.id},
+        exclude_event_ids={
+            related_id
+            for related_id in (
+                event.id,
+                event.parent_event_id,
+                waiting.id if waiting else None,
+            )
+            if related_id is not None
+        },
     )
     if conflict is not None:
         raise HTTPException(
@@ -685,7 +790,8 @@ async def resubmit_event(
         # the draft owns any freshly uploaded cover; when it reuses or drops the
         # parent's cover it carries no storage message, so the parent's image is
         # only retired if the draft is approved (see apply_moderation_transition)
-        poster_file_id = event.poster_file_id
+        cover_source = waiting or (event if event_is_deleted(shown) else shown)
+        poster_file_id = cover_source.poster_file_id
         poster_storage_message_id = None
         if payload.remove_cover:
             poster_file_id = None
@@ -695,6 +801,10 @@ async def resubmit_event(
                 user.id,
                 sent_covers,
             )
+        elif cover_source is not event:
+            # the image moves on, retiring its draft would delete it
+            poster_storage_message_id = cover_source.poster_storage_message_id
+            cover_source.poster_storage_message_id = None
 
         draft = await create_event_update_draft(
             session,
@@ -723,6 +833,7 @@ async def resubmit_event(
                 "poster_file_id": poster_file_id,
                 "poster_storage_message_id": poster_storage_message_id,
             },
+            replaces=waiting,
             orphaned_covers=orphaned_covers,
         )
         await _commit_with_cover_cleanup(session, sent_covers)

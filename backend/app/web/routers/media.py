@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+import asyncio
 from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.redis import get_media_redis
 from app.db.session import get_session
 from app.services.events import get_event_by_public_token
-from app.services.image_processing import process_image
+from app.services.image_processing import process_image_queued
 from app.web.auth import MiniAppUser, get_real_ip, require_current_miniapp_user
 from app.web.limiter import check_rate_limit
 from app.web.routers.events import validate_public_token
@@ -18,6 +19,12 @@ from app.web.telegram import get_web_bot
 
 
 router = APIRouter(prefix="/api/events", tags=["miniapp-media"])
+
+# a whole campus can share one address, only a cover that is not cached costs much
+_COVERS_PER_MINUTE = 6000
+_NEW_COVERS_PER_MINUTE = 120
+
+_preparing: dict[str, asyncio.Task[bytes]] = {}
 
 
 class _LimitedBytesIO(BytesIO):
@@ -38,10 +45,10 @@ async def event_cover(
     public_token: str,
     request: Request,
     session: AsyncSession = Depends(get_session),
-) -> StreamingResponse:
+) -> Response:
     await check_rate_limit(
         f"rate:ip:{get_real_ip(request)}:cover_media",
-        60,
+        _COVERS_PER_MINUTE,
         60,
         "Too many media requests. Try again later.",
     )
@@ -51,25 +58,44 @@ async def event_cover(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cover not found")
 
     settings = get_settings()
-    redis_key = f"media:cover:{event.poster_file_id}:cover"
+    file_id = event.poster_file_id
+    redis_key = f"media:cover:{file_id}:cover"
+    # telegram can take seconds, others need the connection meanwhile
+    await session.close()
 
     try:
-        cached = await get_media_redis().get(redis_key)
-        if cached is not None:
-            return _media_response(
-                cached,
-                max_age=settings.media_cover_cache_ttl,
-                immutable=True,
-                public=True,
-            )
+        cover = await get_media_redis().get(redis_key)
     except Exception:
-        pass
+        cover = None
+    if cover is None:
+        await check_rate_limit(
+            f"rate:ip:{get_real_ip(request)}:cover_new",
+            _NEW_COVERS_PER_MINUTE,
+            60,
+            "Too many media requests. Try again later.",
+        )
+        cover = await _prepare_once(file_id, redis_key)
 
-    raw = await _download_raw(
-        event.poster_file_id, "Cover", settings.media_max_upload_bytes
+    return _media_response(
+        cover, max_age=settings.media_cover_cache_ttl, immutable=True, public=True
     )
+
+
+# everybody who opens a new cover at the same time waits for one download
+async def _prepare_once(file_id: str, redis_key: str) -> bytes:
+    task = _preparing.get(redis_key)
+    if task is None:
+        task = asyncio.create_task(_prepare_cover(file_id, redis_key))
+        _preparing[redis_key] = task
+        task.add_done_callback(lambda _: _preparing.pop(redis_key, None))
+    return await asyncio.shield(task)
+
+
+async def _prepare_cover(file_id: str, redis_key: str) -> bytes:
+    settings = get_settings()
+    raw = await _download_raw(file_id, "Cover", settings.media_max_upload_bytes)
     try:
-        webp = process_image(
+        webp = await process_image_queued(
             raw, max_px=800, max_size_bytes=settings.media_max_upload_bytes
         )
     except ValueError:
@@ -79,10 +105,7 @@ async def event_cover(
         await get_media_redis().set(redis_key, webp, ex=settings.media_cover_cache_ttl)
     except Exception:
         pass
-
-    return _media_response(
-        webp, max_age=settings.media_cover_cache_ttl, immutable=True, public=True
-    )
+    return webp
 
 
 @router.get("/avatar/{telegram_id}")
@@ -91,7 +114,7 @@ async def user_avatar(
     request: Request,
     v: str = Query("", max_length=128),
     miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
-) -> StreamingResponse:
+) -> Response:
     await check_rate_limit(
         f"rate:ip:{get_real_ip(request)}:avatar_media",
         60,
@@ -134,7 +157,7 @@ async def user_avatar(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Avatar fetch failed")
 
     try:
-        webp = process_image(
+        webp = await process_image_queued(
             raw, max_px=100, max_size_bytes=settings.media_max_upload_bytes
         )
     except ValueError:
@@ -170,16 +193,15 @@ async def _download_raw(file_id: str, label: str, max_size_bytes: int) -> bytes:
 
 def _media_response(
     data: bytes, *, max_age: int, immutable: bool = False, public: bool = True
-) -> StreamingResponse:
+) -> Response:
     cache_control = f"{'public' if public else 'private'}, max-age={max_age}"
     if immutable:
         cache_control = f"{cache_control}, immutable"
-    return StreamingResponse(
-        BytesIO(data),
+    return Response(
+        data,
         media_type="image/webp",
         headers={
             "Cache-Control": cache_control,
-            "Content-Length": str(len(data)),
             "X-Content-Type-Options": "nosniff",
         },
     )

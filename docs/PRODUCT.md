@@ -51,6 +51,8 @@ Rules:
 - Events whose end time has passed cannot be approved.
 - Only approved, non-deleted events are public in the Mini App, direct detail routes, registration links, Telegram pages, and dashboards.
 - Editing an approved event creates a child draft. The published parent stays visible until an administrator approves the draft, then the draft is merged into the parent and retired.
+- A published event has one edit waiting for approval. In NUmer the pencil opens that edit, or the one sent back for changes, so a second edit contains the first and replaces it. An approved edit is part of the published event and a rejected one is left out, so then the form shows the published event.
+- The app names the draft its form showed in `base_event_id`. A field the form left untouched keeps the value of the draft that waits, the cover included. Without a `base_event_id`, as an older app sends it, the published event counts as what the form showed. An edit never conflicts with the time slot of its own event or draft.
 - Rejected or cancelled events are unpublished. Scheduled reminders are cancelled when an event is rejected, cancelled, or deleted.
 - Ordinary event deletion is a soft retirement that retains moderation, audit and analytics history. Deleting a NUmer-only account hard-deletes that account's unpublished submissions.
 - Concurrent moderator decisions are serialized. A stale second decision receives a conflict response and cannot overwrite the first result silently.
@@ -100,7 +102,8 @@ Rules:
 - The Mini App compares a database-backed sync version and listens for SSE updates.
 - Mini App SSE connections use short-lived, one-time stream tickets. Flutter's separate updates stream uses a bearer token in the authorization header.
 - Reconnect creates a new ticket and triggers normal refresh/version reconciliation, so missed or duplicate signals do not become the source of truth.
-- Flutter clears session-scoped private cache when identity changes or a session expires and refetches server-authoritative state after mutations.
+- Flutter clears session-scoped private cache when identity changes or a session expires and refetches server-authoritative state after mutations. In a host the saved events carry the account and role they belong to, so they survive a restart for that account only.
+- Flutter compares the events a host user goes to with every list and live update. A moved event is handed to the host again, and a cancelled, deleted or hidden one is marked as cancelled once the server says so for that event.
 
 ## Append-only records
 
@@ -114,7 +117,7 @@ Rules:
 | Case | Required outcome |
 | --- | --- |
 | Approval after event end | Reject the transition; the event stays unpublished. |
-| Edit approved event | Keep the published parent visible; moderate a separate child draft. |
+| Edit approved event | Keep the published parent visible; moderate a separate child draft that contains the one still waiting. |
 | Bot loses admin permissions | Record degraded permissions or deactivate the chat, retry safely, and expose the condition to admins. |
 | Dashboard message manually deleted | Recreate it, store the replacement ID, and attempt to pin it. |
 | Two administrators moderate one event | Serialize with the database lock; the stale action receives `409 Conflict`. |

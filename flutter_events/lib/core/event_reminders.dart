@@ -20,10 +20,36 @@ class EventReminder {
   final DateTime startsAt;
 }
 
+// what the host remembers of an event the person goes to
+@immutable
+class KeptEvent {
+  const KeptEvent({
+    required this.title,
+    required this.startsAt,
+    this.publicToken,
+    this.isCancelled = false,
+  });
+
+  final String title;
+  final DateTime startsAt;
+
+  // null when the host kept it before it stored tokens
+  final String? publicToken;
+  final bool isCancelled;
+}
+
 // the events the person goes to, past ones too; the host decides when to remind
 abstract interface class EventsReminders {
   bool isSet(int eventId);
+
+  // every event that is set, by its id
+  Map<int, KeptEvent> get kept;
+
+  // also takes back a cancellation
   Future<void> set(EventReminder reminder);
+
+  // the event does not take place, the person did not take the answer back
+  Future<void> markCancelled(int eventId);
   Future<void> clear(int eventId);
 }
 
@@ -50,28 +76,29 @@ EventReminder? eventReminderOf(EventModel event) {
   );
 }
 
-// keeps a set reminder in step with its event: gone or not approved clears it, a new start or title sets it again
-void syncEventReminder(EventModel? before, EventModel? after) {
-  final reminders = HostReminders.current;
-  final id = after?.id ?? before?.id;
-  if (reminders == null || id == null || !reminders.isSet(id)) return;
-  final reminder = after == null || !after.isApproved
-      ? null
-      : eventReminderOf(after);
-  if (reminder == null) {
-    unawaited(_quietly(reminders.clear(id)));
-    return;
-  }
-  if (before == null ||
-      (eventStartsAt(before) == reminder.startsAt &&
-          before.title == reminder.title)) {
-    return;
-  }
-  unawaited(_quietly(reminders.set(reminder)));
+// compares with what the host kept, the saved list may have been read anew
+void syncEventReminder(EventModel event, Map<int, KeptEvent> keptEvents) {
+  final kept = keptEvents[event.id];
+  if (kept == null) return;
+  if (!event.isApproved) return cancelEventReminder(event.id, keptEvents);
+  final reminder = eventReminderOf(event);
+  if (reminder == null || _isSame(kept, reminder)) return;
+  unawaited(_quietly(HostReminders.current?.set(reminder)));
+}
+
+bool _isSame(KeptEvent kept, EventReminder reminder) =>
+    !kept.isCancelled &&
+    kept.title == reminder.title &&
+    kept.publicToken == reminder.publicToken &&
+    kept.startsAt.isAtSameMomentAs(reminder.startsAt);
+
+void cancelEventReminder(int eventId, Map<int, KeptEvent> keptEvents) {
+  if (keptEvents[eventId]?.isCancelled ?? true) return;
+  unawaited(_quietly(HostReminders.current?.markCancelled(eventId)));
 }
 
 // the host owns the reminder, a failed sync must not break the event update
-Future<void> _quietly(Future<void> work) async {
+Future<void> _quietly(Future<void>? work) async {
   try {
     await work;
   } on Exception {

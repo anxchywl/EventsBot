@@ -35,6 +35,7 @@ class ResubmitAfterAdminTransitionTest(unittest.TestCase):
             id=42,
             creator_user_id=7,
             category_id=1,
+            moderation_note=None,
             status=status,
             parent_event_id=None,
             title="Robotics night",
@@ -117,6 +118,11 @@ class ResubmitAfterAdminTransitionTest(unittest.TestCase):
                 AsyncMock(return_value=None),
             ),
             patch.object(flutter_events, "check_rate_limit", AsyncMock()),
+            patch.object(
+                flutter_events,
+                "get_waiting_update_draft",
+                AsyncMock(return_value=None),
+            ),
             patch.object(
                 flutter_events,
                 "create_event_update_draft",

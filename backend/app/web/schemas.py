@@ -447,6 +447,8 @@ class FlutterEventItem(BaseModel):
     registration_url: str | None = None
     moderation_note: str | None = None
     submitted_at: str
+    # the published event an update draft belongs to
+    parent_event_id: int | None = None
 
 
 class FlutterEventCreate(BaseModel):
@@ -558,6 +560,8 @@ class FlutterEventResubmit(BaseModel):
     # remove_cover wins over cover_ref
     cover_ref: str | None = Field(default=None, max_length=256)
     remove_cover: bool = False
+    # the update draft the form was filled from, older apps know only the event
+    base_event_id: int | None = Field(default=None, ge=1)
 
     _normalize_single_line_fields = field_validator(
         "title", "location", "organizer_name", mode="before"

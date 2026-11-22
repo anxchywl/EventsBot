@@ -10,6 +10,11 @@ settings = get_settings()
 engine = create_async_engine(
     settings.database_url,
     pool_pre_ping=True,
+    # kept open, extra connections would be reopened for every burst
+    pool_size=15,
+    max_overflow=0,
+    # below the 10 s the app waits, so no work is done for a request it gave up
+    pool_timeout=8,
 )
 
 # builds sessions used by handlers and services

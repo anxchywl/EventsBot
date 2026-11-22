@@ -35,7 +35,7 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get coverUnsupported =>
-      'Формат не поддерживается. Используйте JPEG, PNG, WebP или GIF.';
+      'Формат не поддерживается. Используйте JPEG, PNG или WebP.';
 
   @override
   String get coverUploadFailed => 'Не удалось загрузить обложку. Повторите.';

@@ -10,34 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'events_test_support.dart';
 import 'fake_host.dart';
-
-class FakeReminders extends ChangeNotifier implements EventsReminders {
-  final Map<int, EventReminder> stored = {};
-  final List<EventReminder> sets = [];
-  final List<int> cleared = [];
-  bool failSet = false;
-
-  @override
-  bool isSet(int eventId) => stored.containsKey(eventId);
-
-  @override
-  Future<void> set(EventReminder reminder) async {
-    if (failSet) throw Exception('store full');
-    sets.add(reminder);
-    stored[reminder.eventId] = reminder;
-  }
-
-  void removeElsewhere(int eventId) {
-    stored.remove(eventId);
-    notifyListeners();
-  }
-
-  @override
-  Future<void> clear(int eventId) async {
-    stored.remove(eventId);
-    cleared.add(eventId);
-  }
-}
+import 'fake_reminders.dart';
 
 Future<void> _pumpDetail(
   WidgetTester tester,
@@ -297,37 +270,43 @@ void main() {
       reminders.sets.clear();
     });
 
-    test('a cancel clears the reminder', () async {
+    test('a cancel marks the event cancelled', () async {
       await EventCache.instance.cancel(1);
       await pumpEventQueue();
-      expect(reminders.cleared, [1]);
+      expect(reminders.cancelled, [1]);
+      expect(reminders.cleared, isEmpty);
     });
 
-    test('a delete clears the reminder', () async {
+    test('a delete marks the event cancelled', () async {
       await EventCache.instance.delete(1);
       await pumpEventQueue();
-      expect(reminders.cleared, [1]);
+      expect(reminders.cancelled, [1]);
+      expect(reminders.cleared, isEmpty);
     });
 
-    test('a patch that is no longer approved clears the reminder', () async {
-      served = eventJson(status: 'needs_changes');
-      await EventCache.instance.event(1, force: true);
-      await pumpEventQueue();
-      expect(reminders.cleared, [1]);
-    });
+    test(
+      'a patch that is no longer approved marks the event cancelled',
+      () async {
+        served = eventJson(status: 'needs_changes');
+        await EventCache.instance.event(1, force: true);
+        await pumpEventQueue();
+        expect(reminders.cancelled, [1]);
+        expect(reminders.cleared, isEmpty);
+      },
+    );
 
     test('a new start sets the reminder again', () async {
       served = eventJson(time: '19:30');
       await EventCache.instance.event(1, force: true);
       await pumpEventQueue();
-      expect(reminders.cleared, isEmpty);
+      expect(reminders.cancelled, isEmpty);
       expect(reminders.sets.single.startsAt, DateTime.utc(2099, 5, 1, 14, 30));
     });
 
     test('an unchanged event leaves the reminder alone', () async {
       await EventCache.instance.event(1, force: true);
       await pumpEventQueue();
-      expect(reminders.cleared, isEmpty);
+      expect(reminders.cancelled, isEmpty);
       expect(reminders.sets, isEmpty);
     });
 
@@ -336,7 +315,7 @@ void main() {
       served = eventJson(status: 'cancelled');
       await EventCache.instance.event(1, force: true);
       await pumpEventQueue();
-      expect(reminders.cleared, isEmpty);
+      expect(reminders.cancelled, isEmpty);
     });
   });
 }

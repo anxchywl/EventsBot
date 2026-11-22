@@ -33,8 +33,7 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get coverPickFailed => 'Could not open the image. Please try again.';
 
   @override
-  String get coverUnsupported =>
-      'Unsupported image. Use JPEG, PNG, WebP or GIF.';
+  String get coverUnsupported => 'Unsupported image. Use JPEG, PNG or WebP.';
 
   @override
   String get coverUploadFailed => 'Cover upload failed. Please retry.';

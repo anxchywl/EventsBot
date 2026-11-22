@@ -99,7 +99,12 @@ FakeRoute eventsRoute(
   return (request) async {
     final path = request.url.path;
     if (path == '/api/flutter/auth/session') return profile(role);
-    if (path == '/api/flutter/events') return jsonResponse(approved);
+    if (path == '/api/flutter/events') {
+      return jsonResponse([
+        for (final event in approved)
+          if (event['status'] == 'approved') event,
+      ]);
+    }
     if (path == '/api/flutter/events/categories') {
       return jsonResponse([
         {'id': 1, 'name': 'Tech', 'slug': 'tech'},
@@ -110,7 +115,9 @@ FakeRoute eventsRoute(
     if (detail != null) {
       final id = int.parse(detail[1]!);
       final event = approved.where((event) => event['id'] == id).firstOrNull;
-      if (event != null) return jsonResponse(event);
+      return event == null
+          ? jsonResponse({'detail': 'Event not found'}, 404)
+          : jsonResponse(event);
     }
     return jsonResponse([]);
   };

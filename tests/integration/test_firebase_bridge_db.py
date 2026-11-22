@@ -94,6 +94,36 @@ async def test_concurrent_first_requests_provision_one_user():
 
 
 @pytest.mark.anyio
+async def test_a_recent_student_is_read_without_a_lock_or_a_write(
+    db_session, monkeypatch
+):
+    locks = []
+    lock = firebase_bridge.advisory_lock
+
+    async def counted(session, key):
+        locks.append(key)
+        await lock(session, key)
+
+    monkeypatch.setattr(firebase_bridge, "advisory_lock", counted)
+    async with db_session() as session:
+        token = _bearer("recent-uid")
+        first = await firebase_bridge.try_firebase_user(token, session)
+        seen, taken = first.last_active_at, len(locks)
+        again = await firebase_bridge.try_firebase_user(token, session)
+        assert (again.id, again.last_active_at, len(locks)) == (first.id, seen, taken)
+
+        first.last_active_at = seen - firebase_bridge.ACTIVE_EVERY
+        await session.flush()
+        later = await firebase_bridge.try_firebase_user(token, session)
+        assert later.last_active_at > seen
+
+        session.add(ProcessedAccountEvent(id="deleted_recent-uid"))
+        await session.flush()
+        with pytest.raises(HTTPException):
+            await firebase_bridge.try_firebase_user(token, session)
+
+
+@pytest.mark.anyio
 async def test_same_uid_under_another_issuer_is_another_user(db_session):
     async with db_session() as session:
         first = await firebase_bridge.try_firebase_user(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:events_feature/core/auth_store.dart';
+import 'package:events_feature/core/cache_store.dart';
 import 'package:events_feature/core/campus_time.dart';
 import 'package:events_feature/core/event_draft_store.dart';
 import 'package:events_feature/features/my_events/my_event_sheet.dart';
@@ -292,6 +293,82 @@ void main() {
     expect(body['category_id'], 1);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+  });
+
+  group('an edit of a published event', () {
+    final published = eventJson();
+    Map<String, dynamic> edit(String status) => {
+      ...eventJson(id: 2, token: 'token-2', title: 'Robotics day'),
+      'status': status,
+      'parent_event_id': 1,
+    };
+
+    // what my events holds when the sheet opens
+    Future<_Sent> openWith(
+      WidgetTester tester,
+      List<Map<String, dynamic>> mine, {
+      List<Map<String, dynamic>>? served,
+    }) async {
+      final sent = _serve(served ?? mine);
+      for (final event in mine) {
+        EventCache.instance.seed(EventModel.fromJson(event));
+      }
+      await _mine(tester, published);
+      await _tap(tester, _action(Icons.edit_outlined));
+      return sent;
+    }
+
+    Future<void> send(WidgetTester tester) async {
+      await _tap(tester, _action(Icons.arrow_forward_rounded));
+      await _tap(tester, _action(Icons.arrow_forward_rounded));
+      await _tap(tester, _action(Icons.check_rounded));
+    }
+
+    for (final status in ['pending', 'resubmitted']) {
+      testWidgets('that is $status opens again and is replaced', (
+        tester,
+      ) async {
+        final sent = await openWith(tester, [published, edit(status)]);
+        expect(find.text('Robotics day'), findsOneWidget);
+        await send(tester);
+        expect(sent.single.$1, 'POST /api/flutter/events/1/resubmit');
+        expect(sent.single.$2['title'], 'Robotics day');
+        expect(sent.single.$2['base_event_id'], 2);
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('that was sent back is corrected itself', (tester) async {
+      final sent = await openWith(tester, [published, edit('needs_changes')]);
+      expect(find.text('Robotics day'), findsOneWidget);
+      await send(tester);
+      expect(sent.single.$1, 'POST /api/flutter/events/2/resubmit');
+      expect(sent.single.$2.containsKey('base_event_id'), isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('that was refused leaves the published one', (tester) async {
+      final sent = await openWith(tester, [published, edit('rejected')]);
+      expect(find.text('Robotics night'), findsOneWidget);
+      await send(tester);
+      expect(sent.single.$1, 'POST /api/flutter/events/1/resubmit');
+      expect(sent.single.$2.containsKey('base_event_id'), isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('that was decided unseen is asked for first', (tester) async {
+      await openWith(
+        tester,
+        [published, edit('pending')],
+        served: [
+          {...published, 'title': 'Robotics day, approved'},
+        ],
+      );
+      expect(find.text('Robotics day, approved'), findsOneWidget);
+    });
   });
 
   testWidgets('a draft of an edit is dropped once the event changed', (

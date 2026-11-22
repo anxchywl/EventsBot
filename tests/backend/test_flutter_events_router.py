@@ -339,7 +339,10 @@ class EventMutationInvariantTest(unittest.TestCase):
         fingerprint = fe.event_submission_fingerprint(
             {
                 "parent_event_id": parent.id,
-                **payload.model_dump(mode="json", exclude={"client_request_id"}),
+                # what a server that knew no base_event_id stored for it
+                **payload.model_dump(
+                    mode="json", exclude={"client_request_id", "base_event_id"}
+                ),
             }
         )
         existing = _event(

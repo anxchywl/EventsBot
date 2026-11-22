@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-import asyncio
 import io
 import logging
 import secrets
 
 from app.config import get_settings
 from app.db.redis import get_media_redis, get_redis
-from app.services.image_processing import _detect_image_format, process_image
+from app.services.image_processing import (
+    _detect_image_format,
+    process_image,
+    process_image_queued,
+)
 from app.web.telegram import get_web_bot
 
 logger = logging.getLogger(__name__)
@@ -23,13 +26,11 @@ _FORMAT_TO_MIME = {
     "jpeg": frozenset({"image/jpeg", "image/jpg", "image/pjpeg"}),
     "png": frozenset({"image/png"}),
     "webp": frozenset({"image/webp"}),
-    "gif": frozenset({"image/gif"}),
 }
 _FORMAT_TO_EXT = {
     "jpeg": frozenset({".jpg", ".jpeg"}),
     "png": frozenset({".png"}),
     "webp": frozenset({".webp"}),
-    "gif": frozenset({".gif"}),
 }
 _ALLOWED_MIME = frozenset().union(*_FORMAT_TO_MIME.values())
 _ALLOWED_EXT = frozenset().union(*_FORMAT_TO_EXT.values())
@@ -61,7 +62,7 @@ def validate_cover_bytes(
 
     ext = _extension(filename)
     if ext not in _ALLOWED_EXT:
-        raise CoverUploadError(415, "Only JPEG, PNG, WebP or GIF images are accepted.")
+        raise CoverUploadError(415, "Only JPEG, PNG or WebP images are accepted.")
 
     ctype = (content_type or "").split(";", 1)[0].strip().lower()
     if ctype not in _ALLOWED_MIME:
@@ -145,8 +146,7 @@ async def revalidate_stored_cover(file_id: str) -> bool:
             return False
         buffer = io.BytesIO()
         await bot.download_file(file.file_path, destination=buffer)
-        await asyncio.to_thread(
-            process_image,
+        await process_image_queued(
             buffer.getvalue(),
             _STORAGE_MAX_PX,
             settings.media_max_upload_bytes,
