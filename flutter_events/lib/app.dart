@@ -4,6 +4,7 @@ import 'package:numer_ui/compat.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'core/campus_time.dart';
 import 'core/api_client.dart';
 import 'core/auth_store.dart';
 import 'core/cache_store.dart';
@@ -12,6 +13,8 @@ import 'core/event_reminders.dart';
 import 'core/exceptions.dart';
 import 'core/host_session.dart';
 import 'core/realtime_updates.dart';
+import 'features/home/day_strip.dart';
+import 'features/home/event_list_skeleton.dart';
 import 'features/home/events_home_screen.dart';
 import 'l10n/events_strings.dart';
 
@@ -401,7 +404,7 @@ class _FeatureStartupScreen extends StatelessWidget {
     title: NumerFittedTitle(EventsL10n.current.events),
     slivers: [
       if (title == null)
-        const SliverToBoxAdapter(child: NumerSkeleton(rows: 6))
+        SliverToBoxAdapter(child: _homeToCome())
       else
         SliverFillRemaining(
           hasScrollBody: false,
@@ -413,6 +416,24 @@ class _FeatureStartupScreen extends StatelessWidget {
             ),
           ),
         ),
+    ],
+  );
+
+  // the days are known, only the events are missing
+  Widget _homeToCome() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(
+        child: IgnorePointer(
+          child: DayStrip(
+            today: campusToday(),
+            chosen: null,
+            busy: const {},
+            onChoose: (_) {},
+          ),
+        ),
+      ),
+      const EventListSkeleton.upcoming(),
     ],
   );
 

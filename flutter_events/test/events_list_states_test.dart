@@ -27,7 +27,7 @@ void main() {
     await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.byType(NumerSkeleton), findsOneWidget);
+    expect(find.byType(NumerSkeletonShape), findsOneWidget);
     expect(find.text('Nothing'), findsNothing);
     pending.complete(jsonResponse([]));
     await settle(tester);
@@ -40,7 +40,7 @@ void main() {
     await settle(tester);
 
     expect(find.text('Nothing'), findsOneWidget);
-    expect(find.byType(NumerSkeleton), findsNothing);
+    expect(find.byType(NumerSkeletonShape), findsNothing);
   });
 
   testWidgets('a failed request shows the error and retry refetches', (

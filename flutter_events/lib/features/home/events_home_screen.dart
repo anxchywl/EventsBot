@@ -17,6 +17,7 @@ import '../my_events/my_event_sheet.dart';
 import '../submit/event_form_sheet.dart';
 import 'day_strip.dart';
 import 'event_feed.dart';
+import 'event_list_skeleton.dart';
 import 'event_lists.dart';
 import 'event_search.dart';
 import 'going_action.dart';
@@ -314,12 +315,20 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     final strings = EventsL10n.current;
     return switch (_section) {
       _Section.mine => [
-        _list(strings.nothing, [
-          for (final event in events) _mineLine(event, today),
-        ]),
+        _swap(
+          _list(strings.nothing, const EventListSkeleton.mine(), [
+            for (final event in events) _mineLine(event, today),
+          ]),
+        ),
       ],
       _Section.past => [
-        _list(strings.nothing, pastLines(events, today: today, onOpen: _open)),
+        _swap(
+          _list(
+            strings.nothing,
+            const EventListSkeleton.past(),
+            pastLines(events, today: today, onOpen: _open),
+          ),
+        ),
       ],
       _ => _upcoming(context, eventsByStart(events.where(_isListed)), today),
     };
@@ -358,12 +367,13 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
                 ),
         ),
       ),
-      NumerSliverSwap(
-        shown: (_onlyGoing, day),
-        sliver: _list(
+      _swap(
+        part: (_onlyGoing, day),
+        _list(
           _isSearching
               ? EventsL10n.current.nothingFound
               : EventsL10n.current.nothing,
+          const EventListSkeleton.upcoming(),
           [
             ...dayGroups(context, events: shown, today: today, onOpen: _open),
             if (_onlyGoing && day == null)
@@ -378,8 +388,20 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     ];
   }
 
-  Widget _list(String emptyText, List<Widget> children) =>
-      FeedSliver(feed: _feed, emptyText: emptyText, children: children);
+  // the first answer fades in over the shape of its rows
+  Widget _swap(Widget list, {Object? part}) => NumerSliverSwap(
+    key: ValueKey(_section),
+    shown: (part, _feed.items == null, _feed.error == null),
+    sliver: list,
+  );
+
+  Widget _list(String emptyText, Widget skeleton, List<Widget> children) =>
+      FeedSliver(
+        feed: _feed,
+        emptyText: emptyText,
+        skeleton: skeleton,
+        children: children,
+      );
 
   Widget _mineLine(EventModel event, DateTime today) => EventLine(
     key: ValueKey(event.id),

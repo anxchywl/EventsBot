@@ -8,9 +8,14 @@ import '../../models/event_model.dart';
 import '../shared/event_cover_image.dart';
 import 'event_feed.dart';
 
-const double _timeWidth = 56;
-const double _coverSide = 72;
-const double _maxTextScale = 1.6;
+const double eventTimeWidth = 56;
+const double eventCoverSide = 72;
+const double eventRowMaxTextScale = 1.6;
+const double eventRowInset = NumerSpace.sm + 1;
+const double eventLineInset = NumerSpace.sm + 2;
+
+TextStyle dayTitleStyle(BuildContext context) =>
+    context.text.figureSmall.copyWith(fontSize: 19);
 
 // what a list shows while it has nothing, otherwise the list
 class FeedSliver extends StatelessWidget {
@@ -18,11 +23,13 @@ class FeedSliver extends StatelessWidget {
     super.key,
     required this.feed,
     required this.emptyText,
+    required this.skeleton,
     required this.children,
   });
 
   final EventFeed feed;
   final String emptyText;
+  final Widget skeleton;
   final List<Widget> children;
 
   @override
@@ -38,7 +45,7 @@ class FeedSliver extends StatelessWidget {
       );
     }
     if (feed.items == null) {
-      return const SliverToBoxAdapter(child: NumerSkeleton(rows: 6));
+      return SliverToBoxAdapter(child: skeleton);
     }
     if (children.isEmpty) {
       return SliverFillRemaining(
@@ -166,10 +173,7 @@ class _DayTitle extends StatelessWidget {
     ),
     child: Semantics(
       header: true,
-      child: Text(
-        title,
-        style: context.text.figureSmall.copyWith(fontSize: 19),
-      ),
+      child: Text(title, style: dayTitleStyle(context)),
     ),
   );
 }
@@ -182,16 +186,16 @@ class EventRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: _maxTextScale,
+    maxScaleFactor: eventRowMaxTextScale,
     child: NumerPressable(
       style: NumerPressStyle.tile,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           0,
-          NumerSpace.sm + 1,
+          eventRowInset,
           NumerSpace.lg,
-          NumerSpace.sm + 1,
+          eventRowInset,
         ),
         child: Row(
           spacing: NumerSpace.lg,
@@ -209,7 +213,7 @@ class EventRow extends StatelessWidget {
     spacing: NumerSpace.lg,
     children: [
       SizedBox(
-        width: MediaQuery.textScalerOf(context).scale(_timeWidth),
+        width: MediaQuery.textScalerOf(context).scale(eventTimeWidth),
         child: _lines(
           context,
           isOneLine: true,
@@ -249,8 +253,8 @@ class EventThumbnail extends StatelessWidget {
     child: ClipRRect(
       borderRadius: BorderRadius.circular(NumerRadius.lg),
       child: SizedBox.square(
-        dimension: _coverSide,
-        child: EventCoverImage(url: url, side: _coverSide),
+        dimension: eventCoverSide,
+        child: EventCoverImage(url: url, side: eventCoverSide),
       ),
     ),
   );
@@ -278,9 +282,9 @@ class EventLine extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.fromLTRB(
         0,
-        NumerSpace.sm + 2,
+        eventLineInset,
         NumerSpace.lg,
-        NumerSpace.sm + 2,
+        eventLineInset,
       ),
       child: Row(
         spacing: NumerSpace.lg,
