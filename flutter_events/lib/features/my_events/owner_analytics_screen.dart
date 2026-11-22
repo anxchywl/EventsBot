@@ -8,6 +8,7 @@ import '../../core/cache_store.dart';
 import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
+import '../event_manager/analytics_skeletons.dart';
 
 part 'owner_analytics_parts.dart';
 
@@ -61,86 +62,78 @@ class _OwnerAnalyticsScreenState extends State<OwnerAnalyticsScreen> {
     return FutureBuilder<Map<String, dynamic>>(
       future: _loading,
       initialData: _saved,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData &&
-            snapshot.connectionState != ConnectionState.done) {
-          return const _OwnerAnalyticsSkeleton();
-        }
-        if (snapshot.hasError || snapshot.data == null) {
-          return NumerErrorState(
-            message: EventsL10n.current.failedToLoad,
-            retryLabel: EventsL10n.current.retry,
-            onRetry: () => setState(() => _loading = _load()),
-          );
-        }
-        final data = snapshot.data!;
-        final engagement = data['engagement'] as Map<String, dynamic>;
-        final moderation = data['moderation'] as Map<String, dynamic>? ?? {};
-        final ratings =
-            data['rating_distribution'] as Map<String, dynamic>? ?? {};
-        final history =
-            (moderation['history'] as List<dynamic>?) ?? const <dynamic>[];
-        final viewsOverTime =
-            (data['views_over_time'] as List<dynamic>?) ?? const <dynamic>[];
-        final content = Column(
-          children: [
-            _analyticsCard(EventsL10n.current.moderationHealth, [
-              _OwnerStat(
-                EventsL10n.current.totalReviewTime,
-                _duration(moderation['total_review_seconds']),
-              ),
-              _OwnerStat(
-                EventsL10n.current.reviewIterations,
-                moderation['review_iterations'] ?? 0,
-              ),
-              _OwnerStat(
-                EventsL10n.current.needsChangesCount,
-                moderation['needs_changes_count'] ?? 0,
-              ),
-              _OwnerStat(
-                EventsL10n.current.resubmissionCount,
-                moderation['resubmission_count'] ?? 0,
-              ),
-            ], timelineEntries: history),
-            const SizedBox(height: AppSpacing.lg),
-            _analyticsCard(EventsL10n.current.engagement, [
-              _OwnerStat(
-                EventsL10n.current.eventViews,
-                engagement['views'],
-                span: 2,
-              ),
-              _OwnerStat(
-                EventsL10n.current.registrationClicks,
-                engagement['register_clicks'],
-              ),
-              _OwnerStat(EventsL10n.current.shares, engagement['share_clicks']),
-              _OwnerStat(
-                EventsL10n.current.reminders,
-                engagement['reminder_creates'],
-              ),
-              _OwnerStat(
-                EventsL10n.current.totalFavorites,
-                engagement['favorites_added'] ?? 0,
-              ),
-            ], viewTrend: viewsOverTime),
-            const SizedBox(height: AppSpacing.lg),
-            _ratingsCard(
-              data['average_rating'],
-              data['total_reviews'],
-              ratings,
-            ),
-          ],
-        );
-        if (_saved != null) return content;
-        return TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          builder: (context, opacity, child) =>
-              Opacity(opacity: opacity, child: child),
-          child: content,
-        );
-      },
+      builder: (context, snapshot) => NumerStepMorph(
+        child: KeyedSubtree(
+          key: ValueKey((snapshot.hasData, snapshot.hasError)),
+          child: _answer(snapshot),
+        ),
+      ),
+    );
+  }
+
+  Widget _answer(AsyncSnapshot<Map<String, dynamic>> snapshot) {
+    if (!snapshot.hasData && snapshot.connectionState != ConnectionState.done) {
+      return const _OwnerAnalyticsSkeleton();
+    }
+    if (snapshot.hasError || snapshot.data == null) {
+      return NumerErrorState(
+        message: EventsL10n.current.failedToLoad,
+        retryLabel: EventsL10n.current.retry,
+        onRetry: () => setState(() => _loading = _load()),
+      );
+    }
+    final data = snapshot.data!;
+    final engagement = data['engagement'] as Map<String, dynamic>;
+    final moderation = data['moderation'] as Map<String, dynamic>? ?? {};
+    final ratings = data['rating_distribution'] as Map<String, dynamic>? ?? {};
+    final history =
+        (moderation['history'] as List<dynamic>?) ?? const <dynamic>[];
+    final viewsOverTime =
+        (data['views_over_time'] as List<dynamic>?) ?? const <dynamic>[];
+    return Column(
+      children: [
+        _analyticsCard(EventsL10n.current.moderationHealth, [
+          _OwnerStat(
+            EventsL10n.current.totalReviewTime,
+            _duration(moderation['total_review_seconds']),
+          ),
+          _OwnerStat(
+            EventsL10n.current.reviewIterations,
+            moderation['review_iterations'] ?? 0,
+          ),
+          _OwnerStat(
+            EventsL10n.current.needsChangesCount,
+            moderation['needs_changes_count'] ?? 0,
+          ),
+          _OwnerStat(
+            EventsL10n.current.resubmissionCount,
+            moderation['resubmission_count'] ?? 0,
+          ),
+        ], timelineEntries: history),
+        const SizedBox(height: AppSpacing.lg),
+        _analyticsCard(EventsL10n.current.engagement, [
+          _OwnerStat(
+            EventsL10n.current.eventViews,
+            engagement['views'],
+            span: 2,
+          ),
+          _OwnerStat(
+            EventsL10n.current.registrationClicks,
+            engagement['register_clicks'],
+          ),
+          _OwnerStat(EventsL10n.current.shares, engagement['share_clicks']),
+          _OwnerStat(
+            EventsL10n.current.reminders,
+            engagement['reminder_creates'],
+          ),
+          _OwnerStat(
+            EventsL10n.current.totalFavorites,
+            engagement['favorites_added'] ?? 0,
+          ),
+        ], viewTrend: viewsOverTime),
+        const SizedBox(height: AppSpacing.lg),
+        _ratingsCard(data['average_rating'], data['total_reviews'], ratings),
+      ],
     );
   }
 
