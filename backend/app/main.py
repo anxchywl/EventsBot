@@ -5,6 +5,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramConflictError
+from aiogram.types import ErrorEvent
 
 from app.config import get_settings
 from app.db import async_session_maker
@@ -17,6 +18,7 @@ from app.handlers import (
     telegram_link_router,
 )
 from app.middlewares import DatabaseSessionMiddleware
+from app.services.reminder_delivery import run_reminders
 
 
 # configures process logging
@@ -25,46 +27,6 @@ def setup_logging(log_level: str) -> None:
         level=getattr(logging, log_level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-
-
-# sends due event reminders in the background
-async def process_reminders(bot: Bot) -> None:
-    from app.services.reminders import (
-        get_due_reminders,
-        mark_reminder_failed,
-        mark_reminder_sent,
-    )
-    from app.services.telegram_delivery import call_with_telegram_backoff
-
-    while True:
-        try:
-            while True:
-                async with async_session_maker() as session:
-                    due_reminders = await get_due_reminders(session)
-                    if not due_reminders:
-                        break
-                    reminder = due_reminders[0]
-                    try:
-                        text = f"⏰ **Reminder!**\n\nYour event **{reminder.event.title}** is coming up!"
-                        await call_with_telegram_backoff(
-                            lambda: bot.send_message(
-                                reminder.user.telegram_id,
-                                text,
-                                parse_mode="Markdown",
-                            ),
-                            context=f"send reminder {reminder.id}",
-                        )
-                        await mark_reminder_sent(session, reminder.id)
-                    except Exception as exc:
-                        await mark_reminder_failed(session, reminder.id)
-                        logging.error(
-                            "failed to send reminder %s: %s", reminder.id, exc
-                        )
-                    await session.commit()
-        except Exception as e:
-            logging.error(f"error in reminder task: {e}")
-
-        await asyncio.sleep(60)  # check every minute
 
 
 # periodically refreshes all active dashboards to remove expired events
@@ -94,6 +56,13 @@ async def periodic_dashboard_sweep() -> None:
         await asyncio.sleep(300)  # every 5 minutes
 
 
+# a button pressed while the bot was down cannot be answered any more
+async def ignore_old_presses(event: ErrorEvent) -> bool:
+    if "query is too old" in str(event.exception).lower():
+        return True
+    raise event.exception
+
+
 # starts the telegram bot and routers
 async def main() -> None:
     settings = get_settings()
@@ -120,6 +89,7 @@ async def main() -> None:
     # attach middleware and feature routers
     dispatcher.update.middleware(DatabaseSessionMiddleware(async_session_maker))
     # before admin_chat so its catch-all activity handler never swallows setup messages
+    dispatcher.errors.register(ignore_old_presses)
     dispatcher.include_router(group_setup_router)
     dispatcher.include_router(admin_chat_router)
     # event management and moderation bot flows live in the flutter app;
@@ -135,11 +105,14 @@ async def main() -> None:
     sweep_task = None
     sync_listener_task = None
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
+        # telegram keeps what people did while the bot was down
+        await bot.delete_webhook(drop_pending_updates=False)
         logging.getLogger(__name__).info("bot polling started")
 
         # start background tasks
-        reminder_task = asyncio.create_task(process_reminders(bot), name="reminders")
+        reminder_task = asyncio.create_task(
+            run_reminders(bot, async_session_maker), name="reminders"
+        )
         sweep_task = asyncio.create_task(
             periodic_dashboard_sweep(), name="dashboard_sweep"
         )

@@ -17,6 +17,7 @@ from app.models.moderation import ModerationLog
 from app.models.user import User
 from app.models.enums import EventStatus, ModerationAction, ReminderStatus
 from app.models.reminder import Reminder
+from app.services.reminders import move_event_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -538,6 +539,8 @@ async def update_event_status(
         event.approved_at = datetime.now(timezone.utc)
         if previous_status == EventStatus.ARCHIVED.value:
             event.restored_at = event.approved_at
+        await session.flush()
+        await move_event_reminders(session, event)
     elif status == EventStatus.ARCHIVED:
         event.archived_at = datetime.now(timezone.utc)
     elif status == EventStatus.CANCELLED:
@@ -637,6 +640,9 @@ async def apply_moderation_transition(
             orphaned_covers.append(old_poster_storage_message_id)
     else:
         parent.poster_storage_message_id = old_poster_storage_message_id
+
+    await session.flush()
+    await move_event_reminders(session, parent)
 
     parent.approved_by_user_id = admin.id
     parent.approved_at = datetime.now(timezone.utc)

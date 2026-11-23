@@ -256,7 +256,7 @@ class StatusSession:
         self.flushed += 1
 
 
-def _event(status):
+def _event(status, **fields):
     return SimpleNamespace(
         id=42,
         status=status,
@@ -265,6 +265,7 @@ def _event(status):
         archived_at=None,
         restored_at=None,
         moderation_note=None,
+        **fields,
     )
 
 
@@ -272,12 +273,15 @@ def _admin():
     return SimpleNamespace(id=9)
 
 
+_START = {"event_date": date(2099, 5, 1), "event_time": time(18, 0)}
+
+
 class StatusTransitionTest(unittest.TestCase):
     def _logs(self, session):
         return [obj for obj in session.added if isinstance(obj, ModerationLog)]
 
     def test_approve_sets_approval_metadata_and_logs_approved(self):
-        event = _event(EventStatus.PENDING.value)
+        event = _event(EventStatus.PENDING.value, **_START)
         session = StatusSession(event)
 
         _run(update_event_status(session, 42, EventStatus.APPROVED, _admin(), "ok"))
@@ -291,7 +295,7 @@ class StatusTransitionTest(unittest.TestCase):
         self.assertEqual(log.action, ModerationAction.APPROVED.value)
 
     def test_restore_from_archived_uses_restored_action_and_timestamp(self):
-        event = _event(EventStatus.ARCHIVED.value)
+        event = _event(EventStatus.ARCHIVED.value, **_START)
         session = StatusSession(event)
 
         _run(update_event_status(session, 42, EventStatus.APPROVED, _admin()))

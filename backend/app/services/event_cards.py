@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -75,6 +76,7 @@ def build_event_page_keyboard(
     bot_username: str | None = None,
     use_web_app: bool = False,
     open_event_only: bool = False,
+    label: str = "Open in App",
 ) -> InlineKeyboardMarkup | None:
     settings = get_settings()
     # a url button (not web_app) so it also opens from group/channel posts, where
@@ -97,7 +99,7 @@ def build_event_page_keyboard(
     if not url:
         return None
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="Open in App", url=url)]]
+        inline_keyboard=[[InlineKeyboardButton(text=label, url=url)]]
     )
 
 
@@ -208,7 +210,7 @@ def render_private_events_list(
         return "<b>Events</b>\n\nNo approved upcoming events."
 
     lines = ["<b>Events</b>\n"]
-    today = datetime.now().date()
+    today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
     for event in events:
         include_date = event.event_date != today
         lines.append(
