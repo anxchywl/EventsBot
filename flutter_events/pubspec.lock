@@ -393,8 +393,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/numer_ui"
-      ref: "numer-ui-v0.1.0"
-      resolved-ref: bbaa2cb473ba8fe545286d4fcfcc2512a8282d27
+      ref: "numer-ui-v0.2.0"
+      resolved-ref: "4fed9034a0a35d133942edc7b7bc00757dd06ce2"
       url: "https://github.com/anxchywl/NUmer.git"
     source: git
     version: "0.0.0"
