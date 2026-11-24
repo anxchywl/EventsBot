@@ -42,5 +42,9 @@
   "page.languages": "Language",
   "group.check_failed": "Could not check my rights right now. Try again in a minute.",
   "page.sees.profile": "It saves the Telegram ID, name, username and language of anyone who adds it or uses its group commands, such as /settings or /dashboard.",
-  "page.does.groups": "It works in groups and supergroups, not in channels."
+  "page.does.groups": "It works in groups and supergroups, not in channels.",
+  "email.exists.subject": "You already have an account",
+  "email.exists.intro": "Someone tried to register in NU Events with this email, but it already has an account.",
+  "email.exists.password": "If it was you, open the login page in the Mini App and tap \"Forgot password?\" to set a password.",
+  "email.exists.ignore": "If it was not you, ignore this email. Nothing has changed."
 }
