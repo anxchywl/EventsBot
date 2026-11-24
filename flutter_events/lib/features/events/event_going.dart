@@ -3,6 +3,7 @@ import 'package:numer_ui/numer_ui.dart';
 
 import '../../core/campus_time.dart';
 import '../../core/event_reminders.dart';
+import '../../core/going_sync.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 
@@ -85,9 +86,11 @@ class _EventGoingBuilderState extends State<EventGoingBuilder>
     _isBusy = true;
     NumerFeedback.play(NumerTouch.done);
     try {
-      reminders.isSet(reminder.eventId)
+      final wasGoing = reminders.isSet(reminder.eventId);
+      wasGoing
           ? await reminders.clear(reminder.eventId)
           : await reminders.set(reminder);
+      GoingSync.instance.answered(reminder.eventId, isGoing: !wasGoing);
     } on Exception {
       if (mounted) {
         showNumerMessage(
