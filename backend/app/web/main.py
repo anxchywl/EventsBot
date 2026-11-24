@@ -40,6 +40,7 @@ from app.web.routers import (
     admin_router,
     flutter_auth_router,
     flutter_events_router,
+    flutter_going_router,
     flutter_analytics_router,
     telegram_group_router,
 )
@@ -92,6 +93,7 @@ web_app.include_router(ratings_router)
 web_app.include_router(admin_router)
 web_app.include_router(flutter_auth_router)
 web_app.include_router(flutter_events_router)
+web_app.include_router(flutter_going_router)
 web_app.include_router(flutter_analytics_router)
 web_app.include_router(account_events_router)
 web_app.include_router(telegram_group_router)

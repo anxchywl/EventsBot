@@ -7,6 +7,7 @@ from app.handlers.event_submission import router as event_submission_router
 from app.handlers.events import router as events_router
 from app.handlers.group_setup import router as group_setup_router
 from app.handlers.moderation import router as moderation_router
+from app.handlers.review import router as review_router
 from app.handlers.start import router as start_router
 from app.handlers.telegram_link import router as telegram_link_router
 from app.handlers.user_events import router as user_events_router
@@ -20,6 +21,7 @@ __all__ = (
     "telegram_link_router",
     "event_submission_router",
     "moderation_router",
+    "review_router",
     "events_router",
     "user_events_router",
     "event_edit_router",

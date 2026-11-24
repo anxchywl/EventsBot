@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
 from typing import Sequence
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import get_settings
 from app.models.enums import EventStatus, ReminderStatus, ReminderType
 from app.models.event import Event
 from app.models.favorite import Favorite
@@ -12,22 +14,44 @@ from app.models.reminder import Reminder
 from app.models.user import User
 
 
-# toggle a favorite row for reminder-related bot actions
-async def toggle_favorite(session: AsyncSession, user: User, event_id: int) -> bool:
-    """toggles favorite status. returns true if added, false if removed."""
-    stmt = select(Favorite).where(
-        Favorite.user_id == user.id, Favorite.event_id == event_id
-    )
-    result = await session.execute(stmt)
-    favorite = result.scalar_one_or_none()
+# reminders the server keeps by itself for those who chose telegram
+GOING_REMINDER = "going"
 
-    if favorite:
-        await session.delete(favorite)
-        return False
-    else:
-        new_fav = Favorite(user_id=user.id, event_id=event_id)
-        session.add(new_fav)
-        return True
+
+def event_start(event: Event) -> datetime:
+    tz = ZoneInfo(get_settings().app_timezone)
+    return datetime.combine(event.event_date, event.event_time, tzinfo=tz)
+
+
+# follow an event to its new time, one already sent rings again before it
+async def move_event_reminders(session: AsyncSession, event: Event) -> None:
+    lead = func.make_interval(0, 0, 0, 0, 0, Reminder.offset_minutes)
+    remind_at = event_start(event).astimezone(UTC) - lead
+    await session.execute(
+        update(Reminder)
+        .where(
+            Reminder.event_id == event.id,
+            Reminder.reminder_type != GOING_REMINDER,
+            Reminder.remind_at != remind_at,
+            or_(
+                Reminder.status == ReminderStatus.SCHEDULED.value,
+                and_(
+                    Reminder.status.in_(
+                        [ReminderStatus.SENT.value, ReminderStatus.FAILED.value]
+                    ),
+                    remind_at > func.now(),
+                ),
+            ),
+        )
+        .values(
+            remind_at=remind_at,
+            status=ReminderStatus.SCHEDULED.value,
+            sent_at=None,
+            attempts=0,
+            next_attempt_at=None,
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 # load saved events for reminder selection
@@ -51,18 +75,11 @@ async def schedule_reminder(
     session: AsyncSession, user: User, event: Event, reminder_type: ReminderType
 ) -> str:
     """schedules a reminder. returns a status message string."""
-    from zoneinfo import ZoneInfo
-    from app.config import get_settings
-
-    settings = get_settings()
-    tz = ZoneInfo(settings.app_timezone)
-
-    event_dt = datetime.combine(event.event_date, event.event_time).replace(tzinfo=tz)
-
+    event_dt = event_start(event)
     offset_minutes = 1440 if reminder_type == ReminderType.ONE_DAY else 60
     remind_at = event_dt - timedelta(minutes=offset_minutes)
 
-    if remind_at <= datetime.now(tz):
+    if remind_at <= datetime.now(UTC):
         return "It's too late to set this reminder!"
 
     stmt = select(Reminder).where(
@@ -109,17 +126,12 @@ async def schedule_reminder_offset(
     event: Event,
     offset_minutes: int,
 ) -> Reminder:
-    from zoneinfo import ZoneInfo
-    from app.config import get_settings
-
     validate_reminder_offset(offset_minutes)
 
-    settings = get_settings()
-    tz = ZoneInfo(settings.app_timezone)
-    event_dt = datetime.combine(event.event_date, event.event_time).replace(tzinfo=tz)
+    event_dt = event_start(event)
     remind_at = event_dt - timedelta(minutes=offset_minutes)
 
-    if remind_at <= datetime.now(tz):
+    if remind_at <= datetime.now(UTC):
         raise ValueError("It's too late to set this reminder.")
 
     result = await session.execute(
@@ -137,6 +149,8 @@ async def schedule_reminder_offset(
         existing.remind_at = remind_at.astimezone(UTC)
         existing.status = ReminderStatus.SCHEDULED.value
         existing.sent_at = None
+        existing.attempts = 0
+        existing.next_attempt_at = None
         await session.flush()
         return existing
 
@@ -145,6 +159,7 @@ async def schedule_reminder_offset(
             Reminder.user_id == user.id,
             Reminder.event_id == event.id,
             Reminder.status == ReminderStatus.SCHEDULED.value,
+            Reminder.reminder_type != GOING_REMINDER,
         )
     )
     if len(count_result.scalars().all()) >= MAX_REMINDERS_PER_EVENT:
@@ -215,6 +230,10 @@ async def get_due_reminders(session: AsyncSession) -> Sequence[Reminder]:
         .where(
             Reminder.status == ReminderStatus.SCHEDULED.value,
             Reminder.remind_at <= now,
+            or_(
+                Reminder.next_attempt_at.is_(None),
+                Reminder.next_attempt_at <= now,
+            ),
         )
         .join(Reminder.event)
         .where(Event.status == EventStatus.APPROVED.value)
@@ -225,19 +244,3 @@ async def get_due_reminders(session: AsyncSession) -> Sequence[Reminder]:
     )
     result = await session.execute(stmt)
     return result.scalars().all()
-
-
-# mark reminder delivered without touching other rows
-async def mark_reminder_sent(session: AsyncSession, reminder_id: int) -> None:
-    stmt = select(Reminder).where(Reminder.id == reminder_id)
-    result = await session.execute(stmt)
-    reminder = result.scalar_one_or_none()
-    if reminder:
-        reminder.status = ReminderStatus.SENT.value
-        reminder.sent_at = datetime.now(UTC)
-
-
-async def mark_reminder_failed(session: AsyncSession, reminder_id: int) -> None:
-    reminder = await session.get(Reminder, reminder_id)
-    if reminder:
-        reminder.status = ReminderStatus.FAILED.value

@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_session
+from app.localization import t, telegram_language
 from app.models.enums import EventStatus, ModerationAction
 from app.models.event import Event, EventCategory
 from app.models.moderation import ModerationLog
@@ -35,6 +36,7 @@ from app.services.event_sync import (
 from app.services import analytics_dashboard as analytics_service
 from app.services import approved_events
 from app.services.image_processing import run_image_work
+from app.services.review import ask_moderators, moderates
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
@@ -49,6 +51,7 @@ from app.services.events import (
     event_has_ended,
     event_is_deleted,
     event_submission_fingerprint,
+    event_was_moved,
     find_event_schedule_conflict,
     get_active_categories,
     get_category_by_id,
@@ -58,6 +61,7 @@ from app.services.events import (
     get_update_draft,
     get_waiting_update_draft,
     normalize_event_location,
+    when_and_where,
     update_event_status,
 )
 from app.config import get_settings
@@ -133,9 +137,7 @@ async def _event_update_targets(
     session: AsyncSession,
     creator_user_id: int,
 ) -> list[int]:
-    admin_ids = (
-        await session.scalars(select(User.id).where(User.role == "admin"))
-    ).all()
+    admin_ids = (await session.scalars(select(User.id).where(moderates()))).all()
     return sorted({creator_user_id, *admin_ids})
 
 
@@ -594,6 +596,7 @@ async def submit_event(
             "poster_storage_message_id": poster_storage_message_id,
         },
     )
+    await ask_moderators(session, event)
     await _commit_with_cover_cleanup(session, sent_covers)
 
     created = await get_event_by_id(session, event.id)
@@ -673,7 +676,6 @@ async def resubmit_event(
         )
 
     is_published_edit = event.status == EventStatus.APPROVED.value
-    was_needs_changes = event.status == EventStatus.NEEDS_CHANGES.value
 
     request_fingerprint: str | None = None
     if payload.client_request_id is not None:
@@ -836,6 +838,7 @@ async def resubmit_event(
             replaces=waiting,
             orphaned_covers=orphaned_covers,
         )
+        await ask_moderators(session, draft)
         await _commit_with_cover_cleanup(session, sent_covers)
         await _delete_orphaned_covers(orphaned_covers)
         created = await get_event_by_id(session, draft.id)
@@ -887,44 +890,14 @@ async def resubmit_event(
             comment=payload.note,
         )
     )
+    await session.flush()
+    await ask_moderators(session, event)
 
     await _commit_with_cover_cleanup(session, sent_covers)
     await _delete_orphaned_covers(orphaned_covers)
 
     updated = await get_event_by_id(session, event_id)
-    if was_needs_changes:
-        await _notify_reviewer_of_resubmission(session, updated)
     return _serialize_event(updated)
-
-
-# notify the admin who last requested changes that the creator resubmitted
-async def _notify_reviewer_of_resubmission(session: AsyncSession, event: Event) -> None:
-    last_changes_log = await session.scalar(
-        select(ModerationLog)
-        .where(
-            ModerationLog.event_id == event.id,
-            ModerationLog.action == ModerationAction.NEEDS_CHANGES.value,
-        )
-        .order_by(ModerationLog.created_at.desc(), ModerationLog.id.desc())
-        .limit(1)
-    )
-    if last_changes_log is None or last_changes_log.actor_user_id is None:
-        return
-
-    reviewer = await session.get(User, last_changes_log.actor_user_id)
-    if reviewer is None or not reviewer.telegram_id:
-        return
-
-    creator_name = event.creator.first_name if event.creator else "A creator"
-    try:
-        await get_web_bot().send_message(
-            reviewer.telegram_id,
-            f"{creator_name} resubmitted {event.title}. It is ready for review.",
-        )
-    except Exception:
-        logger.warning(
-            "failed to notify reviewer of resubmission for event %s", event.id
-        )
 
 
 @router.patch("/{event_id}", response_model=FlutterEventItem)
@@ -934,6 +907,7 @@ async def patch_event(
     user: User = Depends(require_flutter_write_admin),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
+    await acquire_event_lock(session, event_id)
     event = await get_event_by_id(session, event_id)
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
@@ -979,8 +953,12 @@ async def patch_event(
                 "This location is already booked during that time",
             )
 
+        old_place = when_and_where(event)
         event.event_time = event_time
         event.event_end_time = event_end_time
+        await session.flush()
+        if event.status == EventStatus.APPROVED.value:
+            await event_was_moved(session, event, old_place)
 
     sent_covers: list[int] = []
     orphaned_covers: list[int] = []
@@ -992,6 +970,14 @@ async def patch_event(
         sent_messages=sent_covers,
         orphaned_messages=orphaned_covers,
     )
+    if event.status == EventStatus.APPROVED.value:
+        await session.flush()
+        await enqueue_event_sync(
+            session,
+            event_id=event_id,
+            operation="edited",
+            snapshot=await capture_event_snapshot(session, event_id),
+        )
 
     await _commit_with_cover_cleanup(session, sent_covers)
     await _delete_orphaned_covers(orphaned_covers)
@@ -1113,6 +1099,8 @@ async def moderate_event(
         if current is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
 
+        # another decision may have ended while this one waited for the lock
+        await session.refresh(current)
         previous_status = current.status
         if not can_moderate_event_status(previous_status, new_status):
             raise HTTPException(
@@ -1211,21 +1199,27 @@ async def _release_moderation_lock(event_id: int) -> None:
         pass
 
 
+_TOLD_STATUSES = {"approved", "rejected", "needs_changes", "cancelled"}
+
+
 # best-effort telegram notification, never blocking the http response
 async def _notify_creator(event: Event) -> None:
     creator = event.creator
-    if creator is None or creator.telegram_id == 0:
+    if creator is None or creator.telegram_id <= 0:
         return
     try:
         import html
 
+        language = telegram_language(creator.language_code)
         title = html.escape(event.title)
-        message = _creator_status_message(title, event.status)
+        message = _creator_status_message(title, event.status, language)
         # include the coordinator's comment so the submitter sees it on any
         # decision (approved / rejected / needs_changes)
         note = (event.moderation_note or "").strip()
         if note:
-            message += f"\n\n<b>Coordinator comment:</b> {html.escape(note)}"
+            message += (
+                f"\n\n<b>{t('decision.comment', language)}:</b> {html.escape(note)}"
+            )
         await get_web_bot().send_message(
             creator.telegram_id,
             message,
@@ -1235,18 +1229,6 @@ async def _notify_creator(event: Event) -> None:
         logger.warning("failed to notify creator for event %s", event.id)
 
 
-def _creator_status_message(title: str, event_status: str) -> str:
-    messages = {
-        EventStatus.APPROVED.value: (
-            f"Your event {title} has been approved and published."
-        ),
-        EventStatus.REJECTED.value: (f"Your event {title} was not approved."),
-        EventStatus.NEEDS_CHANGES.value: (
-            f"Your event {title} needs a few edits before it can be approved."
-        ),
-        EventStatus.RESUBMITTED.value: (
-            f"Your event {title} has been sent back for review."
-        ),
-        EventStatus.CANCELLED.value: (f"Your event {title} has been cancelled."),
-    }
-    return messages.get(event_status, f"Your event {title} has been updated.")
+def _creator_status_message(title: str, event_status: str, language: str) -> str:
+    key = event_status if event_status in _TOLD_STATUSES else "updated"
+    return t(f"decision.{key}", language, title=title)

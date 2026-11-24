@@ -7,6 +7,7 @@ class FakeReminders extends ChangeNotifier implements EventsReminders {
   final List<int> cleared = [];
   final List<int> cancelled = [];
   bool failSet = false;
+  bool? isLeftToTelegram;
 
   // an earlier host kept none
   bool hasTokens = true;
@@ -35,6 +36,10 @@ class FakeReminders extends ChangeNotifier implements EventsReminders {
 
   @override
   Future<void> markCancelled(int eventId) async => cancelled.add(eventId);
+
+  @override
+  Future<void> leaveToTelegram(bool isTelegramReminding) async =>
+      isLeftToTelegram = isTelegramReminding;
 
   void removeElsewhere(int eventId) {
     stored.remove(eventId);

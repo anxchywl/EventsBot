@@ -2,7 +2,7 @@ import asyncio
 import os
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 
@@ -79,7 +79,7 @@ class ClaimNextJobTest(unittest.TestCase):
 
 class MarkFailedTest(unittest.TestCase):
     def test_marks_failed_and_records_error(self):
-        job = SimpleNamespace(id=7, status="processing", last_error=None)
+        job = SimpleNamespace(id=7, status="processing", last_error=None, attempts=1)
         session = AsyncMock()
         session.flush = AsyncMock()
 
@@ -87,6 +87,7 @@ class MarkFailedTest(unittest.TestCase):
 
         self.assertEqual(job.status, "failed")
         self.assertIn("telegram 500", job.last_error)
+        self.assertIsNotNone(job.next_attempt_at)
         session.flush.assert_awaited_once()
 
 
@@ -212,7 +213,7 @@ class ApplyJobDeleteTest(unittest.TestCase):
         )
         session = AsyncMock()
         session.get = AsyncMock(return_value=None)  # event already gone
-        session.execute = AsyncMock()
+        session.execute = AsyncMock(return_value=MagicMock())
         session.flush = AsyncMock()
 
         self.assertIn("deleted", DELETE_LIKE_OPERATIONS)

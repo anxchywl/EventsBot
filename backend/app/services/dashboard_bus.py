@@ -124,6 +124,7 @@ class DashboardBus:
                             session=session,
                             bot=self._bot,
                             chat=chat,
+                            only_changes=True,
                         )
                         await session.commit()
                     except Exception as exc:

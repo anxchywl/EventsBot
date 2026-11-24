@@ -451,6 +451,20 @@ class FlutterEventItem(BaseModel):
     parent_event_id: int | None = None
 
 
+class FlutterGoingChange(BaseModel):
+    add: list[int] = Field(default_factory=list, max_length=500)
+    remove: list[int] = Field(default_factory=list, max_length=500)
+    reminders_from: Literal["numer", "telegram"] | None = None
+
+
+class FlutterGoing(BaseModel):
+    # every event the person goes to, also those that were taken down
+    event_ids: list[int]
+    events: list[FlutterEventItem]
+    reminders_from: Literal["numer", "telegram"] | None
+    telegram_linked: bool
+
+
 class FlutterEventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     description: str = Field(min_length=1, max_length=1000)

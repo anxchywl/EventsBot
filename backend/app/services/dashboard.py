@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
 from aiogram import Bot
@@ -42,6 +42,9 @@ class EditMessageTextRich(TelegramMethod[Union[Message, bool]]):
 from zoneinfo import ZoneInfo
 from app.config import get_settings
 
+
+# an unchanged list is still written once an hour, so a deleted one comes back
+UNCHANGED_REFRESH = timedelta(hours=1)
 
 IMMEDIATE_GROUPS = ("Today", "Tomorrow", "This Week")
 
@@ -155,6 +158,8 @@ async def create_or_update_dashboard_message(
     session: AsyncSession,
     bot: Bot,
     chat: Chat,
+    *,
+    only_changes: bool = False,
 ) -> DashboardMessage:
     from sqlalchemy.orm import selectinload
     from sqlalchemy import false
@@ -203,6 +208,18 @@ async def create_or_update_dashboard_message(
 
     dashboard_message = await get_dashboard_message(session, chat.id)
 
+    now = datetime.now(UTC)
+    if (
+        only_changes
+        and dashboard_message is not None
+        and dashboard_message.last_render_hash == text_hash
+        and dashboard_message.last_rendered_at is not None
+        and now - dashboard_message.last_rendered_at < UNCHANGED_REFRESH
+    ):
+        return dashboard_message
+
+    shown_id = dashboard_message.message_id if dashboard_message else None
+
     # create the message once or edit the existing one
     if dashboard_message is None:
         sent_message = await call_with_telegram_backoff(
@@ -228,9 +245,11 @@ async def create_or_update_dashboard_message(
             text=text,
         )
 
-    await pin_dashboard_message_silently(bot, chat, dashboard_message.message_id)
+    # an admin who unpinned the list keeps it unpinned until a new one is posted
+    if not only_changes or dashboard_message.message_id != shown_id:
+        await pin_dashboard_message_silently(bot, chat, dashboard_message.message_id)
 
-    dashboard_message.last_rendered_at = datetime.now(UTC)
+    dashboard_message.last_rendered_at = now
     dashboard_message.last_render_hash = text_hash
     await session.flush()
     return dashboard_message

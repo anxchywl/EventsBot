@@ -51,6 +51,9 @@ abstract interface class EventsReminders {
   // the event does not take place, the person did not take the answer back
   Future<void> markCancelled(int eventId);
   Future<void> clear(int eventId);
+
+  // the phone keeps the events and stays quiet about them
+  Future<void> leaveToTelegram(bool isTelegramReminding);
 }
 
 // pushed screens sit on the host navigator, outside the feature's subtree

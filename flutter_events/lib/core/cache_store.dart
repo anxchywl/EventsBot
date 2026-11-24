@@ -10,6 +10,7 @@ import 'api_client.dart';
 import 'auth_store.dart';
 import 'event_reminders.dart';
 import 'exceptions.dart';
+import 'going_sync.dart';
 import 'realtime_updates.dart';
 
 /// Named cache lifetimes. Every per-endpoint policy is expressed here so the
@@ -84,6 +85,7 @@ class CacheStore {
     EventCache.instance.clearForLogout();
     AnalyticsCache.instance.clear();
     AnalyticsSelectionCache.instance.clear();
+    GoingSync.instance.reset();
     await _clearPrefs();
     await _prefs.setInt(_kSchemaKey, _kSchemaVersion);
   }
@@ -367,7 +369,10 @@ class EventCache extends ChangeNotifier {
         _persistList(key);
         notifyListeners();
         // only the whole list can miss an event
-        if (key == _kApproved) unawaited(_askForMissing(_lists[key]!.ids));
+        if (key == _kApproved) {
+          unawaited(_askForMissing(_lists[key]!.ids));
+          unawaited(GoingSync.instance.sync());
+        }
         return _peekList(key)!;
       } finally {
         _listInFlight.remove(key);

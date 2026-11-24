@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from datetime import date
@@ -43,31 +43,6 @@ async def get_favorite_event_ids(
         )
     )
     return set(result.scalars().all())
-
-
-# create favorite without duplicating rows
-async def add_favorite(session: AsyncSession, user: User, event: Event) -> bool:
-    if await is_event_favorite(session, user, event.id):
-        return False
-    session.add(Favorite(user_id=user.id, event_id=event.id))
-    from sqlalchemy.exc import IntegrityError
-
-    try:
-        await session.flush()
-        return True
-    except IntegrityError:
-        await session.rollback()
-        return False
-
-
-# delete favorite if it exists
-async def remove_favorite(session: AsyncSession, user: User, event: Event) -> bool:
-    result = await session.execute(
-        delete(Favorite)
-        .where(Favorite.user_id == user.id, Favorite.event_id == event.id)
-        .returning(Favorite.id)
-    )
-    return result.scalar_one_or_none() is not None
 
 
 # load upcoming favorites for the user profile

@@ -5,12 +5,16 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 ## Product surfaces
 
 - **Telegram Mini App:** student discovery, event details, favorites, registration links, sharing, reminders, reviews, friends, privacy settings, and the web admin area.
-- **NUmer Events module:** event discovery, a Going list and reminders kept by the host, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
+- **NUmer Events module:** event discovery, a Going list that is the same record as the Mini App favorites and works offline, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
 - **Telegram bot:** group connection through a minimal-rights `startgroup` link, an in-group setup panel, permission checks, category selection, dashboard recreation, and dashboard event pages.
 - **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, the rights it asks for and how to remove it.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.
 
-Event submission and moderation bot routers exist in the source tree but are not registered by the current bot startup. Flutter is the active management surface.
+Events are submitted and changed in NUmer. The older submission and moderation bot routers exist in the source tree but are not registered at startup.
+
+Moderators decide in NUmer or in the bot. Every new or changed request is sent to each moderator with a known Telegram account, with Approve, Needs changes and Reject under it; the last two ask for a comment as a reply. `/moderate` sends the waiting requests again. Both ways use the same code, so a second decision is refused and the bot says who decided. A button decides only about the version its card shows; when the request changed since, the bot sends the new version instead.
+
+The bot cannot see a NUmer token, so the web service remembers for 14 days that a user moderates (`users.moderates_until`), renews it when the user opens Events and forgets it at the first request without the role. Telegram IDs in `ADMIN_IDS` moderate too.
 
 The Flutter feature uses NUmer's Firebase account in the host. For a new identity, the bridge can attach a verified NU email to exactly one verified local account if that account has no identity from the same issuer. The Flutter role comes from the NUmer token on each request.
 
@@ -88,8 +92,8 @@ Rules:
 - A group migrated to a supergroup keeps its chat row, category settings and chat analytics under the new Telegram ID. Dashboard and event page message IDs are dropped and the dashboard is posted again.
 - A group must grant the bot the required edit/delete permissions; pin permission is tracked separately because Telegram chat types differ.
 - Category filters determine which approved events appear in each dashboard.
-- An event mutation enqueues a durable sync job; the worker updates event pages and schedules dashboard refreshes.
-- A manually deleted dashboard is recreated on the next refresh, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
+- An event mutation enqueues a durable sync job; the worker updates event pages, their picture included, and schedules dashboard refreshes. New event pages arrive without a sound.
+- An unchanged dashboard is written once an hour and pinned only when it is new. A manually deleted one is recreated within that hour, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
 - The bot removes the chat and its chat-scoped analytics on a membership removal update. A pin failure records `can_pin_messages=false` and keeps the newly sent dashboard.
 - Sync jobs use database claiming and a five-minute processing lease so multiple application instances do not process an active job simultaneously. An expired lease is returned to pending after a worker crash.
 - Telegram delivery is at-least-once. A crash after Telegram accepts a request but before the database acknowledgement can produce a duplicate message; reconciliation must use stored message IDs and subsequent refreshes.
@@ -97,7 +101,10 @@ Rules:
 ## Reminders and realtime state
 
 - Due reminders are claimed with row locking and `SKIP LOCKED`, allowing multiple workers without sending the same actively claimed row concurrently.
-- Successful deliveries become `sent`; terminal delivery failures become `failed`; event retirement cancels scheduled reminders.
+- Successful deliveries become `sent`; event retirement cancels scheduled reminders. A passing error is tried again until the event starts, a refusal by Telegram makes the reminder `failed`.
+- A moved event takes its reminders along. One already sent rings again before the new time.
+- A NUmer user chooses where reminders of the Going list come from: the phone (the default) or Telegram. For Telegram the server keeps three reminders per event, at the times NUmer uses: an hour before, the evening before and that morning. Reminders set by hand in the Mini App always come from Telegram.
+- When a published event is cancelled or gets a new time or place, everyone with a Telegram account who goes is told once in Telegram. The person who submitted it is not.
 - A process crash after Telegram accepts a reminder but before the transaction commits can still cause a duplicate delivery. This is an external acknowledgement boundary, not an exactly-once guarantee.
 - The Mini App compares a database-backed sync version and listens for SSE updates.
 - Mini App SSE connections use short-lived, one-time stream tickets. Flutter's separate updates stream uses a bearer token in the authorization header.
@@ -143,6 +150,7 @@ Rules:
 | `/api/events` | approved discovery, details, interactions, reviews, sync version, and stream tickets/SSE |
 | `/api/favorites` | current user's favorites |
 | `/api/reminders` | current user's reminders |
+| `/api/flutter/going` | takes the changes of the NUmer Going list, answers with the whole list and the reminder choice |
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
 | `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and development-only standalone native auth |

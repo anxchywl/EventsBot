@@ -5,11 +5,19 @@ from datetime import date, time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 
 import app.web.routers.flutter_events as flutter_events  # noqa: E402
 from app.models.enums import EventStatus  # noqa: E402
 from app.web.schemas import FlutterEventResubmit  # noqa: E402
+
+
+# who moderates needs a database, see tests/integration/test_review_db.py
+@pytest.fixture(autouse=True)
+def no_moderators(monkeypatch):
+    monkeypatch.setattr(flutter_events, "ask_moderators", AsyncMock())
 
 
 def _run(coro):
@@ -68,7 +76,7 @@ class ResubmitAfterAdminTransitionTest(unittest.TestCase):
             patch.object(flutter_events, "_serialize_event", return_value=sentinel),
             patch.object(
                 flutter_events,
-                "_notify_reviewer_of_resubmission",
+                "ask_moderators",
                 AsyncMock(),
             ) as notify,
             patch.object(
@@ -89,7 +97,7 @@ class ResubmitAfterAdminTransitionTest(unittest.TestCase):
 
         self.assertIs(result, sentinel)
         self.assertEqual(event.status, EventStatus.RESUBMITTED.value)
-        # coming from needs_changes is a real transition, so the reviewer is pinged
+        # coming from needs_changes is a real transition, so moderators are asked
         notify.assert_awaited_once()
 
     def test_approved_event_edit_creates_draft_without_mutating_parent(self):

@@ -131,6 +131,48 @@ Future<Uri> requestTelegramLink() async {
   return Uri.parse(body['url'] as String);
 }
 
+// the whole going list as the server has it
+class GoingAnswer {
+  GoingAnswer.fromJson(Map<String, dynamic> json)
+    : ids = {...(json['event_ids'] as List<dynamic>).cast<int>()},
+      events = [
+        for (final event in json['events'] as List<dynamic>)
+          EventModel.fromJson(event as Map<String, dynamic>),
+      ],
+      isTelegramReminding = json['reminders_from'] == 'telegram',
+      isTelegramLinked = json['telegram_linked'] == true;
+
+  // also those that were taken down
+  final Set<int> ids;
+  final List<EventModel> events;
+  final bool isTelegramReminding;
+  final bool isTelegramLinked;
+}
+
+Future<GoingAnswer> sendGoing({
+  required Iterable<int> add,
+  required Iterable<int> remove,
+  bool? remindInTelegram,
+}) async {
+  final response = await _post(
+    _uri('/api/flutter/going'),
+    auth: true,
+    body: jsonEncode({
+      'add': add.toList(),
+      'remove': remove.toList(),
+      if (remindInTelegram != null)
+        'reminders_from': remindInTelegram ? 'telegram' : 'numer',
+    }),
+  );
+  if (!_isOk(response.statusCode)) _throwFor(response);
+  final body = jsonDecode(response.body);
+  // a captive portal or proxy can answer 200 with something else
+  if (body is! Map<String, dynamic>) {
+    throw const FormatException('no going list');
+  }
+  return GoingAnswer.fromJson(body);
+}
+
 Future<Uri> requestAddToGroupLink() async {
   final response = await _get(_uri('/api/telegram/add-to-group'));
   if (!_isOk(response.statusCode)) _throwFor(response);

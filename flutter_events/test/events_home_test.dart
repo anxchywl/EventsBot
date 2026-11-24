@@ -63,6 +63,9 @@ class _Kept implements EventsReminders {
 
   @override
   Future<void> clear(int eventId) async {}
+
+  @override
+  Future<void> leaveToTelegram(bool isTelegramReminding) async {}
 }
 
 Finder _day(int daysFromToday) => find
