@@ -10,7 +10,11 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 - **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, the rights it asks for and how to remove it.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.
 
-Event submission and moderation bot routers exist in the source tree but are not registered by the current bot startup. Flutter is the active management surface.
+Events are submitted and changed in NUmer. The older submission and moderation bot routers exist in the source tree but are not registered at startup.
+
+Moderators decide in NUmer or in the bot. Every new or changed request is sent to each moderator with a known Telegram account, with Approve, Needs changes and Reject under it; the last two ask for a comment as a reply. `/moderate` sends the waiting requests again. Both ways use the same code, so a second decision is refused and the bot says who decided. A button decides only about the version its card shows; when the request changed since, the bot sends the new version instead.
+
+The bot cannot see a NUmer token, so the web service remembers for 14 days that a user moderates (`users.moderates_until`), renews it when the user opens Events and forgets it at the first request without the role. Telegram IDs in `ADMIN_IDS` moderate too.
 
 The Flutter feature uses NUmer's Firebase account in the host. For a new identity, the bridge can attach a verified NU email to exactly one verified local account if that account has no identity from the same issuer. The Flutter role comes from the NUmer token on each request.
 

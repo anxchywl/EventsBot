@@ -60,7 +60,6 @@ def edited(db_session, make_user, make_category, make_event):
         async def send(self, event, payload) -> Event:
             with (
                 patch.object(fe, "check_rate_limit", AsyncMock()),
-                patch.object(fe, "_notify_reviewer_of_resubmission", AsyncMock()),
                 patch.object(fe, "_delete_orphaned_covers", AsyncMock()) as deleted,
             ):
                 item = await fe.resubmit_event(

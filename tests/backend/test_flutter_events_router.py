@@ -5,6 +5,8 @@ from datetime import date, datetime, time, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret")
 
@@ -20,6 +22,12 @@ from app.web.schemas import (  # noqa: E402
     FlutterEventResubmit,
     FlutterEventStatusUpdate,
 )
+
+
+# who moderates needs a database, see tests/integration/test_review_db.py
+@pytest.fixture(autouse=True)
+def no_moderators(monkeypatch):
+    monkeypatch.setattr(fe, "ask_moderators", AsyncMock())
 
 
 def _run(coro):
@@ -194,18 +202,20 @@ class SerializeEventTest(unittest.TestCase):
 
 class CreatorStatusMessageTest(unittest.TestCase):
     def test_each_status_has_a_tailored_message(self):
-        approved = fe._creator_status_message("Gala", EventStatus.APPROVED.value)
-        rejected = fe._creator_status_message("Gala", EventStatus.REJECTED.value)
-        needs = fe._creator_status_message("Gala", EventStatus.NEEDS_CHANGES.value)
+        approved = fe._creator_status_message("Gala", EventStatus.APPROVED.value, "en")
+        rejected = fe._creator_status_message("Gala", EventStatus.REJECTED.value, "en")
+        needs = fe._creator_status_message(
+            "Gala", EventStatus.NEEDS_CHANGES.value, "en"
+        )
         self.assertIn("approved", approved.lower())
         self.assertIn("not approved", rejected.lower())
-        self.assertIn("edit", needs.lower())
+        self.assertIn("changes", needs.lower())
         # every message embeds the event title
         for msg in (approved, rejected, needs):
             self.assertIn("Gala", msg)
 
     def test_unknown_status_falls_back_to_generic_update(self):
-        msg = fe._creator_status_message("Gala", "some_new_status")
+        msg = fe._creator_status_message("Gala", "some_new_status", "en")
         self.assertIn("updated", msg.lower())
 
 
@@ -412,7 +422,6 @@ class EventMutationInvariantTest(unittest.TestCase):
                 "find_event_schedule_conflict",
                 AsyncMock(return_value=None),
             ),
-            patch.object(fe, "_notify_reviewer_of_resubmission", AsyncMock()),
         ):
             _run(
                 fe.resubmit_event(

@@ -14,6 +14,7 @@ from app.handlers import (
     categories_router,
     event_pages_router,
     group_setup_router,
+    review_router,
     start_router,
     telegram_link_router,
 )
@@ -92,11 +93,11 @@ async def main() -> None:
     dispatcher.errors.register(ignore_old_presses)
     dispatcher.include_router(group_setup_router)
     dispatcher.include_router(admin_chat_router)
-    # event management and moderation bot flows live in the flutter app;
-    # the bot keeps the broadcast/dashboard flows: group setup + category
-    # chooser (categories) and dashboard event pages (event_pages).
+    # events are made and changed in numer; the bot has group setup, the category
+    # chooser, event pages and the decisions of moderators (review)
     # before start_router so its generic deep-link handler never sees link_ payloads
     dispatcher.include_router(telegram_link_router)
+    dispatcher.include_router(review_router)
     dispatcher.include_router(start_router)
     dispatcher.include_router(event_pages_router)
     dispatcher.include_router(categories_router)

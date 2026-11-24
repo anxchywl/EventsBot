@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
+from app.services.review import remember_moderator
 from app.web.firebase_bridge import try_firebase_user, verified_email
 
 FLUTTER_JWT_ALGORITHM = "HS256"
@@ -60,6 +61,7 @@ async def require_flutter_user(
 ) -> User:
     bridged = await try_firebase_user(authorization, session)
     if bridged is not None:
+        remember_moderator(bridged, is_admin(bridged))
         # persist first-sight provisioning and last_active before the endpoint runs
         await session.commit()
         return bridged

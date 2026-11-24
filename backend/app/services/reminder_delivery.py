@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from aiogram import Bot
@@ -19,6 +20,7 @@ from app.models.reminder import Reminder
 from app.models.user import User
 from app.services.event_cards import build_event_page_keyboard
 from app.services.going import CANCELLED, MOVED
+from app.services.review import REVIEW, is_waiting, send_review_card
 from app.services.reminders import event_start, get_due_reminders
 from app.services.telegram_delivery import (
     call_with_telegram_backoff,
@@ -63,6 +65,18 @@ def _retry_later(reminder: Reminder | EventNotice, now: datetime) -> None:
     reminder.next_attempt_at = now + wait
 
 
+async def _deliver(send: Callable[[], Awaitable[object]], context: str) -> str:
+    try:
+        await call_with_telegram_backoff(send, context=context)
+    except (TelegramForbiddenError, TelegramBadRequest) as exc:
+        logger.warning("%s refused by telegram: %s", context, exc)
+        return REFUSED
+    except Exception as exc:
+        logger.warning("%s will be tried again: %s", context, exc)
+        return LATER
+    return SENT
+
+
 async def _send(
     bot: Bot,
     user: User,
@@ -71,27 +85,18 @@ async def _send(
     language: str,
     item: Reminder | EventNotice,
 ) -> str:
-    context = f"{type(item).__name__} {item.id}"
-    try:
+    async def send() -> None:
         keyboard = None
         if shown is not None:
             me = await bot.me()
             keyboard = build_event_page_keyboard(
                 shown, bot_username=me.username, label=t("reminder.open", language)
             )
-        await call_with_telegram_backoff(
-            lambda: bot.send_message(
-                user.telegram_id, text, parse_mode="HTML", reply_markup=keyboard
-            ),
-            context=context,
+        await bot.send_message(
+            user.telegram_id, text, parse_mode="HTML", reply_markup=keyboard
         )
-    except (TelegramForbiddenError, TelegramBadRequest) as exc:
-        logger.warning("%s refused by telegram: %s", context, exc)
-        return REFUSED
-    except Exception as exc:
-        logger.warning("%s will be tried again: %s", context, exc)
-        return LATER
-    return SENT
+
+    return await _deliver(send, f"{type(item).__name__} {item.id}")
 
 
 async def deliver_reminder(bot: Bot, reminder: Reminder, now: datetime) -> None:
@@ -121,6 +126,18 @@ async def deliver_notice(
     bot: Bot, session: AsyncSession, notice: EventNotice, now: datetime
 ) -> None:
     event, user = notice.event, notice.user
+    if notice.kind == REVIEW:
+        if not is_waiting(event) or user.telegram_id <= 0:
+            await session.delete(notice)
+            return
+        outcome = await _deliver(
+            lambda: send_review_card(bot, user, event), f"request {event.id}"
+        )
+        if outcome == LATER:
+            _retry_later(notice, now)
+        else:
+            await session.delete(notice)
+        return
     is_on = event.status == EventStatus.APPROVED.value
     # a cancelled event can be back and a moved one gone before this was sent
     is_true = is_on == (notice.kind == MOVED)
@@ -143,7 +160,10 @@ async def get_due_notice(session: AsyncSession) -> EventNotice | None:
                 EventNotice.next_attempt_at <= datetime.now(UTC),
             )
         )
-        .options(selectinload(EventNotice.user), selectinload(EventNotice.event))
+        .options(
+            selectinload(EventNotice.user),
+            selectinload(EventNotice.event).selectinload(Event.category),
+        )
         .order_by(EventNotice.id)
         .with_for_update(skip_locked=True)
         .limit(1)
