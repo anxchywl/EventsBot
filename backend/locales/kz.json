@@ -46,5 +46,7 @@
   "reminder.today": "Бүгін, {time}",
   "reminder.tomorrow": "Ертең, {time}",
   "reminder.date": "{date}, {time}",
-  "reminder.open": "Ашу"
+  "reminder.open": "Ашу",
+  "notice.moved": "Уақыты немесе орны өзгерді",
+  "notice.cancelled": "Болмайтын болды"
 }

@@ -5,7 +5,7 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 ## Product surfaces
 
 - **Telegram Mini App:** student discovery, event details, favorites, registration links, sharing, reminders, reviews, friends, privacy settings, and the web admin area.
-- **NUmer Events module:** event discovery, a Going list and reminders kept by the host, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
+- **NUmer Events module:** event discovery, a Going list that is the same record as the Mini App favorites and works offline, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
 - **Telegram bot:** group connection through a minimal-rights `startgroup` link, an in-group setup panel, permission checks, category selection, dashboard recreation, and dashboard event pages.
 - **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, the rights it asks for and how to remove it.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.
@@ -99,6 +99,8 @@ Rules:
 - Due reminders are claimed with row locking and `SKIP LOCKED`, allowing multiple workers without sending the same actively claimed row concurrently.
 - Successful deliveries become `sent`; event retirement cancels scheduled reminders. A passing error is tried again until the event starts, a refusal by Telegram makes the reminder `failed`.
 - A moved event takes its reminders along. One already sent rings again before the new time.
+- A NUmer user chooses where reminders of the Going list come from: the phone (the default) or Telegram. For Telegram the server keeps three reminders per event, at the times NUmer uses: an hour before, the evening before and that morning. Reminders set by hand in the Mini App always come from Telegram.
+- When a published event is cancelled or gets a new time or place, everyone with a Telegram account who goes is told once in Telegram. The person who submitted it is not.
 - A process crash after Telegram accepts a reminder but before the transaction commits can still cause a duplicate delivery. This is an external acknowledgement boundary, not an exactly-once guarantee.
 - The Mini App compares a database-backed sync version and listens for SSE updates.
 - Mini App SSE connections use short-lived, one-time stream tickets. Flutter's separate updates stream uses a bearer token in the authorization header.
@@ -144,6 +146,7 @@ Rules:
 | `/api/events` | approved discovery, details, interactions, reviews, sync version, and stream tickets/SSE |
 | `/api/favorites` | current user's favorites |
 | `/api/reminders` | current user's reminders |
+| `/api/flutter/going` | takes the changes of the NUmer Going list, answers with the whole list and the reminder choice |
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
 | `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and development-only standalone native auth |

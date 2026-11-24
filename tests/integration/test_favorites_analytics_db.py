@@ -8,11 +8,10 @@ from app.models.enums import EventStatus  # noqa: E402
 from app.models.rating import Rating  # noqa: E402
 from app.services.analytics_dashboard import AnalyticsFilters, compute_summary  # noqa: E402
 from app.services.favorites import (  # noqa: E402
-    add_favorite,
     get_favorite_event_ids,
     is_event_favorite,
-    remove_favorite,
 )
+from app.services.going import start_going, stop_going  # noqa: E402
 from app.web.serializers import rating_summaries  # noqa: E402
 
 
@@ -27,14 +26,14 @@ async def test_favorite_add_is_idempotent_and_removable(
             session, user, category, status=EventStatus.APPROVED.value
         )
 
-        assert await add_favorite(session, user, event) is True
-        assert await add_favorite(session, user, event) is False
+        assert await start_going(session, user, event) is True
+        assert await start_going(session, user, event) is False
         assert await is_event_favorite(session, user, event.id) is True
         assert await get_favorite_event_ids(session, user, [event.id]) == {event.id}
 
-        assert await remove_favorite(session, user, event) is True
+        assert await stop_going(session, user, event.id) is True
         # removing again reports nothing was deleted
-        assert await remove_favorite(session, user, event) is False
+        assert await stop_going(session, user, event.id) is False
         assert await is_event_favorite(session, user, event.id) is False
 
 

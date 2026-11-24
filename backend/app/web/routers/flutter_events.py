@@ -35,7 +35,6 @@ from app.services.event_sync import (
 from app.services import analytics_dashboard as analytics_service
 from app.services import approved_events
 from app.services.image_processing import run_image_work
-from app.services.reminders import move_event_reminders
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
@@ -50,6 +49,7 @@ from app.services.events import (
     event_has_ended,
     event_is_deleted,
     event_submission_fingerprint,
+    event_was_moved,
     find_event_schedule_conflict,
     get_active_categories,
     get_category_by_id,
@@ -59,6 +59,7 @@ from app.services.events import (
     get_update_draft,
     get_waiting_update_draft,
     normalize_event_location,
+    when_and_where,
     update_event_status,
 )
 from app.config import get_settings
@@ -981,10 +982,12 @@ async def patch_event(
                 "This location is already booked during that time",
             )
 
+        old_place = when_and_where(event)
         event.event_time = event_time
         event.event_end_time = event_end_time
         await session.flush()
-        await move_event_reminders(session, event)
+        if event.status == EventStatus.APPROVED.value:
+            await event_was_moved(session, event, old_place)
 
     sent_covers: list[int] = []
     orphaned_covers: list[int] = []

@@ -3,9 +3,13 @@ import os
 import unittest
 from datetime import date, datetime, time, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 
+import app.services.events as events_service  # noqa: E402
 from app.models.enums import EventStatus, ModerationAction  # noqa: E402
 from app.models.event import Event  # noqa: E402
 from app.models.moderation import ModerationLog  # noqa: E402
@@ -256,7 +260,7 @@ class StatusSession:
         self.flushed += 1
 
 
-def _event(status, **fields):
+def _event(status):
     return SimpleNamespace(
         id=42,
         status=status,
@@ -265,7 +269,6 @@ def _event(status, **fields):
         archived_at=None,
         restored_at=None,
         moderation_note=None,
-        **fields,
     )
 
 
@@ -273,7 +276,11 @@ def _admin():
     return SimpleNamespace(id=9)
 
 
-_START = {"event_date": date(2099, 5, 1), "event_time": time(18, 0)}
+# what follows a change needs a database, see tests/integration/test_going_db.py
+@pytest.fixture(autouse=True)
+def nobody_goes(monkeypatch):
+    for name in ("move_event_reminders", "follow_event", "announce"):
+        monkeypatch.setattr(events_service, name, AsyncMock())
 
 
 class StatusTransitionTest(unittest.TestCase):
@@ -281,7 +288,7 @@ class StatusTransitionTest(unittest.TestCase):
         return [obj for obj in session.added if isinstance(obj, ModerationLog)]
 
     def test_approve_sets_approval_metadata_and_logs_approved(self):
-        event = _event(EventStatus.PENDING.value, **_START)
+        event = _event(EventStatus.PENDING.value)
         session = StatusSession(event)
 
         _run(update_event_status(session, 42, EventStatus.APPROVED, _admin(), "ok"))
@@ -295,7 +302,7 @@ class StatusTransitionTest(unittest.TestCase):
         self.assertEqual(log.action, ModerationAction.APPROVED.value)
 
     def test_restore_from_archived_uses_restored_action_and_timestamp(self):
-        event = _event(EventStatus.ARCHIVED.value, **_START)
+        event = _event(EventStatus.ARCHIVED.value)
         session = StatusSession(event)
 
         _run(update_event_status(session, 42, EventStatus.APPROVED, _admin()))

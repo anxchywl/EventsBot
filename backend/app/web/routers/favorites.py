@@ -9,14 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.enums import EventStatus
+from app.models.event import Event
+from app.models.user import User
 from app.services.analytics import record_event_action_by_ids
 from app.services.events import get_event_by_public_token
-from app.services.favorites import (
-    add_favorite,
-    get_user_favorite_events,
-    remove_favorite,
-)
+from app.services.favorites import get_user_favorite_events
 from app.services.friends import friend_ids, public_user_summary
+from app.services.going import start_going, stop_going
 from app.web.auth import MiniAppUser, require_current_miniapp_user, upsert_miniapp_user
 from app.web.limiter import check_rate_limit
 from app.web.realtime import publish_miniapp_event, schedule_analytics_changed
@@ -26,6 +25,33 @@ from app.web.serializers import event_list_items
 
 
 router = APIRouter(tags=["miniapp-favorites"])
+
+
+# counts the change and shows it on the person's other screens and to friends
+async def tell_favorite_changed(
+    session: AsyncSession,
+    user: User,
+    event: Event,
+    *,
+    is_favorite: bool,
+    source: str,
+) -> None:
+    action = "favorite_add" if is_favorite else "favorite_remove"
+    await record_event_action_by_ids(
+        session, event_id=event.id, user_id=user.id, action=action, source=source
+    )
+    message = {
+        "event_token": event.public_token,
+        "user_id": user.id,
+        "is_favorite": is_favorite,
+        "target_user_ids": [*await friend_ids(session, user.id), user.id],
+    }
+    if is_favorite:
+        message["friend"] = await public_user_summary(session, user, current_user=user)
+    await session.commit()
+    await publish_miniapp_event("favorite_changed", message)
+    schedule_analytics_changed(action)
+    event_cache.clear()
 
 
 # list saved events for the current user
@@ -61,30 +87,12 @@ async def favorite_event(
     if not event or event.status != EventStatus.APPROVED.value:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event no longer available")
 
-    changed = await add_favorite(session, user, event)
-    if changed:
-        await record_event_action_by_ids(
-            session,
-            event_id=event.id,
-            user_id=user.id,
-            action="favorite_add",
-            source="miniapp",
-        )
+    changed = await start_going(session, user, event)
     await session.commit()
     if changed:
-        targets = list(await friend_ids(session, user.id)) + [user.id]
-        await publish_miniapp_event(
-            "favorite_changed",
-            {
-                "event_token": event.public_token,
-                "user_id": user.id,
-                "is_favorite": True,
-                "friend": await public_user_summary(session, user, current_user=user),
-                "target_user_ids": targets,
-            },
+        await tell_favorite_changed(
+            session, user, event, is_favorite=True, source="miniapp"
         )
-        schedule_analytics_changed("favorite_add")
-    event_cache.clear()
     return FavoriteResponse(is_favorite=True)
 
 
@@ -107,27 +115,10 @@ async def unfavorite_event(
     if not event or event.status != EventStatus.APPROVED.value:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event no longer available")
 
-    changed = await remove_favorite(session, user, event)
-    if changed:
-        await record_event_action_by_ids(
-            session,
-            event_id=event.id,
-            user_id=user.id,
-            action="favorite_remove",
-            source="miniapp",
-        )
+    changed = await stop_going(session, user, event.id)
     await session.commit()
     if changed:
-        targets = list(await friend_ids(session, user.id)) + [user.id]
-        await publish_miniapp_event(
-            "favorite_changed",
-            {
-                "event_token": event.public_token,
-                "user_id": user.id,
-                "is_favorite": False,
-                "target_user_ids": targets,
-            },
+        await tell_favorite_changed(
+            session, user, event, is_favorite=False, source="miniapp"
         )
-        schedule_analytics_changed("favorite_remove")
-    event_cache.clear()
     return FavoriteResponse(is_favorite=False)

@@ -17,6 +17,7 @@ from app.models.moderation import ModerationLog
 from app.models.user import User
 from app.models.enums import EventStatus, ModerationAction, ReminderStatus
 from app.models.reminder import Reminder
+from app.services.going import CANCELLED, MOVED, announce, follow_event
 from app.services.reminders import move_event_reminders
 
 logger = logging.getLogger(__name__)
@@ -497,6 +498,8 @@ async def delete_event_completely(
     if event_is_deleted(event):
         return True
 
+    if event.status == EventStatus.APPROVED.value:
+        await announce(session, event, CANCELLED)
     event.status = EventStatus.CANCELLED.value
     event.cancelled_at = datetime.now(timezone.utc)
     event.moderation_note = DELETED_EVENT_MARKER
@@ -541,6 +544,7 @@ async def update_event_status(
             event.restored_at = event.approved_at
         await session.flush()
         await move_event_reminders(session, event)
+        await follow_event(session, event)
     elif status == EventStatus.ARCHIVED:
         event.archived_at = datetime.now(timezone.utc)
     elif status == EventStatus.CANCELLED:
@@ -555,6 +559,8 @@ async def update_event_status(
             )
             .values(status=ReminderStatus.CANCELLED.value)
         )
+        if previous_status == EventStatus.APPROVED.value:
+            await announce(session, event, CANCELLED)
 
     event.moderation_note = comment
 
@@ -581,6 +587,21 @@ async def update_event_status(
 
     await session.flush()
     return await get_event_by_id(session, event.id)
+
+
+def when_and_where(event: Event) -> tuple[date, time, str]:
+    return event.event_date, event.event_time, event.location
+
+
+# reminders follow, and people who go are told
+async def event_was_moved(
+    session: AsyncSession, event: Event, old_place: tuple[date, time, str]
+) -> None:
+    if when_and_where(event) == old_place:
+        return
+    await move_event_reminders(session, event)
+    await follow_event(session, event)
+    await announce(session, event, MOVED)
 
 
 async def apply_moderation_transition(
@@ -610,6 +631,7 @@ async def apply_moderation_transition(
     if parent is None or parent.status != EventStatus.APPROVED.value:
         raise ValueError("The original published event is not available.")
 
+    old_place = when_and_where(parent)
     old_poster_file_id = parent.poster_file_id
     old_poster_storage_message_id = parent.poster_storage_message_id
 
@@ -642,7 +664,7 @@ async def apply_moderation_transition(
         parent.poster_storage_message_id = old_poster_storage_message_id
 
     await session.flush()
-    await move_event_reminders(session, parent)
+    await event_was_moved(session, parent, old_place)
 
     parent.approved_by_user_id = admin.id
     parent.approved_at = datetime.now(timezone.utc)

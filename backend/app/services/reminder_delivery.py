@@ -7,13 +7,18 @@ from datetime import UTC, datetime, timedelta
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import selectinload
 
 from app.localization import t, telegram_language
-from app.models.enums import ReminderStatus
+from app.models.enums import EventStatus, ReminderStatus
 from app.models.event import Event
+from app.models.event_notice import EventNotice
 from app.models.reminder import Reminder
+from app.models.user import User
 from app.services.event_cards import build_event_page_keyboard
+from app.services.going import CANCELLED, MOVED
 from app.services.reminders import event_start, get_due_reminders
 from app.services.telegram_delivery import (
     call_with_telegram_backoff,
@@ -25,6 +30,8 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 60.0
 FIRST_RETRY = timedelta(minutes=1)
 LONGEST_RETRY = timedelta(minutes=15)
+
+SENT, REFUSED, LATER = "sent", "refused", "later"
 
 
 # says when and where, in the words of the day it is read on
@@ -50,10 +57,41 @@ def _give_up(reminder: Reminder) -> None:
 
 
 # a dropped connection must not cost the reminder, it is tried until the start
-def _retry_later(reminder: Reminder, now: datetime) -> None:
+def _retry_later(reminder: Reminder | EventNotice, now: datetime) -> None:
     wait = min(FIRST_RETRY * 2 ** min(reminder.attempts, 6), LONGEST_RETRY)
     reminder.attempts += 1
     reminder.next_attempt_at = now + wait
+
+
+async def _send(
+    bot: Bot,
+    user: User,
+    text: str,
+    shown: Event | None,
+    language: str,
+    item: Reminder | EventNotice,
+) -> str:
+    context = f"{type(item).__name__} {item.id}"
+    try:
+        keyboard = None
+        if shown is not None:
+            me = await bot.me()
+            keyboard = build_event_page_keyboard(
+                shown, bot_username=me.username, label=t("reminder.open", language)
+            )
+        await call_with_telegram_backoff(
+            lambda: bot.send_message(
+                user.telegram_id, text, parse_mode="HTML", reply_markup=keyboard
+            ),
+            context=context,
+        )
+    except (TelegramForbiddenError, TelegramBadRequest) as exc:
+        logger.warning("%s refused by telegram: %s", context, exc)
+        return REFUSED
+    except Exception as exc:
+        logger.warning("%s will be tried again: %s", context, exc)
+        return LATER
+    return SENT
 
 
 async def deliver_reminder(bot: Bot, reminder: Reminder, now: datetime) -> None:
@@ -63,31 +101,66 @@ async def deliver_reminder(bot: Bot, reminder: Reminder, now: datetime) -> None:
         _give_up(reminder)
         return
     language = telegram_language(user.language_code)
-    try:
-        me = await bot.me()
-        await call_with_telegram_backoff(
-            lambda: bot.send_message(
-                user.telegram_id,
-                reminder_text(event, language, now),
-                parse_mode="HTML",
-                reply_markup=build_event_page_keyboard(
-                    event,
-                    bot_username=me.username,
-                    label=t("reminder.open", language),
-                ),
-            ),
-            context=f"send reminder {reminder.id}",
-        )
-    except (TelegramForbiddenError, TelegramBadRequest) as exc:
-        logger.warning("reminder %s refused by telegram: %s", reminder.id, exc)
-        _give_up(reminder)
-    except Exception as exc:
-        logger.warning("reminder %s will be tried again: %s", reminder.id, exc)
+    text = reminder_text(event, language, now)
+    result = await _send(bot, user, text, event, language, reminder)
+    if result == LATER:
         _retry_later(reminder, now)
+    elif result == REFUSED:
+        _give_up(reminder)
     else:
         reminder.status = ReminderStatus.SENT.value
         reminder.sent_at = datetime.now(UTC)
         reminder.next_attempt_at = None
+
+
+def notice_text(event: Event, kind: str, language: str, now: datetime) -> str:
+    return f"{t(f'notice.{kind}', language)}\n{reminder_text(event, language, now)}"
+
+
+async def deliver_notice(
+    bot: Bot, session: AsyncSession, notice: EventNotice, now: datetime
+) -> None:
+    event, user = notice.event, notice.user
+    is_on = event.status == EventStatus.APPROVED.value
+    # a cancelled event can be back and a moved one gone before this was sent
+    is_true = is_on == (notice.kind == MOVED)
+    if is_true and user.telegram_id > 0 and now < event_start(event):
+        language = telegram_language(user.language_code)
+        text = notice_text(event, notice.kind, language, now)
+        shown = None if notice.kind == CANCELLED else event
+        if await _send(bot, user, text, shown, language, notice) == LATER:
+            _retry_later(notice, now)
+            return
+    await session.delete(notice)
+
+
+async def get_due_notice(session: AsyncSession) -> EventNotice | None:
+    return await session.scalar(
+        select(EventNotice)
+        .where(
+            or_(
+                EventNotice.next_attempt_at.is_(None),
+                EventNotice.next_attempt_at <= datetime.now(UTC),
+            )
+        )
+        .options(selectinload(EventNotice.user), selectinload(EventNotice.event))
+        .order_by(EventNotice.id)
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
+
+
+async def deliver_due_notices(
+    bot: Bot, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    while True:
+        async with session_factory() as session:
+            notice = await get_due_notice(session)
+            if notice is None:
+                return
+            await deliver_notice(bot, session, notice, datetime.now(UTC))
+            await session.commit()
+        await pause_between_telegram_deliveries()
 
 
 async def deliver_due_reminders(
@@ -109,6 +182,7 @@ async def run_reminders(
     while True:
         try:
             await deliver_due_reminders(bot, session_factory)
+            await deliver_due_notices(bot, session_factory)
         except Exception as exc:
             logger.exception("error in reminder task: %s", exc)
         await asyncio.sleep(POLL_SECONDS)

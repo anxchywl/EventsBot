@@ -7,11 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import ReminderType
 from app.services.events import get_event_by_id
+from app.services.going import start_going, stop_going
 from app.services.rate_limit import check_bot_rate_limit
 from app.services.reminders import (
     get_user_favorites,
     schedule_reminder,
-    toggle_favorite,
 )
 from app.services.users import upsert_user_from_telegram
 from app.services.telegram_links import build_event_deep_link
@@ -29,7 +29,14 @@ async def process_favorite(callback: CallbackQuery, session: AsyncSession):
     event_id = int(callback.data.split("_")[1])
     user = await upsert_user_from_telegram(session, callback.from_user)
 
-    added = await toggle_favorite(session, user, event_id)
+    event = await get_event_by_id(session, event_id)
+    if event is None:
+        await callback.answer("Event not found.", show_alert=True)
+        return
+
+    added = not await stop_going(session, user, event_id)
+    if added:
+        await start_going(session, user, event)
     await session.commit()
 
     if added:

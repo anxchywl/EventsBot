@@ -14,6 +14,10 @@ from app.models.reminder import Reminder
 from app.models.user import User
 
 
+# reminders the server keeps by itself for those who chose telegram
+GOING_REMINDER = "going"
+
+
 def event_start(event: Event) -> datetime:
     tz = ZoneInfo(get_settings().app_timezone)
     return datetime.combine(event.event_date, event.event_time, tzinfo=tz)
@@ -27,6 +31,7 @@ async def move_event_reminders(session: AsyncSession, event: Event) -> None:
         update(Reminder)
         .where(
             Reminder.event_id == event.id,
+            Reminder.reminder_type != GOING_REMINDER,
             Reminder.remind_at != remind_at,
             or_(
                 Reminder.status == ReminderStatus.SCHEDULED.value,
@@ -47,24 +52,6 @@ async def move_event_reminders(session: AsyncSession, event: Event) -> None:
         )
         .execution_options(synchronize_session=False)
     )
-
-
-# toggle a favorite row for reminder-related bot actions
-async def toggle_favorite(session: AsyncSession, user: User, event_id: int) -> bool:
-    """toggles favorite status. returns true if added, false if removed."""
-    stmt = select(Favorite).where(
-        Favorite.user_id == user.id, Favorite.event_id == event_id
-    )
-    result = await session.execute(stmt)
-    favorite = result.scalar_one_or_none()
-
-    if favorite:
-        await session.delete(favorite)
-        return False
-    else:
-        new_fav = Favorite(user_id=user.id, event_id=event_id)
-        session.add(new_fav)
-        return True
 
 
 # load saved events for reminder selection
@@ -172,6 +159,7 @@ async def schedule_reminder_offset(
             Reminder.user_id == user.id,
             Reminder.event_id == event.id,
             Reminder.status == ReminderStatus.SCHEDULED.value,
+            Reminder.reminder_type != GOING_REMINDER,
         )
     )
     if len(count_result.scalars().all()) >= MAX_REMINDERS_PER_EVENT:

@@ -46,5 +46,7 @@
   "reminder.today": "Сегодня в {time}",
   "reminder.tomorrow": "Завтра в {time}",
   "reminder.date": "{date} в {time}",
-  "reminder.open": "Открыть"
+  "reminder.open": "Открыть",
+  "notice.moved": "Изменилось время или место",
+  "notice.cancelled": "Отменено"
 }
