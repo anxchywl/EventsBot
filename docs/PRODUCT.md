@@ -88,8 +88,8 @@ Rules:
 - A group migrated to a supergroup keeps its chat row, category settings and chat analytics under the new Telegram ID. Dashboard and event page message IDs are dropped and the dashboard is posted again.
 - A group must grant the bot the required edit/delete permissions; pin permission is tracked separately because Telegram chat types differ.
 - Category filters determine which approved events appear in each dashboard.
-- An event mutation enqueues a durable sync job; the worker updates event pages and schedules dashboard refreshes.
-- A manually deleted dashboard is recreated on the next refresh, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
+- An event mutation enqueues a durable sync job; the worker updates event pages, their picture included, and schedules dashboard refreshes. New event pages arrive without a sound.
+- An unchanged dashboard is written once an hour and pinned only when it is new. A manually deleted one is recreated within that hour, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
 - The bot removes the chat and its chat-scoped analytics on a membership removal update. A pin failure records `can_pin_messages=false` and keeps the newly sent dashboard.
 - Sync jobs use database claiming and a five-minute processing lease so multiple application instances do not process an active job simultaneously. An expired lease is returned to pending after a worker crash.
 - Telegram delivery is at-least-once. A crash after Telegram accepts a request but before the database acknowledgement can produce a duplicate message; reconciliation must use stored message IDs and subsequent refreshes.
@@ -97,7 +97,8 @@ Rules:
 ## Reminders and realtime state
 
 - Due reminders are claimed with row locking and `SKIP LOCKED`, allowing multiple workers without sending the same actively claimed row concurrently.
-- Successful deliveries become `sent`; terminal delivery failures become `failed`; event retirement cancels scheduled reminders.
+- Successful deliveries become `sent`; event retirement cancels scheduled reminders. A passing error is tried again until the event starts, a refusal by Telegram makes the reminder `failed`.
+- A moved event takes its reminders along. One already sent rings again before the new time.
 - A process crash after Telegram accepts a reminder but before the transaction commits can still cause a duplicate delivery. This is an external acknowledgement boundary, not an exactly-once guarantee.
 - The Mini App compares a database-backed sync version and listens for SSE updates.
 - Mini App SSE connections use short-lived, one-time stream tickets. Flutter's separate updates stream uses a bearer token in the authorization header.

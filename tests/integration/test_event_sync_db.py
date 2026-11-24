@@ -8,6 +8,7 @@ from sqlalchemy import select  # noqa: E402
 from app.models.enums import EventStatus  # noqa: E402
 from app.models.event_sync import EventSyncJob  # noqa: E402
 from app.services.event_sync import (  # noqa: E402
+    MAX_ATTEMPTS,
     _claim_next_job,
     capture_event_snapshot,
     enqueue_event_sync,
@@ -124,7 +125,7 @@ async def test_pending_and_failed_jobs_are_claimable_but_exhausted_are_not(
             session, event_id=event.id, operation="approved", snapshot={}
         )
         job.status = "failed"
-        job.attempts = 5
+        job.attempts = MAX_ATTEMPTS
         await session.flush()
 
         assert await _claim_next_job(session) is None

@@ -35,6 +35,7 @@ from app.services.event_sync import (
 from app.services import analytics_dashboard as analytics_service
 from app.services import approved_events
 from app.services.image_processing import run_image_work
+from app.services.reminders import move_event_reminders
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
@@ -934,6 +935,7 @@ async def patch_event(
     user: User = Depends(require_flutter_write_admin),
     session: AsyncSession = Depends(get_session),
 ) -> FlutterEventItem:
+    await acquire_event_lock(session, event_id)
     event = await get_event_by_id(session, event_id)
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
@@ -981,6 +983,8 @@ async def patch_event(
 
         event.event_time = event_time
         event.event_end_time = event_end_time
+        await session.flush()
+        await move_event_reminders(session, event)
 
     sent_covers: list[int] = []
     orphaned_covers: list[int] = []
@@ -992,6 +996,14 @@ async def patch_event(
         sent_messages=sent_covers,
         orphaned_messages=orphaned_covers,
     )
+    if event.status == EventStatus.APPROVED.value:
+        await session.flush()
+        await enqueue_event_sync(
+            session,
+            event_id=event_id,
+            operation="edited",
+            snapshot=await capture_event_snapshot(session, event_id),
+        )
 
     await _commit_with_cover_cleanup(session, sent_covers)
     await _delete_orphaned_covers(orphaned_covers)

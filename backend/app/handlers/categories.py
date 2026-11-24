@@ -287,7 +287,7 @@ async def process_categories_done(
 # process toggle category
 @router.callback_query(F.data.startswith("toggle_cat_"), CategoryStates.editing)
 async def process_toggle_category(callback: CallbackQuery, state: FSMContext, bot: Bot):
-    if not await check_bot_rate_limit(callback.from_user.id, "categories", 20, 3600):
+    if not await check_bot_rate_limit(callback.from_user.id, "categories", 120, 3600):
         await callback.answer("Too many requests. Try again later.", show_alert=True)
         return
     # verify permission before toggling
@@ -385,7 +385,7 @@ async def process_toggle_category_without_state(
     callback: CallbackQuery, session: AsyncSession, bot: Bot
 ):
     language = telegram_language(callback.from_user.language_code)
-    if not await check_bot_rate_limit(callback.from_user.id, "categories", 20, 3600):
+    if not await check_bot_rate_limit(callback.from_user.id, "categories", 120, 3600):
         await callback.answer(t("group.too_many", language), show_alert=True)
         return
     if not await check_admin_permission(callback, bot):

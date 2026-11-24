@@ -6,8 +6,14 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from aiogram.exceptions import TelegramBadRequest
-from sqlalchemy import delete, func, select, text, update
+from aiogram.exceptions import (
+    TelegramBadRequest,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+    TelegramServerError,
+)
+from aiogram.types import InputMediaPhoto
+from sqlalchemy import delete, func, or_, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -46,7 +52,11 @@ COVER_RETIRING_OPERATIONS = {
     "deleted",
 }
 VISIBLE_STATUSES = {EventStatus.APPROVED.value}
-MAX_ATTEMPTS = 5
+# waits from half a minute up to an hour, about three hours in all
+MAX_ATTEMPTS = 10
+FIRST_RETRY = timedelta(seconds=30)
+LONGEST_RETRY = timedelta(hours=1)
+PASSING_ERRORS = (TelegramNetworkError, TelegramRetryAfter, TelegramServerError)
 POLL_SECONDS = 5.0
 PROCESSING_LEASE = timedelta(minutes=5)
 
@@ -311,22 +321,27 @@ class EventSyncWorker:
             )
 
         old_chat_ids = _snapshot_chat_ids(snapshot)
-        if (
-            event is None
-            or operation in DELETE_LIKE_OPERATIONS
-            or event.status not in VISIBLE_STATUSES
-        ):
-            await self._delete_snapshot_detail_messages(session, snapshot)
+        is_visible = event is not None and event.status in VISIBLE_STATUSES
+        if operation in DELETE_LIKE_OPERATIONS or not is_visible:
+            if not is_visible and event_id is not None:
+                # a card sent while this job was queued is not in its snapshot
+                snapshot = await _with_current_messages(session, snapshot, event_id)
+                old_chat_ids = _snapshot_chat_ids(snapshot)
+            failures = await self._delete_snapshot_detail_messages(session, snapshot)
             if event_id is not None:
-                await session.execute(
-                    delete(EventDetailMessage).where(
-                        EventDetailMessage.event_id == int(event_id)
-                    )
-                )
+                await _forget_messages(session, int(event_id), snapshot)
             if operation in COVER_RETIRING_OPERATIONS:
                 await _delete_snapshot_cover(snapshot, event)
             await session.flush()
             await _schedule_dashboard_refresh(old_chat_ids)
+            if failures:
+                job.payload_json = {
+                    **(job.payload_json or {}),
+                    "snapshot": {**snapshot, "detail_messages": failures},
+                }
+                raise EventSyncDeliveryError(
+                    f"{len(failures)} cards are still in their groups"
+                )
             return
 
         new_chats = await _matching_chats(session, event)
@@ -351,8 +366,6 @@ class EventSyncWorker:
                 detail = EventDetailMessage(
                     event_id=event.id, chat_id=chat.id, message_id=0
                 )
-                session.add(detail)
-                await session.flush()
             try:
                 await _upsert_detail_message(
                     self._bot, event, chat, detail, bot_user.username
@@ -373,15 +386,15 @@ class EventSyncWorker:
                     exc,
                 )
                 delivery_failures.append(f"chat {chat.id}: {exc}")
-                if not detail.message_id:
-                    await session.delete(detail)
                 continue
             if not detail.message_id:
                 delivery_failures.append(
                     f"chat {chat.id}: missing Telegram message id after delivery"
                 )
-                await session.delete(detail)
                 continue
+            session.add(detail)
+            # kept per group, a restart half way must not post a card twice
+            await session.commit()
             affected_chat_ids.add(chat.id)
             await pause_between_telegram_deliveries()
 
@@ -394,7 +407,8 @@ class EventSyncWorker:
         self,
         session: AsyncSession,
         snapshot: dict[str, Any],
-    ) -> None:
+    ) -> list[dict[str, Any]]:
+        failures: list[dict[str, Any]] = []
         for item in snapshot.get("detail_messages") or []:
             telegram_chat_id = item.get("telegram_chat_id")
             message_id = item.get("message_id")
@@ -427,6 +441,46 @@ class EventSyncWorker:
                     message_id,
                     exc,
                 )
+                if isinstance(exc, PASSING_ERRORS):
+                    failures.append(item)
+        return failures
+
+
+# add the cards of the event as they are now to a frozen snapshot
+async def _with_current_messages(
+    session: AsyncSession, snapshot: dict[str, Any], event_id: int
+) -> dict[str, Any]:
+    items = list(snapshot.get("detail_messages") or [])
+    known = {(item.get("chat_id"), item.get("message_id")) for item in items}
+    details = await _detail_messages_by_chat(session, int(event_id))
+    items.extend(
+        {
+            "chat_id": detail.chat_id,
+            "telegram_chat_id": detail.chat.telegram_chat_id,
+            "message_id": detail.message_id,
+        }
+        for detail in details.values()
+        if detail.chat and (detail.chat_id, detail.message_id) not in known
+    )
+    return {**snapshot, "detail_messages": items}
+
+
+async def _forget_messages(
+    session: AsyncSession, event_id: int, snapshot: dict[str, Any]
+) -> None:
+    sent = [
+        (item["chat_id"], item["message_id"])
+        for item in snapshot.get("detail_messages") or []
+        if item.get("chat_id") and item.get("message_id")
+    ]
+    if not sent:
+        return
+    await session.execute(
+        delete(EventDetailMessage).where(
+            EventDetailMessage.event_id == event_id,
+            tuple_(EventDetailMessage.chat_id, EventDetailMessage.message_id).in_(sent),
+        )
+    )
 
 
 # claim one pending sync job without racing other workers
@@ -436,6 +490,10 @@ async def _claim_next_job(session: AsyncSession) -> EventSyncJob | None:
         .where(
             EventSyncJob.status.in_(["pending", "failed"]),
             EventSyncJob.attempts < MAX_ATTEMPTS,
+            or_(
+                EventSyncJob.next_attempt_at.is_(None),
+                EventSyncJob.next_attempt_at <= datetime.now(UTC),
+            ),
         )
         .order_by(EventSyncJob.created_at, EventSyncJob.id)
         .with_for_update(skip_locked=True)
@@ -456,7 +514,12 @@ async def _mark_job_failed(
 ) -> None:
     job.status = "failed"
     job.last_error = str(exc)
-    logger.exception("event sync job %s failed: %s", job.id, exc)
+    wait = min(FIRST_RETRY * 2 ** (job.attempts - 1), LONGEST_RETRY)
+    job.next_attempt_at = datetime.now(UTC) + wait
+    if job.attempts >= MAX_ATTEMPTS:
+        logger.error("event sync job %s given up: %s", job.id, exc)
+    else:
+        logger.warning("event sync job %s failed, retry in %s: %s", job.id, wait, exc)
     await session.flush()
 
 
@@ -568,14 +631,17 @@ async def _upsert_detail_message(
         try:
             if event.poster_file_id:
                 await call_with_telegram_backoff(
-                    lambda: bot.edit_message_caption(
+                    lambda: bot.edit_message_media(
                         chat_id=chat.telegram_chat_id,
                         message_id=detail.message_id,
-                        caption=text_body,
+                        media=InputMediaPhoto(
+                            media=event.poster_file_id,
+                            caption=text_body,
+                            parse_mode="HTML",
+                        ),
                         reply_markup=keyboard,
-                        parse_mode="HTML",
                     ),
-                    context=f"edit event {event.id} caption in chat {chat.telegram_chat_id}",
+                    context=f"edit event {event.id} picture in chat {chat.telegram_chat_id}",
                 )
             else:
                 await call_with_telegram_backoff(
@@ -621,6 +687,7 @@ async def _upsert_detail_message(
                 photo=event.poster_file_id,
                 caption=text_body,
                 reply_markup=keyboard,
+                disable_notification=True,
                 parse_mode="HTML",
             ),
             context=f"send event {event.id} photo to chat {chat.telegram_chat_id}",
@@ -631,6 +698,7 @@ async def _upsert_detail_message(
                 chat_id=chat.telegram_chat_id,
                 text=text_body,
                 reply_markup=keyboard,
+                disable_notification=True,
                 parse_mode="HTML",
             ),
             context=f"send event {event.id} text to chat {chat.telegram_chat_id}",
