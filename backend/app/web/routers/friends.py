@@ -37,6 +37,7 @@ from app.web.telegram import get_bot_username, get_web_bot
 from app.web.auth import (
     MiniAppUser,
     effective_web_role,
+    is_signed_in,
     optional_current_miniapp_user,
     require_verified_user,
     upsert_miniapp_user,
@@ -487,7 +488,7 @@ async def lookup_invite(
 
     current_user = await upsert_miniapp_user(session, miniapp_user)
 
-    if not current_user.is_verified:
+    if not is_signed_in(current_user):
         inviter = await public_user_summary(session, owner, current_user=None)
         await session.commit()
         return FriendInviteLookupResponse(

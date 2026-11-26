@@ -229,6 +229,9 @@ async def list_reviews(
         current_role = effective_web_role(current_db_user, miniapp_user.id)
         if current_role == "admin":
             can_delete_all = True
+    viewer_id = None
+    if current_db_user and not current_db_user.is_logged_out:
+        viewer_id = current_db_user.id
 
     # merge one user rating and comment into one review row
     user_map: dict[int, dict] = {}
@@ -244,7 +247,7 @@ async def list_reviews(
             "content": None,
             "score": r.score,
             "created_at": r.created_at.isoformat(),
-            "is_own": current_db_user is not None and r.user_id == current_db_user.id,
+            "is_own": r.user_id == viewer_id,
             "can_delete": can_delete_all,
             "user_id": r.user_id if can_delete_all else None,
         }
@@ -264,8 +267,7 @@ async def list_reviews(
                 "content": c.content,
                 "score": None,
                 "created_at": c.created_at.isoformat(),
-                "is_own": current_db_user is not None
-                and c.user_id == current_db_user.id,
+                "is_own": c.user_id == viewer_id,
                 "can_delete": can_delete_all,
                 "user_id": c.user_id if can_delete_all else None,
             }

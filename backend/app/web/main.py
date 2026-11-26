@@ -21,7 +21,7 @@ from app.web.telegram import close_web_bot
 from app.db.session import get_session
 from app.web.auth import (
     create_session_token,
-    effective_web_role,
+    account_payload,
     get_real_ip,
     upsert_miniapp_user,
     verify_init_data,
@@ -399,18 +399,7 @@ async def create_session(
     await session.commit()
     return AuthResponse(
         token=create_session_token(miniapp_user),
-        user={
-            "id": user.telegram_id,
-            "username": user.username,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "email": user.email,
-            "nickname": user.nickname,
-            "is_verified": user.is_verified,
-            "role": effective_web_role(user, miniapp_user.id),
-            "is_blocked": user.is_blocked,
-            "blocked_reason": user.blocked_reason,
-        },
+        user=account_payload(user, miniapp_user.id),
     )
 
 
