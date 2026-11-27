@@ -1,105 +1,108 @@
-# Future Jas Wallet Identity Bridge
+# NUmer Firebase Identity Bridge
 
-The Flutter coordinator feature has not moved into Jas Wallet. This document
-describes a forward-compatible identity seam that remains inert until a future
-integration contract is agreed and explicitly configured.
+NUmer, the university superapp, signs its users in with Firebase. When the bridge
+is enabled, every Flutter route accepts the NUmer user's Firebase ID token as the
+bearer token. The Telegram bot and the Mini App do not use the bridge and are
+unchanged.
 
-- **Telegram bot** — unchanged (long-polling, `admin_ids`/DB role).
-- **Mini app** — unchanged (Telegram `initData` HMAC).
-- **Flutter standalone host** — native email/password tokens are available only
-  in an explicitly enabled debug backend.
+- **Telegram bot**: unchanged (long polling, `ADMIN_IDS` and the stored role).
+- **Mini App**: unchanged (Telegram `initData` HMAC).
+- **Flutter inside NUmer**: Firebase ID token, verified by this backend.
+- **Flutter standalone host**: native email and password tokens, only in an
+  explicitly enabled debug backend.
 
 ## How it works
 
-Every Flutter endpoint funnels through `require_flutter_user`
-(`app/web/flutter_auth.py`). That function now resolves identity in this order:
+Every Flutter endpoint goes through `require_flutter_user`
+(`app/web/flutter_auth.py`), which resolves identity in this order:
 
-1. **Superapp bridge** (`app/web/superapp_bridge.py`) — if `SUPERAPP_JWT_*` is
-   configured, a valid superapp-issued JWT is verified and mapped to a local
-   `User` via the new `users.superapp_user_id` column (migration
-   `20260706_0001`). New identities are auto-provisioned (mirrors how the mini
-   app upserts Telegram users), `is_verified=True` because the superapp asserts
-   identity, and role defaults to `user` — only elevated to `admin` when a
-   configured role claim exactly matches the configured admin value.
-2. **Native Flutter token** — accepted only when the development-only
-   `FLUTTER_NATIVE_AUTH_ENABLED=true` flag is enabled under `LOG_LEVEL=DEBUG`.
+1. **Firebase bridge** (`app/web/firebase_bridge.py`): when
+   `FIREBASE_AUTH_ENABLED=true`, the web lifespan builds one verifier from the
+   shared `numer_identity` library (NUmer repository, tag `identity-v0.1.0`).
+   A token that does not verify as a Firebase token falls through to step 2.
+   If Google's signing keys cannot be loaded the request is answered with 503.
+2. **Native Flutter token**: accepted only when the development-only
+   `FLUTTER_NATIVE_AUTH_ENABLED=true` flag is set under `LOG_LEVEL=DEBUG`.
 
-The current development posture is the standalone Flutter host with native
-authentication explicitly enabled only under `LOG_LEVEL=DEBUG`. Production
-Compose does not configure the bridge and does not expose native Flutter login.
-No deployment should be described as Jas Wallet-integrated until the issuer,
-audience, keys, identity claim, and role mapping have been verified end to end.
+## Token contract
 
-No assumption is made about the superapp beyond "it can hand the Flutter module
-a signed JWT" (standard OIDC/JWT). If instead it authenticates via a gateway-injected
-header or mTLS, `superapp_bridge.py` is the *only* file to change — swap
-`decode_superapp_token()`; keep `resolve_or_create_superapp_user()`.
+The verifier accepts only a Firebase ID token that:
 
-## Turning it on later
+- is signed with RS256 by a current Google `securetoken` key (`kid` known);
+- has `iss` `https://securetoken.google.com/<FIREBASE_PROJECT_ID>` and `aud`
+  `<FIREBASE_PROJECT_ID>`;
+- is not expired, and `iat` and `auth_time` are not in the future (30 s leeway);
+- has a `sub` (the Firebase uid) of 1 to 128 characters;
+- has no tenant and a sign-in provider other than `anonymous` or `custom`.
 
-Set these env vars (all currently unset → bridge off):
+Unverified email addresses are allowed through the verifier; the bridge itself
+checks `email_verified: true` everywhere the address matters. Roles come from
+the `FIREBASE_ROLES_CLAIM` custom claim (a list of strings).
 
-| Var | Meaning |
-|-----|---------|
-| `SUPERAPP_JWT_ISSUER` | expected `iss` claim (required to enable) |
-| `SUPERAPP_JWT_PUBLIC_KEY` | RS256/ES256 public key, PEM (**preferred** — asymmetric) |
-| `SUPERAPP_JWT_SECRET` | HS256 shared secret (only if that is all the superapp offers) |
-| `SUPERAPP_JWT_AUDIENCE` | expected `aud` claim (optional but recommended) |
-| `SUPERAPP_JWT_ALGORITHM` | default `RS256` |
-| `SUPERAPP_USER_ID_CLAIM` | claim holding the stable subject id (default `sub`) |
-| `SUPERAPP_ROLE_CLAIM` | optional claim carrying the user's role |
-| `SUPERAPP_ADMIN_ROLE_VALUE` | the role-claim value that maps to coordinator/admin |
+## User resolution
 
-The bridge is considered enabled once `SUPERAPP_JWT_ISSUER` **and** a key
-(public key or secret) are set. Prefer the asymmetric public key so this backend
-never holds the superapp's signing key.
+Inside a transaction advisory lock on `firebase:<issuer>:<uid>`:
 
-## Proposed Flutter host contract
+1. find the `user_identities` row for `(issuer, uid)`; if it exists, that is the
+   user;
+2. otherwise, if the token's email is verified and at
+   `@<FIREBASE_VERIFIED_EMAIL_DOMAIN>`, take a second lock on the lower-cased
+   address and look for the user with that address and `is_verified` true. The
+   new identity is attached to that user only when exactly one exists and it has
+   no identity for this issuer yet. This is how a student who verified the same
+   university address through the Telegram flow keeps one account;
+3. otherwise create a new user with a negative `telegram_id`, `first_name` from
+   the token name, `is_verified` true only for a verified university address,
+   and the email stored only when no other user owns it, plus its identity row.
 
-If adopted, Jas Wallet passes its access token to the feature; it does not pass a local user
-ID or role. The feature calls:
+For an existing or attached user only `last_active_at` is written. Name, role,
+Telegram id, password and other profile fields are never overwritten. A
+blocked user gets 403 and does not fall through to native auth. Two Firebase
+uids with the same address never share an account: the second one gets its own
+user without the email.
 
-```http
-GET /api/flutter/auth/session
-Authorization: Bearer <jas-wallet-token>
-```
+`users.superapp_user_id` from the earlier bridge is no longer read and stays in
+the schema.
 
-The response contains `user_id`, `role`, `first_name`, and `is_verified`. It
-never echoes the bearer token. All later Flutter endpoints accept the same
-token and resolve the same local user. On HTTP 401, the feature clears its
-session-scoped cache, stops realtime updates, and invokes the host's
-`onSessionExpired` callback once. The host must obtain a new Jas Wallet token
-and rebuild `EventsFeature` with a new `EventsHostSession`.
+## Role rule
 
-The bridge copies an email claim only when the verified token also contains
-`email_verified: true`. Email is profile data, never the local identity key;
-the configured subject claim remains the stable account mapping.
+The Flutter role is computed on every request from the token alone: `admin`
+when `FIREBASE_ADMIN_ROLE` is in the roles claim, otherwise `user`. It is kept
+on the request's user object as `effective_role` and never written to
+`users.role`. Removing the claim in NUmer demotes the user on their next token.
+A Telegram administrator whose account was attached by email is not an admin on
+Flutter routes without the claim; Telegram surfaces keep using `ADMIN_IDS` and
+the stored role.
 
-## Required cutover evidence
+The profile endpoint `GET /api/flutter/auth/session` returns `user_id`, `role`
+(the effective role), `first_name` and `is_verified`, and never echoes the
+token.
 
-Do not set `SUPERAPP_JWT_*` values or change the current developer state until
-all of the following are available and tested in a non-production environment:
+## Settings
 
-- the official issuer, audience, algorithm, public key or JWKS source, token
-  lifetime, and stable identity claim
-- the authoritative coordinator and administrator role mapping
-- refresh, logout, revocation, account-linking, and account-switching behavior
-- tests for invalid signatures, expired tokens, wrong audiences, replayed or
-  revoked tokens, subject changes, and role downgrade
-- confirmation that session-scoped Flutter caches are cleared between accounts
+| Var | Default | Meaning |
+|-----|---------|---------|
+| `FIREBASE_AUTH_ENABLED` | `false` | turns the bridge on |
+| `FIREBASE_PROJECT_ID` | none | Firebase project id; required when enabled |
+| `FIREBASE_ROLES_CLAIM` | `numer_roles` | custom claim holding the role list |
+| `FIREBASE_ADMIN_ROLE` | `events:admin` | role value that maps to `admin` |
+| `FIREBASE_VERIFIED_EMAIL_DOMAIN` | `nu.edu.kz` | domain trusted for attach and `is_verified` |
 
-At cutover:
+The project id is configuration, never a code default. Startup fails when the
+bridge is enabled without one.
 
-- **CORS / CSP**: no change is required for a native Flutter tab. If the final
-  integration uses Flutter Web or a webview, add its exact origin to CORS and
-  `frame-ancestors` rather than enabling a wildcard.
-- **`TRUSTED_PROXY_IPS`**: set to the superapp/university gateway IP, or all
-  users collapse to one rate-limit bucket.
-- **Flutter build**: ship with `--dart-define=API_BASE_URL=https://<prod-host>`
-  (release builds now refuse to run without it).
-- **Development access**: use `LOG_LEVEL=DEBUG` and
-  `FLUTTER_NATIVE_AUTH_ENABLED=true` only in an isolated development
-  environment. Leave the flag unset/false in production.
-- **Role provisioning**: decide how superapp roles/groups map to coordinator
-  (`admin`) vs club-head (`user`) and set `SUPERAPP_ROLE_CLAIM` /
-  `SUPERAPP_ADMIN_ROLE_VALUE` accordingly.
+## Cutover checklist
+
+- back up the database;
+- apply the migration that adds `user_identities` (`20261127_0001`);
+- set `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` on both the bot and
+  web services, keep `FLUTTER_NATIVE_AUTH_ENABLED` false and `LOG_LEVEL` other
+  than `DEBUG`, and redeploy;
+- grant `events:admin` in NUmer's `numer_roles` claim to coordinators, and have
+  them sign out and in so their token carries it;
+- check `GET /api/flutter/auth/session` with a NUmer token for a student and a
+  coordinator;
+- `TRUSTED_PROXY_IPS` must still name the reverse proxy, or all users share one
+  rate-limit bucket;
+- a native Flutter tab needs no CORS or CSP change; a web view would need its
+  exact origin added, never a wildcard.

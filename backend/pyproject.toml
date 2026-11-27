@@ -10,6 +10,7 @@ dependencies = [
   "bcrypt>=4.0,<5.0",
   "fastapi>=0.115,<1.0",
   "greenlet>=3.0,<4.0",
+  "numer-identity",
   "Pillow>=10.0,<11.0",
   "PyJWT>=2.8,<3.0",
   "pydantic-settings>=2.6,<3.0",
@@ -29,6 +30,9 @@ dev = [
   "mypy>=1.10.0",
   "bandit>=1.7.0",
 ]
+
+[tool.uv.sources]
+numer-identity = { git = "https://github.com/anxchywl/NUmer", subdirectory = "backend/numer_identity", tag = "identity-v0.1.0" }
 
 [build-system]
 requires = ["hatchling"]
