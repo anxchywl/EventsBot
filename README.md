@@ -9,7 +9,7 @@ Student Events is a campus event discovery and management platform with four cur
 
 Approved events are published to the Mini App and to auto-updating Telegram group dashboards. PostgreSQL is the durable source of truth; Redis supports sessions, rate limits, caches, realtime delivery, and staged uploads.
 
-The Flutter feature is not connected to Jas Wallet yet. Its standalone developer authentication remains the active development setup. The Jas Wallet identity bridge exists only as an inactive future integration seam and is not configured by the production Compose file.
+Inside NUmer, the university superapp, the Flutter feature authenticates with the user's Firebase ID token through the NUmer Firebase bridge, which stays off until `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. Standalone developer authentication remains the development setup.
 
 ## Current user journeys
 
@@ -54,7 +54,7 @@ flowchart LR
     API --> SMTP["SMTP verification and reset delivery"]
     Redis --> MiniApp
 
-    Jas["Future Jas Wallet host — inactive"] -. "future verified bearer token" .-> API
+    NUmer["NUmer host"] -. "Firebase ID token" .-> API
 ```
 
 End-to-end state flow:
