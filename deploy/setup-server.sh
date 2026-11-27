@@ -39,6 +39,15 @@ for var in "${REQUIRED_VARS[@]}"; do
     fi
 done
 
+FIREBASE_AUTH_ENABLED_VALUE=$(grep -E "^FIREBASE_AUTH_ENABLED=" .env | cut -d= -f2- | tr -d '"' || true)
+if [ "${FIREBASE_AUTH_ENABLED_VALUE}" = "true" ]; then
+    value=$(grep -E "^FIREBASE_PROJECT_ID=" .env | cut -d= -f2- | tr -d '"' || true)
+    if [ -z "${value}" ]; then
+        echo "  MISSING: FIREBASE_PROJECT_ID (required when FIREBASE_AUTH_ENABLED=true)"
+        MISSING=1
+    fi
+fi
+
 if [ "${MISSING}" -eq 1 ]; then
     err "Required environment variables are missing from .env"
 fi
