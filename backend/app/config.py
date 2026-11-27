@@ -45,58 +45,24 @@ class Settings(BaseSettings):
         alias="FLUTTER_EVENT_SUBMIT_RATE_WINDOW_SECONDS",
     )
 
-    # ── University superapp identity bridge ──────────────────────────────────
-    # All optional and OFF by default: until an issuer + a verification key are
-    # set, the bridge is inert and the Flutter app keeps using its own tokens.
-    # When the superapp is ready, set these to have Flutter endpoints ALSO accept
-    # superapp-issued JWTs (dual-mode migration; see web/superapp_bridge.py).
-    superapp_jwt_issuer: str | None = Field(default=None, alias="SUPERAPP_JWT_ISSUER")
-    superapp_jwt_audience: str | None = Field(
-        default=None, alias="SUPERAPP_JWT_AUDIENCE"
+    # numer firebase identity bridge for flutter routes, off unless enabled
+    firebase_auth_enabled: bool = Field(default=False, alias="FIREBASE_AUTH_ENABLED")
+    firebase_project_id: str | None = Field(default=None, alias="FIREBASE_PROJECT_ID")
+    firebase_roles_claim: str = Field(
+        default="numer_roles", alias="FIREBASE_ROLES_CLAIM"
     )
-    superapp_jwt_algorithm: str = Field(default="RS256", alias="SUPERAPP_JWT_ALGORITHM")
-    # RS256/ES256 public key (PEM) — preferred, asymmetric so we never hold the
-    # superapp's signing key. Or an HS256 shared secret if that is all they offer.
-    superapp_jwt_public_key: str | None = Field(
-        default=None, alias="SUPERAPP_JWT_PUBLIC_KEY"
+    firebase_admin_role: str = Field(
+        default="events:admin", alias="FIREBASE_ADMIN_ROLE"
     )
-    superapp_jwt_secret: SecretStr | None = Field(
-        default=None, alias="SUPERAPP_JWT_SECRET"
-    )
-    # which claim carries the stable subject id, and (optionally) the role
-    superapp_user_id_claim: str = Field(default="sub", alias="SUPERAPP_USER_ID_CLAIM")
-    superapp_role_claim: str | None = Field(default=None, alias="SUPERAPP_ROLE_CLAIM")
-    # the exact value of the role claim that should map to coordinator/admin
-    superapp_admin_role_value: str | None = Field(
-        default=None, alias="SUPERAPP_ADMIN_ROLE_VALUE"
+    firebase_verified_email_domain: str = Field(
+        default="nu.edu.kz", alias="FIREBASE_VERIFIED_EMAIL_DOMAIN"
     )
 
-    @property
-    def superapp_bridge_enabled(self) -> bool:
-        # inert until an issuer and at least one verification key are configured
-        has_key = bool(self.superapp_jwt_public_key) or bool(self.superapp_jwt_secret)
-        return bool(self.superapp_jwt_issuer) and has_key
-
-    # PyJWT does not enforce a minimum key length for HMAC algorithms, so a short
-    # SUPERAPP_JWT_SECRET would be brute-forceable. Only guard when the bridge is
-    # actually enabled with a symmetric (HS*) algorithm — the RS256/ES256 default
-    # and the inert (disabled) state are unaffected, so this cannot regress the
-    # current production posture.
     @model_validator(mode="after")
-    def _guard_superapp_hmac_secret_strength(self) -> "Settings":
-        if not self.superapp_bridge_enabled:
-            return self
-        if not self.superapp_jwt_algorithm.upper().startswith("HS"):
-            return self
-        secret = (
-            self.superapp_jwt_secret.get_secret_value()
-            if self.superapp_jwt_secret is not None
-            else ""
-        )
-        if len(secret.encode()) < 32:
+    def _guard_firebase_project_id(self) -> "Settings":
+        if self.firebase_auth_enabled and not (self.firebase_project_id or "").strip():
             raise ValueError(
-                "SUPERAPP_JWT_SECRET must be at least 32 bytes when "
-                "SUPERAPP_JWT_ALGORITHM is HS256/HS384/HS512."
+                "FIREBASE_PROJECT_ID must be set when FIREBASE_AUTH_ENABLED=true."
             )
         return self
 
