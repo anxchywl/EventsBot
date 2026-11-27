@@ -13,6 +13,8 @@ Event submission and moderation bot routers exist in the source tree but are not
 
 Inside NUmer, the university superapp, the Flutter feature signs in with the user's NUmer Firebase account. The bridge stays off until it is enabled by configuration; standalone developer authentication remains the development setup. A NUmer user whose verified `@nu.edu.kz` address matches one verified account joins that account; the Flutter role comes from the NUmer token on every request, not from the stored role.
 
+A NUmer user can also link the Telegram account they already use with the bot. NUmer opens a one-time bot link that works for 10 minutes; the bot shows the masked NUmer email and links only after the user presses Link. Afterwards the events, favorites and requests made in Telegram show in NUmer. Linking never moves an administrator role, and a NUmer account that already has its own events, favorites, reminders, reviews or friends here is never merged; the bot says so and nothing changes. There is no unlink. Linking is optional: without it a student still browses events and submits requests in NUmer.
+
 ## Roles and identity
 
 - A Telegram user exchanges fresh, correctly signed Telegram `initData` for a revocable Mini App session.
@@ -131,11 +133,11 @@ Rules:
 | `/api/reminders` | current user's reminders |
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
-| `/api/flutter/auth` | Flutter session resolution and debug-only standalone native auth |
+| `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and debug-only standalone native auth |
 | `/api/flutter/events` | coordinator event lifecycle and administrator moderation |
 | `/api/flutter/analytics` | authorized event analytics |
 | `/health`, `/health/ready` | liveness and dependency readiness |
 
 ## Durable data ownership
 
-PostgreSQL is the source of truth for users, roles, events, moderation, chats, dashboards, favorites, reminders, reviews, analytics, friendships, privacy, and sync jobs. Redis data is disposable support state: sessions, rate limits, caches, SSE pub/sub, and staged cover bytes/tokens. Telegram message IDs stored in PostgreSQL link durable application state to external Telegram messages.
+PostgreSQL is the source of truth for users, roles, events, moderation, chats, dashboards, favorites, reminders, reviews, analytics, friendships, privacy, and sync jobs. Redis data is disposable support state: sessions, rate limits, caches, SSE pub/sub, staged cover bytes/tokens, and pending Telegram link codes. Telegram message IDs stored in PostgreSQL link durable application state to external Telegram messages.

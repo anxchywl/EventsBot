@@ -63,7 +63,7 @@ jobs:
 
       - name: Type check security-critical modules
         working-directory: backend
-        run: .venv/bin/mypy app/web/auth.py app/services/security.py app/services/telegram_links.py --ignore-missing-imports --check-untyped-defs
+        run: .venv/bin/mypy app/web/auth.py app/services/security.py app/services/telegram_links.py app/services/telegram_account_links.py --ignore-missing-imports --check-untyped-defs
 
       - name: Security scan
         working-directory: backend

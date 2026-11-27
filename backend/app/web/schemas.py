@@ -411,6 +411,12 @@ class FlutterSessionResponse(BaseModel):
     role: Literal["user", "admin"]
     first_name: str | None = None
     is_verified: bool
+    telegram_linked: bool
+
+
+class TelegramLinkResponse(BaseModel):
+    url: str
+    expires_in: int
 
 
 class FlutterCategoryItem(BaseModel):

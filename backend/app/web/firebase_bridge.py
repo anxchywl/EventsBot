@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings, get_settings
 from app.models.identity import UserIdentity
 from app.models.user import User
+from app.services.telegram_account_links import advisory_lock
 
 NAME_MAX_LENGTH = 255
 EMAIL_MAX_LENGTH = 255
@@ -46,13 +47,7 @@ async def stop_firebase_bridge() -> None:
     key_source = None
 
 
-async def _advisory_lock(session: AsyncSession, key: str) -> None:
-    await session.execute(
-        select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0)))
-    )
-
-
-def _verified_email(claims: FirebaseClaims) -> str | None:
+def verified_email(claims: FirebaseClaims) -> str | None:
     if claims.email_verified is not True or not claims.email:
         return None
     email = claims.email.strip().lower()
@@ -96,7 +91,7 @@ def _add_identity(session: AsyncSession, user: User, claims: FirebaseClaims) -> 
 async def _attach_by_email(
     session: AsyncSession, claims: FirebaseClaims, email: str
 ) -> User | None:
-    await _advisory_lock(session, f"firebase-email:{email}")
+    await advisory_lock(session, f"firebase-email:{email}")
     owners = (
         await session.scalars(
             select(User)
@@ -150,9 +145,9 @@ async def _create_user(
 async def resolve_firebase_user(
     session: AsyncSession, claims: FirebaseClaims, settings: Settings
 ) -> User:
-    await _advisory_lock(session, f"firebase:{claims.issuer}:{claims.uid}")
+    await advisory_lock(session, f"firebase:{claims.issuer}:{claims.uid}")
     user = await _find_by_identity(session, claims)
-    email = _verified_email(claims)
+    email = verified_email(claims)
     university_email = _university_email(email, settings)
     if user is None and university_email is not None:
         user = await _attach_by_email(session, claims, university_email)
@@ -166,6 +161,7 @@ async def resolve_firebase_user(
         "effective_role",
         "admin" if settings.firebase_admin_role in claims.roles else "user",
     )
+    setattr(user, "firebase_claims", claims)
     return user
 
 
