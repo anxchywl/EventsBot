@@ -1,5 +1,6 @@
 import asyncio
 import os
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -10,7 +11,17 @@ os.environ.setdefault("SESSION_SECRET", "test-session-secret-at-least-32-bytes")
 
 import jwt  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
+from numer_identity import FirebaseVerifier, KeysUnavailable  # noqa: E402
+from numer_identity.testing import (  # noqa: E402
+    StaticKeySource,
+    hs256_token,
+    make_test_keypair,
+    sign_token,
+    valid_claims,
+)
 from pydantic import SecretStr  # noqa: E402
+
+from app.web import firebase_bridge  # noqa: E402
 
 from app.web.flutter_auth import (  # noqa: E402
     FLUTTER_JWT_ALGORITHM,
@@ -19,14 +30,15 @@ from app.web.flutter_auth import (  # noqa: E402
     _flutter_jwt_secret,
     create_flutter_token,
     decode_flutter_token,
+    is_admin,
     require_flutter_admin,
     require_flutter_user,
+    role_of,
 )
 from app.web.routers.flutter_auth import (  # noqa: E402
     require_native_flutter_auth,
     session_profile,
 )
-from app.web.superapp_bridge import decode_superapp_token  # noqa: E402
 
 
 def _run(coro):
@@ -131,7 +143,7 @@ class RequireUserTest(unittest.TestCase):
 
         with (
             patch(
-                "app.web.flutter_auth.try_superapp_user",
+                "app.web.flutter_auth.try_firebase_user",
                 AsyncMock(return_value=None),
             ),
             patch("app.web.flutter_auth.get_settings", return_value=settings),
@@ -154,7 +166,7 @@ class RequireUserTest(unittest.TestCase):
 
         with (
             patch(
-                "app.web.flutter_auth.try_superapp_user",
+                "app.web.flutter_auth.try_firebase_user",
                 AsyncMock(return_value=None),
             ),
             patch("app.web.flutter_auth.get_settings", return_value=settings),
@@ -209,42 +221,126 @@ class NativeAuthAvailabilityTest(unittest.TestCase):
             self.assertIsNone(require_native_flutter_auth())
 
 
-class SuperappTokenValidationTest(unittest.TestCase):
-    def _settings(self) -> SimpleNamespace:
-        return SimpleNamespace(
-            superapp_jwt_public_key=None,
-            superapp_jwt_secret=SecretStr("s" * 32),
-            superapp_jwt_algorithm="HS256",
-            superapp_jwt_audience="jas-wallet",
-            superapp_jwt_issuer="university-superapp",
+PROJECT_ID = "numer-test"
+PRIVATE_KEY, PUBLIC_KEY = make_test_keypair()
+
+
+class _FailingKeySource:
+    async def get(self, kid):
+        raise KeysUnavailable("no keys")
+
+
+class FirebaseBridgeTest(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(setattr, firebase_bridge, "verifier", None)
+        firebase_bridge.verifier = FirebaseVerifier(
+            project_id=PROJECT_ID,
+            key_source=StaticKeySource({"test": PUBLIC_KEY}),
+            require_verified_email=False,
         )
+        self.user = SimpleNamespace(id=3, role="user", is_blocked=False)
+        self.resolve = AsyncMock(return_value=self.user)
+        patcher = patch("app.web.firebase_bridge.resolve_firebase_user", self.resolve)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def _token(self, **overrides) -> str:
-        now = datetime.now(timezone.utc)
-        claims = {
-            "iss": "university-superapp",
-            "aud": "jas-wallet",
-            "sub": "wallet-user-17",
-            "exp": now + timedelta(minutes=5),
-        }
-        claims.update(overrides)
-        return jwt.encode(claims, "s" * 32, algorithm="HS256")
+    def _claims(self, **overrides):
+        return valid_claims(PROJECT_ID, "firebase-uid-1", time.time(), **overrides)
 
-    def test_valid_superapp_token_is_verified(self):
-        with patch(
-            "app.web.superapp_bridge.get_settings",
-            return_value=self._settings(),
-        ):
-            claims = decode_superapp_token(self._token())
-        self.assertEqual(claims["sub"], "wallet-user-17")
+    def _try(self, token):
+        return _run(firebase_bridge.try_firebase_user(f"Bearer {token}", object()))
 
-    def test_wrong_superapp_issuer_is_rejected(self):
-        with patch(
-            "app.web.superapp_bridge.get_settings",
-            return_value=self._settings(),
-        ):
-            with self.assertRaises(jwt.InvalidIssuerError):
-                decode_superapp_token(self._token(iss="attacker"))
+    def test_valid_token_resolves_user(self):
+        token = sign_token(self._claims(numer_roles=["events:admin"]), PRIVATE_KEY)
+        self.assertIs(self._try(token), self.user)
+        claims = self.resolve.await_args.args[1]
+        self.assertEqual(claims.uid, "firebase-uid-1")
+        self.assertIn("events:admin", claims.roles)
+
+    def test_expired_token_is_not_a_firebase_user(self):
+        expired = self._claims(exp=int(time.time()) - 3600)
+        self.assertIsNone(self._try(sign_token(expired, PRIVATE_KEY)))
+        self.resolve.assert_not_awaited()
+
+    def test_wrong_audience_is_not_a_firebase_user(self):
+        token = sign_token(self._claims(aud="other-project"), PRIVATE_KEY)
+        self.assertIsNone(self._try(token))
+        self.resolve.assert_not_awaited()
+
+    def test_wrong_issuer_is_not_a_firebase_user(self):
+        issuer = "https://securetoken.google.com/other-project"
+        token = sign_token(self._claims(iss=issuer), PRIVATE_KEY)
+        self.assertIsNone(self._try(token))
+        self.resolve.assert_not_awaited()
+
+    def test_hs256_token_is_not_a_firebase_user(self):
+        token = hs256_token(self._claims(), b"s" * 32)
+        self.assertIsNone(self._try(token))
+        self.resolve.assert_not_awaited()
+
+    def test_unknown_kid_is_not_a_firebase_user(self):
+        token = sign_token(self._claims(), PRIVATE_KEY, kid="rotated")
+        self.assertIsNone(self._try(token))
+        self.resolve.assert_not_awaited()
+
+    def test_missing_header_is_not_a_firebase_user(self):
+        result = _run(firebase_bridge.try_firebase_user(None, object()))
+        self.assertIsNone(result)
+
+    def test_unavailable_keys_answer_503(self):
+        firebase_bridge.verifier = FirebaseVerifier(
+            project_id=PROJECT_ID, key_source=_FailingKeySource()
+        )
+        with self.assertRaises(HTTPException) as ctx:
+            self._try(sign_token(self._claims(), PRIVATE_KEY))
+        self.assertEqual(ctx.exception.status_code, 503)
+
+    def test_blocked_user_is_forbidden_without_native_fallback(self):
+        self.user.is_blocked = True
+        token = sign_token(self._claims(), PRIVATE_KEY)
+        session = SimpleNamespace(get=AsyncMock(), commit=AsyncMock())
+        settings = SimpleNamespace(
+            flutter_native_auth_enabled=True,
+            session_secret=SecretStr(_flutter_jwt_secret()),
+        )
+        with patch("app.web.flutter_auth.get_settings", return_value=settings):
+            with self.assertRaises(HTTPException) as ctx:
+                _run(
+                    require_flutter_user(
+                        authorization=f"Bearer {token}", session=session
+                    )
+                )
+        self.assertEqual(ctx.exception.status_code, 403)
+        session.get.assert_not_awaited()
+        session.commit.assert_not_awaited()
+
+    def test_disabled_bridge_returns_none(self):
+        firebase_bridge.verifier = None
+        token = sign_token(self._claims(), PRIVATE_KEY)
+        self.assertIsNone(self._try(token))
+        self.resolve.assert_not_awaited()
+
+
+class EffectiveRoleTest(unittest.TestCase):
+    def test_effective_role_overrides_stored_admin(self):
+        user = SimpleNamespace(role="admin", effective_role="user")
+        self.assertFalse(is_admin(user))
+        self.assertEqual(role_of(user), "user")
+
+    def test_effective_admin_overrides_stored_user(self):
+        user = SimpleNamespace(role="user", effective_role="admin")
+        self.assertTrue(is_admin(user))
+        self.assertEqual(role_of(user), "admin")
+
+    def test_stored_role_applies_without_effective_role(self):
+        self.assertTrue(is_admin(SimpleNamespace(role="admin")))
+        self.assertEqual(role_of(SimpleNamespace(role="moderator")), "user")
+
+    def test_admin_route_uses_effective_role(self):
+        user = SimpleNamespace(role="admin", effective_role="user")
+        with self.assertRaises(HTTPException) as ctx:
+            _run(require_flutter_admin(user=user))
+        self.assertEqual(ctx.exception.status_code, 403)
 
 
 if __name__ == "__main__":
