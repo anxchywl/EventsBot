@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart' show MediaType;
 
+import '../l10n/events_strings.dart';
 import '../models/analytics_model.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
@@ -13,7 +14,6 @@ import 'auth_store.dart';
 import 'constants.dart';
 import 'exceptions.dart';
 import 'host_session.dart';
-import 'localization.dart';
 
 part 'api_request.dart';
 
@@ -84,10 +84,10 @@ Never _throwFor(http.Response response) {
           ? first['msg'].toString()
           : detail.toString();
     } else {
-      message = AppLocalizations.get('somethingWentWrong');
+      message = EventsL10n.current.somethingWentWrong;
     }
   } catch (_) {
-    message = AppLocalizations.get('somethingWentWrong');
+    message = EventsL10n.current.somethingWentWrong;
   }
 
   switch (response.statusCode) {
@@ -244,7 +244,7 @@ Future<String> uploadCover({
   if (ref is! String || ref.isEmpty) {
     throw ApiException(
       response.statusCode,
-      AppLocalizations.get('somethingWentWrong'),
+      EventsL10n.current.somethingWentWrong,
     );
   }
   return ref;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:numer_ui/compat.dart';
 
+import '../../../l10n/events_strings.dart';
 import 'app_calendar_event.dart';
 
 const double _rowHeight = 76;
@@ -64,7 +65,7 @@ class CalendarEventList extends StatelessWidget {
                       horizontal: NumerSpace.lg,
                     ),
                     child: Text(
-                      emptyStateTitle ?? 'Available',
+                      emptyStateTitle ?? EventsL10n.current.available,
                       textAlign: TextAlign.center,
                       style: context.text.body.copyWith(
                         color: colors.textSecondary,

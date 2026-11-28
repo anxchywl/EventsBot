@@ -1,6 +1,7 @@
 import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
+import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../shared/event_cover_image.dart';
 
@@ -52,12 +53,16 @@ class EventCard extends StatelessWidget {
       if (diff.isNegative) return null;
 
       final minutes = diff.inMinutes;
-      if (minutes < 60) return '${minutes < 1 ? 1 : minutes}m';
+      if (minutes < 60) {
+        return EventsL10n.current.durationMinutes(
+          '${minutes < 1 ? 1 : minutes}',
+        );
+      }
 
       final hours = diff.inHours;
-      if (hours < 24) return '${hours}h';
+      if (hours < 24) return EventsL10n.current.durationHours('$hours');
 
-      return '${diff.inDays}d';
+      return EventsL10n.current.durationDays('${diff.inDays}');
     } catch (_) {
       return null;
     }

@@ -13,7 +13,7 @@ import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
 import '../../core/event_draft_store.dart';
 import '../../core/exceptions.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/category_model.dart';
 import '../../models/event_model.dart';
 import '../shared/app_feedback.dart';
@@ -215,7 +215,7 @@ class _SubmitScreenState extends State<SubmitScreen>
   Future<void> _handlePop(bool didPop, bool? result) async {
     if (didPop || !mounted) return;
     if (_submitting) {
-      _showMessage(AppLocalizations.get('submissionInProgress'));
+      _showMessage(EventsL10n.current.submissionInProgress);
       return;
     }
     if (_viewMode != _SubmitViewMode.form) {
@@ -227,16 +227,16 @@ class _SubmitScreenState extends State<SubmitScreen>
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.get('unsavedChanges')),
-        content: Text(AppLocalizations.get('unsavedChangesMessage')),
+        title: Text(EventsL10n.current.unsavedChanges),
+        content: Text(EventsL10n.current.unsavedChangesMessage),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(AppLocalizations.get('keepEditing')),
+            child: Text(EventsL10n.current.keepEditing),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(AppLocalizations.get('discard')),
+            child: Text(EventsL10n.current.discard),
           ),
         ],
       ),
@@ -334,16 +334,16 @@ class _SubmitScreenState extends State<SubmitScreen>
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.get('restoreDraft')),
-        content: Text(AppLocalizations.get('restoreDraftMessage')),
+        title: Text(EventsL10n.current.restoreDraft),
+        content: Text(EventsL10n.current.restoreDraftMessage),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(AppLocalizations.get('startFresh')),
+            child: Text(EventsL10n.current.startFresh),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(AppLocalizations.get('restore')),
+            child: Text(EventsL10n.current.restore),
           ),
         ],
       ),
@@ -612,37 +612,37 @@ class _SubmitScreenState extends State<SubmitScreen>
   String? _validateTitle(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.title,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Title',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.title,
   );
 
   String? _validateDescription(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.description,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Description',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.description,
     allowLineBreaks: true,
   );
 
   String? _validateOrganizer(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.organizer,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Organizer',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.organizer,
   );
 
   String? _validateLocation(String? value) => validateRequiredEventText(
     value,
     maxLength: EventFormLimits.location,
-    emptyMessage: AppLocalizations.get('required'),
-    fieldName: 'Location',
+    emptyMessage: EventsL10n.current.fieldRequired,
+    fieldName: EventsL10n.current.location,
   );
 
   String? _validateDate(String? value) {
     return validateEventDate(
       _date,
       now: DateTime.now(),
-      missingMessage: AppLocalizations.get('specifyDate'),
+      missingMessage: EventsL10n.current.specifyDate,
     );
   }
 
@@ -651,7 +651,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       date: _date,
       startTime: _time,
       now: DateTime.now(),
-      missingMessage: AppLocalizations.get('specifyTime'),
+      missingMessage: EventsL10n.current.specifyTime,
     );
   }
 
@@ -659,7 +659,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     return validateEventEndTime(
       startTime: _time,
       endTime: _endTime,
-      missingMessage: AppLocalizations.get('specifyEndTime'),
+      missingMessage: EventsL10n.current.specifyEndTime,
     );
   }
 
@@ -693,7 +693,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       if (validateOptionalEventText(
             _itEquipmentController.text,
             maxLength: EventFormLimits.resource,
-            fieldName: 'IT equipment',
+            fieldName: EventsL10n.current.itEquipment,
             allowLineBreaks: true,
           ) !=
           null) {
@@ -702,7 +702,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       if (validateOptionalEventText(
             _materialsController.text,
             maxLength: EventFormLimits.resource,
-            fieldName: 'Materials',
+            fieldName: EventsL10n.current.materials,
             allowLineBreaks: true,
           ) !=
           null) {
@@ -741,14 +741,19 @@ class _SubmitScreenState extends State<SubmitScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         icon: AppIcon(AppIcons.warning, color: AppColors.of(context).warning),
-        title: const Text('Time conflict'),
+        title: Text(EventsL10n.current.timeConflictTitle),
         content: Text(
-          '"${conflict.title}" is already booked at ${conflict.location} '
-          'on this date ($timeRange). '
-          'Please choose a different time or location.',
+          EventsL10n.current.timeConflictBody(
+            conflict.title,
+            conflict.location,
+            timeRange,
+          ),
         ),
         actions: [
-          AppTextButton(text: 'OK', onPressed: () => Navigator.pop(ctx)),
+          AppTextButton(
+            text: EventsL10n.current.close,
+            onPressed: () => Navigator.pop(ctx),
+          ),
         ],
       ),
     );
@@ -787,7 +792,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     // this is the authoritative guard.
     if (_submitting) return;
     if (_coverUploading) {
-      _showMessage(AppLocalizations.get('coverStillUploading'));
+      _showMessage(EventsL10n.current.coverStillUploading);
       return;
     }
     int? invalidStep;
@@ -803,7 +808,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _formKeys[stepToReview].currentState?.validate();
       });
-      _showMessage('Please review the highlighted fields');
+      _showMessage(EventsL10n.current.reviewHighlightedFields);
       return;
     }
     setState(() => _submitting = true);
@@ -844,7 +849,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     } on ApiException catch (e) {
       _showMessage(e.message);
     } catch (_) {
-      _showMessage(AppLocalizations.get('somethingWentWrong'));
+      _showMessage(EventsL10n.current.somethingWentWrong);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -874,7 +879,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                AppLocalizations.get('moderationTimeframe'),
+                EventsL10n.current.moderationTimeframe,
                 textAlign: TextAlign.center,
                 style: AppTextStyles.of(
                   context,
@@ -884,7 +889,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               AppPrimaryButton(
                 width: double.infinity,
                 size: AppButtonSize.medium,
-                text: 'Yay!',
+                text: EventsL10n.current.done,
                 onPressed: () => Navigator.pop(context, true),
               ),
             ],
@@ -902,17 +907,19 @@ class _SubmitScreenState extends State<SubmitScreen>
   String get _currentTitle {
     switch (_viewMode) {
       case _SubmitViewMode.form:
-        return AppLocalizations.get(_isResubmit ? 'editEvent' : 'newEvent');
+        return _isResubmit
+            ? EventsL10n.current.editEvent
+            : EventsL10n.current.newEvent;
       case _SubmitViewMode.datePicker:
-        return AppLocalizations.get('date');
+        return EventsL10n.current.date;
       case _SubmitViewMode.timePicker:
-        return AppLocalizations.get('time');
+        return EventsL10n.current.time;
       case _SubmitViewMode.endTimePicker:
-        return AppLocalizations.get('endTime');
+        return EventsL10n.current.endTime;
       case _SubmitViewMode.categoryPicker:
-        return AppLocalizations.get('category');
+        return EventsL10n.current.category;
       case _SubmitViewMode.success:
-        return AppLocalizations.get('sent');
+        return EventsL10n.current.sent;
     }
   }
 
@@ -991,7 +998,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               AppSecondaryButton(
                 width: double.infinity,
                 size: AppButtonSize.medium,
-                text: AppLocalizations.get('retry'),
+                text: EventsL10n.current.retry,
                 onPressed: _loadCategories,
               ),
             ],
@@ -1112,7 +1119,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppPrimaryButton(
               width: double.infinity,
               size: AppButtonSize.medium,
-              text: 'OK',
+              text: EventsL10n.current.done,
               onPressed: () {
                 setState(() {
                   _date = pickerDate;
@@ -1185,7 +1192,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppPrimaryButton(
               width: double.infinity,
               size: AppButtonSize.medium,
-              text: 'OK',
+              text: EventsL10n.current.done,
               onPressed: () {
                 setState(() {
                   if (isEnd) {
@@ -1289,7 +1296,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppPrimaryButton(
               width: double.infinity,
               size: AppButtonSize.medium,
-              text: 'OK',
+              text: EventsL10n.current.done,
               onPressed: () => setState(() => _viewMode = _SubmitViewMode.form),
             ),
           ],
@@ -1321,9 +1328,9 @@ class _SubmitScreenState extends State<SubmitScreen>
   Widget _buildProgress() {
     final theme = Theme.of(context);
     final labels = [
-      AppLocalizations.get('dateTimeTab'),
-      AppLocalizations.get('basicTab'),
-      AppLocalizations.get('resourcesTab'),
+      EventsL10n.current.dateTimeTab,
+      EventsL10n.current.basicTab,
+      EventsL10n.current.resourcesTab,
     ];
     return _buildFocusAnim(
       Column(
@@ -1403,7 +1410,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _titleController,
               focusNode: _titleFocus,
-              label: AppLocalizations.get('title'),
+              label: EventsL10n.current.title,
               maxLength: EventFormLimits.title,
               validator: _validateTitle,
               textCapitalization: TextCapitalization.sentences,
@@ -1416,7 +1423,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _descriptionController,
               focusNode: _descriptionFocus,
-              label: AppLocalizations.get('description'),
+              label: EventsL10n.current.description,
               maxLines: 4,
               maxLength: EventFormLimits.description,
               validator: _validateDescription,
@@ -1430,7 +1437,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _organizerController,
               focusNode: _organizerFocus,
-              label: AppLocalizations.get('organizer'),
+              label: EventsL10n.current.organizer,
               maxLength: EventFormLimits.organizer,
               validator: _validateOrganizer,
               textCapitalization: TextCapitalization.words,
@@ -1442,11 +1449,11 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _categoryController,
-              label: AppLocalizations.get('category'),
+              label: EventsL10n.current.category,
               readOnly: true,
               onTap: _pickCategory,
               validator: (_) => _categoryId == null
-                  ? AppLocalizations.get('selectCategory')
+                  ? EventsL10n.current.selectCategory
                   : null,
             ),
             !_isEditing,
@@ -1521,7 +1528,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  AppLocalizations.get('uploading'),
+                  EventsL10n.current.uploading,
                   style: AppTextStyles.of(
                     context,
                   ).bodySmall.copyWith(color: AppColors.of(context).white),
@@ -1549,7 +1556,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              AppLocalizations.get('addCover'),
+              EventsL10n.current.addCover,
               style: AppTextStyles.of(
                 context,
               ).bodySmall.copyWith(color: AppColors.of(context).grey),
@@ -1569,7 +1576,7 @@ class _SubmitScreenState extends State<SubmitScreen>
               child: AppSecondaryButton(
                 width: double.infinity,
                 size: AppButtonSize.small,
-                text: AppLocalizations.get('addCover'),
+                text: EventsL10n.current.addCover,
                 onPressed: _coverUploading ? null : _startPickCover,
               ),
             ),
@@ -1585,8 +1592,8 @@ class _SubmitScreenState extends State<SubmitScreen>
             width: double.infinity,
             size: AppButtonSize.small,
             text: _coverError != null
-                ? AppLocalizations.get('retry')
-                : AppLocalizations.get('replace'),
+                ? EventsL10n.current.retry
+                : EventsL10n.current.replace,
             onPressed: _coverUploading
                 ? null
                 : (_coverError != null
@@ -1599,7 +1606,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           child: AppSecondaryButton(
             width: double.infinity,
             size: AppButtonSize.small,
-            text: AppLocalizations.get('remove'),
+            text: EventsL10n.current.remove,
             onPressed: _coverUploading ? null : _confirmRemoveCover,
           ),
         ),
@@ -1648,7 +1655,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _coverError = AppLocalizations.get('coverPickFailed'));
+      setState(() => _coverError = EventsL10n.current.coverPickFailed);
       return;
     }
     if (picked == null) return;
@@ -1657,7 +1664,7 @@ class _SubmitScreenState extends State<SubmitScreen>
     if (sniff == null) {
       if (!mounted) return;
       setState(() {
-        _coverError = AppLocalizations.get('coverUnsupported');
+        _coverError = EventsL10n.current.coverUnsupported;
       });
       return;
     }
@@ -1703,7 +1710,7 @@ class _SubmitScreenState extends State<SubmitScreen>
       setState(() {
         _coverUploading = false;
         _coverRef = null;
-        _coverError = AppLocalizations.get('coverUploadFailed');
+        _coverError = EventsL10n.current.coverUploadFailed;
       });
     }
   }
@@ -1717,12 +1724,12 @@ class _SubmitScreenState extends State<SubmitScreen>
           children: [
             ListTile(
               leading: const AppIcon(AppIcons.image),
-              title: Text(AppLocalizations.get('gallery')),
+              title: Text(EventsL10n.current.gallery),
               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
             ),
             ListTile(
               leading: const AppIcon(AppIcons.camera),
-              title: Text(AppLocalizations.get('camera')),
+              title: Text(EventsL10n.current.camera),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
           ],
@@ -1783,7 +1790,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                     ? Padding(
                         padding: const EdgeInsets.only(left: AppSpacing.sm),
                         child: AppTextButton(
-                          text: AppLocalizations.get('done'),
+                          text: EventsL10n.current.done,
                           onPressed: () {
                             focusNode.unfocus();
                           },
@@ -1832,7 +1839,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _dateController,
-              label: AppLocalizations.get('date'),
+              label: EventsL10n.current.date,
               readOnly: true,
               onTap: _pickDate,
               validator: _validateDate,
@@ -1843,7 +1850,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _timeController,
-              label: AppLocalizations.get('time'),
+              label: EventsL10n.current.time,
               readOnly: true,
               onTap: _pickTime,
               validator: _validateTime,
@@ -1854,7 +1861,7 @@ class _SubmitScreenState extends State<SubmitScreen>
           _buildFocusAnim(
             AppTextField(
               controller: _endTimeController,
-              label: AppLocalizations.get('endTime'),
+              label: EventsL10n.current.endTime,
               readOnly: true,
               onTap: _pickEndTime,
               validator: _validateEndTime,
@@ -1866,7 +1873,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _locationController,
               focusNode: _locationFocus,
-              label: AppLocalizations.get('place'),
+              label: EventsL10n.current.place,
               maxLength: EventFormLimits.location,
               validator: _validateLocation,
               textCapitalization: TextCapitalization.words,
@@ -1879,7 +1886,7 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _registrationController,
               focusNode: _registrationFocus,
-              label: AppLocalizations.get('registrationUrl'),
+              label: EventsL10n.current.registrationUrl,
               keyboardType: TextInputType.url,
               maxLength: EventFormLimits.registrationUrl,
               errorText: _validateRegistrationUrl(_registrationController.text),
@@ -1904,14 +1911,14 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _itEquipmentController,
               focusNode: _itEquipmentFocus,
-              label: AppLocalizations.get('itEquipment'),
-              hint: AppLocalizations.get('itEquipmentHint'),
+              label: EventsL10n.current.itEquipment,
+              hint: EventsL10n.current.itEquipmentHint,
               maxLines: 3,
               maxLength: EventFormLimits.resource,
               validator: (value) => validateOptionalEventText(
                 value,
                 maxLength: EventFormLimits.resource,
-                fieldName: 'IT equipment',
+                fieldName: EventsL10n.current.itEquipment,
                 allowLineBreaks: true,
               ),
               textCapitalization: TextCapitalization.sentences,
@@ -1924,14 +1931,14 @@ class _SubmitScreenState extends State<SubmitScreen>
             AppTextField(
               controller: _materialsController,
               focusNode: _materialsFocus,
-              label: AppLocalizations.get('materials'),
-              hint: AppLocalizations.get('materialsHint'),
+              label: EventsL10n.current.materials,
+              hint: EventsL10n.current.materialsHint,
               maxLines: 3,
               maxLength: EventFormLimits.resource,
               validator: (value) => validateOptionalEventText(
                 value,
                 maxLength: EventFormLimits.resource,
-                fieldName: 'Materials',
+                fieldName: EventsL10n.current.materials,
                 allowLineBreaks: true,
               ),
               textCapitalization: TextCapitalization.sentences,
@@ -1969,7 +1976,7 @@ class _SubmitScreenState extends State<SubmitScreen>
                       child: AppSecondaryButton(
                         width: double.infinity,
                         size: AppButtonSize.medium,
-                        text: AppLocalizations.get('back'),
+                        text: EventsL10n.current.back,
                         onPressed: _submitting
                             ? null
                             : () {
@@ -1983,11 +1990,11 @@ class _SubmitScreenState extends State<SubmitScreen>
                   Expanded(
                     child: AppPrimaryButton(
                       width: double.infinity,
-                      loadingHint: AppLocalizations.get('loading'),
+                      loadingHint: EventsL10n.current.loading,
                       size: AppButtonSize.medium,
                       text: _currentStep < 2
-                          ? AppLocalizations.get('next')
-                          : AppLocalizations.get('sendRequest'),
+                          ? EventsL10n.current.next
+                          : EventsL10n.current.sendRequest,
                       isLoading: _submitting,
                       onPressed: isValid ? _onPrimary : null,
                     ),

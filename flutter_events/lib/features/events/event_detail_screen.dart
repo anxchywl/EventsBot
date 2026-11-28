@@ -9,7 +9,8 @@ import '../../core/auth_store.dart';
 import '../../core/api_client.dart';
 import '../../core/cache_store.dart';
 import '../../core/exceptions.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_formats.dart';
+import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../shared/app_feedback.dart';
 import '../shared/event_cover_image.dart';
@@ -185,16 +186,16 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               const SizedBox(height: AppSpacing.lg),
               _factsCard(),
               if (_event.description.isNotEmpty)
-                _section('Description', _event.description),
+                _section(EventsL10n.current.description, _event.description),
               if (_showOwnerAnalytics)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.lg),
                   child: _ownerAnalyticsSection(),
                 ),
               if (AuthStore.isAdmin && _event.itEquipment?.isNotEmpty == true)
-                _section('IT Equipment', _event.itEquipment!),
+                _section(EventsL10n.current.itEquipment, _event.itEquipment!),
               if (AuthStore.isAdmin && _event.materials?.isNotEmpty == true)
-                _section('Materials', _event.materials!),
+                _section(EventsL10n.current.materials, _event.materials!),
               if (_event.registrationUrl?.isNotEmpty == true)
                 _registrationCard(_event.registrationUrl!, theme),
               if (_canModerate || _canResubmit || _canCancel || _canDelete)
@@ -231,31 +232,44 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             (data['views_over_time'] as List<dynamic>?) ?? const <dynamic>[];
         final content = Column(
           children: [
-            _analyticsCard('Moderation health', [
+            _analyticsCard(EventsL10n.current.moderationHealth, [
               _OwnerStat(
-                'Total review time',
+                EventsL10n.current.totalReviewTime,
                 _duration(moderation['total_review_seconds']),
               ),
               _OwnerStat(
-                'Review iterations',
+                EventsL10n.current.reviewIterations,
                 moderation['review_iterations'] ?? 0,
               ),
               _OwnerStat(
-                'Changes requested',
+                EventsL10n.current.needsChangesCount,
                 moderation['needs_changes_count'] ?? 0,
               ),
               _OwnerStat(
-                'Resubmissions',
+                EventsL10n.current.resubmissionCount,
                 moderation['resubmission_count'] ?? 0,
               ),
             ], timelineEntries: history),
             const SizedBox(height: AppSpacing.lg),
-            _analyticsCard('Engagement', [
-              _OwnerStat('Views', engagement['views'], span: 2),
-              _OwnerStat('Registrations', engagement['register_clicks']),
-              _OwnerStat('Shares', engagement['share_clicks']),
-              _OwnerStat('Reminders', engagement['reminder_creates']),
-              _OwnerStat('Favorites', engagement['favorites_added'] ?? 0),
+            _analyticsCard(EventsL10n.current.engagement, [
+              _OwnerStat(
+                EventsL10n.current.eventViews,
+                engagement['views'],
+                span: 2,
+              ),
+              _OwnerStat(
+                EventsL10n.current.registrationClicks,
+                engagement['register_clicks'],
+              ),
+              _OwnerStat(EventsL10n.current.shares, engagement['share_clicks']),
+              _OwnerStat(
+                EventsL10n.current.reminders,
+                engagement['reminder_creates'],
+              ),
+              _OwnerStat(
+                EventsL10n.current.totalFavorites,
+                engagement['favorites_added'] ?? 0,
+              ),
             ], viewTrend: viewsOverTime),
             const SizedBox(height: AppSpacing.lg),
             _ratingsCard(
@@ -305,7 +319,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           _OwnerStatGrid(stats: metrics),
           if (timelineEntries.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text('Timeline', style: AppTextStyles.of(context).titleMedium),
+            Text(
+              EventsL10n.current.moderationTimeline,
+              style: AppTextStyles.of(context).titleMedium,
+            ),
             const SizedBox(height: AppSpacing.md),
             for (var index = 0; index < timelineEntries.length; index++)
               _OwnerTimelineEntry(
@@ -329,7 +346,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Center(
                 child: Text(
-                  'Nothing here yet',
+                  EventsL10n.current.nothingYet,
                   style: AppTextStyles.of(
                     context,
                   ).bodyMedium.copyWith(color: AppColors.of(context).grey),
@@ -347,10 +364,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     Map<String, dynamic> distribution,
   ) {
     if (total == 0) {
-      return _analyticsCard('Ratings', const [], emptyRatings: true);
+      return _analyticsCard(
+        EventsL10n.current.ratings,
+        const [],
+        emptyRatings: true,
+      );
     }
     return _analyticsCard(
-      'Ratings',
+      EventsL10n.current.ratings,
       const [],
       averageRating: average,
       totalReviews: total,
@@ -361,13 +382,23 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   String _duration(Object? value) {
     if (value == null) return '—';
     final seconds = (value as num).toDouble();
-    if (seconds < 60) return '${seconds.round()}s';
+    if (seconds < 60) {
+      return EventsL10n.current.durationSeconds('${seconds.round()}');
+    }
     final minutes = seconds / 60;
-    if (minutes < 60) return '${minutes.round()}m';
+    if (minutes < 60) {
+      return EventsL10n.current.durationMinutes('${minutes.round()}');
+    }
     final hours = minutes / 60;
-    if (hours < 24) return '${hours.toStringAsFixed(hours < 10 ? 1 : 0)}h';
+    if (hours < 24) {
+      return EventsL10n.current.durationHours(
+        formatDecimal(hours, digits: hours < 10 ? 1 : 0),
+      );
+    }
     final days = hours / 24;
-    return '${days.toStringAsFixed(days < 10 ? 1 : 0)}d';
+    return EventsL10n.current.durationDays(
+      formatDecimal(days, digits: days < 10 ? 1 : 0),
+    );
   }
 
   Widget? _buildBottomBar() {
@@ -386,11 +417,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             if (_canResubmit)
               AppPrimaryButton(
                 width: double.infinity,
-                loadingHint: AppLocalizations.get('loading'),
+                loadingHint: EventsL10n.current.loading,
                 size: AppButtonSize.medium,
                 text: _event.status == 'approved'
-                    ? 'Edit event'
-                    : AppLocalizations.get('editAndResubmit'),
+                    ? EventsL10n.current.editEvent
+                    : EventsL10n.current.editAndResubmit,
                 isLoading: _lifecycleMutating,
                 onPressed: _lifecycleMutating ? null : _openResubmit,
               ),
@@ -399,9 +430,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             if (_canCancel)
               AppSecondaryButton(
                 width: double.infinity,
-                loadingHint: AppLocalizations.get('loading'),
+                loadingHint: EventsL10n.current.loading,
                 size: AppButtonSize.medium,
-                text: 'Cancel event',
+                text: EventsL10n.current.cancelEvent,
                 isLoading: _lifecycleMutating,
                 destructive: true,
                 onPressed: _lifecycleMutating ? null : _confirmCancel,
@@ -409,9 +440,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             if (_canDelete)
               AppSecondaryButton(
                 width: double.infinity,
-                loadingHint: AppLocalizations.get('loading'),
+                loadingHint: EventsL10n.current.loading,
                 size: AppButtonSize.medium,
-                text: 'Delete event',
+                text: EventsL10n.current.deleteEvent,
                 isLoading: _lifecycleMutating,
                 destructive: true,
                 onPressed: _lifecycleMutating ? null : _confirmDelete,
@@ -440,10 +471,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final comment = await _promptComment(
       icon: AppIcons.close,
       iconColor: AppColors.of(context).error,
-      title: 'Cancel event?',
-      description:
-          'The event will be unpublished and can only be deleted afterward.',
-      actionText: 'Cancel event',
+      title: EventsL10n.current.cancelEventTitle,
+      description: EventsL10n.current.cancelEventDescription,
+      actionText: EventsL10n.current.cancelEvent,
       isDestructive: true,
       commentRequired: false,
     );
@@ -462,7 +492,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     } on ApiException catch (error) {
       _showMessage(error.message);
     } catch (_) {
-      _showMessage(AppLocalizations.get('somethingWentWrong'));
+      _showMessage(EventsL10n.current.somethingWentWrong);
     } finally {
       if (mounted) setState(() => _lifecycleMutating = false);
     }
@@ -489,7 +519,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     } on ApiException catch (error) {
       _showMessage(error.message);
     } catch (_) {
-      _showMessage(AppLocalizations.get('somethingWentWrong'));
+      _showMessage(EventsL10n.current.somethingWentWrong);
     } finally {
       if (mounted) setState(() => _lifecycleMutating = false);
     }
@@ -555,7 +585,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       _event.moderationNote!.trim().isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      '${AppLocalizations.get('coordinatorComment')}: ${_event.moderationNote!}',
+                      '${EventsL10n.current.coordinatorComment}: ${_event.moderationNote!}',
                       style: AppTextStyles.of(context).bodySmall.copyWith(
                         color: _event.statusColor(context),
                         fontSize: 13,
@@ -580,7 +610,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         children: [
           _fact(
             AppIcons.calendar,
-            '${_formatDate(_event.eventDate)} · ${_timeRange()}',
+            '${formatIsoDate(_event.eventDate)} · ${_timeRange()}',
             iconColor: AppColors.of(context).blue,
             backgroundColor: AppColors.of(context).blueLight,
           ),
@@ -601,12 +631,6 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         ],
       ),
     );
-  }
-
-  String _formatDate(String raw) {
-    final parts = raw.split('-');
-    if (parts.length != 3) return raw;
-    return '${parts[2]}.${parts[1]}.${parts[0]}';
   }
 
   String _timeRange() => _event.eventEndTime != null
@@ -718,7 +742,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Registration',
+              EventsL10n.current.registration,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: AppColors.of(context).primary,
@@ -787,7 +811,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           ),
           foregroundColor: WidgetStatePropertyAll(AppColors.of(context).white),
         ),
-        child: Text('Approve', style: labelStyle),
+        child: Text(EventsL10n.current.approve, style: labelStyle),
       ),
     );
 
@@ -806,7 +830,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             AppColors.of(context).warning.withValues(alpha: 0.15),
           ),
         ),
-        child: Text('Edits', style: labelStyle),
+        child: Text(EventsL10n.current.edits, style: labelStyle),
       ),
     );
 
@@ -823,7 +847,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             AppColors.of(context).error.withValues(alpha: 0.10),
           ),
         ),
-        child: Text('Reject', style: labelStyle),
+        child: Text(EventsL10n.current.reject, style: labelStyle),
       ),
     );
 
@@ -848,9 +872,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       status: 'approved',
       icon: AppIcons.check,
       iconColor: AppColors.of(context).success,
-      title: 'Approve event?',
-      description: 'The event will be published and the organiser notified.',
-      actionText: 'Approve',
+      title: EventsL10n.current.approveEventTitle,
+      description: EventsL10n.current.approveEventDescription,
+      actionText: EventsL10n.current.approve,
       commentRequired: false,
     );
   }
@@ -860,10 +884,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       status: 'rejected',
       icon: AppIcons.close,
       iconColor: AppColors.of(context).error,
-      title: 'Reject event?',
-      description:
-          'The organiser will be notified that the request was declined.',
-      actionText: 'Reject',
+      title: EventsL10n.current.rejectEventTitle,
+      description: EventsL10n.current.rejectEventDescription,
+      actionText: EventsL10n.current.reject,
       isDestructive: true,
       commentRequired: true,
     );
@@ -874,9 +897,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       status: 'needs_changes',
       icon: AppIcons.edit,
       iconColor: AppColors.of(context).warning,
-      title: 'Request changes?',
-      description: 'Add a comment explaining what needs to be fixed.',
-      actionText: 'Request changes',
+      title: EventsL10n.current.requestChangesTitle,
+      description: EventsL10n.current.requestChangesDescription,
+      actionText: EventsL10n.current.requestChanges,
       commentRequired: true,
     );
   }
@@ -948,7 +971,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     } on ApiException catch (e) {
       _showMessage(e.message);
     } catch (_) {
-      _showMessage(AppLocalizations.get('somethingWentWrong'));
+      _showMessage(EventsL10n.current.somethingWentWrong);
     } finally {
       if (mounted) setState(() => _moderating = false);
     }
@@ -1131,7 +1154,7 @@ class _OwnerViewsOverTime extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: Text(
-            'Views over time',
+            EventsL10n.current.viewsOverTime,
             textAlign: TextAlign.center,
             style: AppTextStyles.of(
               context,
@@ -1144,7 +1167,7 @@ class _OwnerViewsOverTime extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             child: Center(
               child: Text(
-                'No activity in this period',
+                EventsL10n.current.noActivityInPeriod,
                 style: AppTextStyles.of(
                   context,
                 ).bodyMedium.copyWith(color: AppColors.of(context).grey),
@@ -1166,7 +1189,10 @@ class _OwnerViewsOverTime extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           if (peak != null)
             Text(
-              'Peak: ${peak['count']} · ${_formatTrendDate(peak['date'] as String)}',
+              EventsL10n.current.peakSummary(
+                (peak['count'] as num).toInt(),
+                formatIsoDate(peak['date'] as String),
+              ),
               style: AppTextStyles.of(
                 context,
               ).bodySmall.copyWith(color: AppColors.of(context).grey),
@@ -1174,17 +1200,6 @@ class _OwnerViewsOverTime extends StatelessWidget {
         ],
       ],
     );
-  }
-
-  static String _formatTrendDate(String value) {
-    try {
-      final date = DateTime.parse(value);
-      final day = date.day.toString().padLeft(2, '0');
-      final month = date.month.toString().padLeft(2, '0');
-      return '$day.$month.${date.year}';
-    } catch (_) {
-      return value;
-    }
   }
 }
 
@@ -1342,30 +1357,22 @@ class _OwnerTimelineEntry extends StatelessWidget {
 
   static String _actionLabel(String action) {
     return switch (action) {
-      'approved' => AppLocalizations.get('approvedLabel'),
-      'rejected' => AppLocalizations.get('rejectedLabel'),
-      'needs_changes' => AppLocalizations.get('needsChangesLabel'),
-      'submitted' => AppLocalizations.get('submittedAction'),
-      'resubmitted' => AppLocalizations.get('resubmitted'),
-      'cancelled' => AppLocalizations.get('cancelledLabel'),
-      'archived' => AppLocalizations.get('archivedLabel'),
-      'restored' => AppLocalizations.get('restoredAction'),
-      'edited' => AppLocalizations.get('editedAction'),
+      'approved' => EventsL10n.current.approvedLabel,
+      'rejected' => EventsL10n.current.rejectedLabel,
+      'needs_changes' => EventsL10n.current.needsChangesLabel,
+      'submitted' => EventsL10n.current.submittedAction,
+      'resubmitted' => EventsL10n.current.resubmitted,
+      'cancelled' => EventsL10n.current.cancelledLabel,
+      'archived' => EventsL10n.current.archivedLabel,
+      'restored' => EventsL10n.current.restoredAction,
+      'edited' => EventsL10n.current.editedAction,
       _ => action,
     };
   }
 
   static String _formatDateTime(String value) {
-    try {
-      final date = DateTime.parse(value).toLocal();
-      final month = date.month.toString().padLeft(2, '0');
-      final day = date.day.toString().padLeft(2, '0');
-      final hour = date.hour.toString().padLeft(2, '0');
-      final minute = date.minute.toString().padLeft(2, '0');
-      return '$day.$month ${date.year} $hour:$minute';
-    } catch (_) {
-      return value;
-    }
+    final date = DateTime.tryParse(value)?.toLocal();
+    return date == null ? value : formatDateTime(date);
   }
 }
 
@@ -1386,11 +1393,14 @@ class _OwnerRatingsSummary extends StatelessWidget {
     return Column(
       children: [
         Text(
-          '${(average as num).toDouble().toStringAsFixed(1)} / 5',
+          '${formatDecimal(average as num)} / 5',
           style: AppTextStyles.of(context).titleLarge,
         ),
         const SizedBox(height: AppSpacing.xs),
-        Text('$totalCount reviews', style: AppTextStyles.of(context).bodySmall),
+        Text(
+          EventsL10n.current.reviewCount(totalCount),
+          style: AppTextStyles.of(context).bodySmall,
+        ),
         const SizedBox(height: AppSpacing.md),
         for (var score = 5; score >= 1; score--)
           Padding(
@@ -1457,7 +1467,7 @@ class _DeleteConfirmSheet extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            'Delete event permanently?',
+            EventsL10n.current.deleteEventTitle,
             style: AppTextStyles.of(
               context,
             ).titleMedium.copyWith(color: textPrimary),
@@ -1465,7 +1475,7 @@ class _DeleteConfirmSheet extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'This removes the event, its reminders, reviews, and moderation history. This cannot be undone.',
+            EventsL10n.current.deleteEventDescription,
             style: AppTextStyles.of(
               context,
             ).bodyMedium.copyWith(color: textSub),
@@ -1476,7 +1486,7 @@ class _DeleteConfirmSheet extends StatelessWidget {
             cancelColor: textSub,
             cancelBackground: AppColors.of(context).fieldBackground,
             actionColor: AppColors.of(context).error,
-            actionText: 'Delete',
+            actionText: EventsL10n.current.deleteAction,
             onCancel: onCancel,
             onAction: onConfirm,
           ),
@@ -1643,7 +1653,7 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
           cancelColor: textSub,
           cancelBackground: AppColors.of(context).fieldBackground,
           actionColor: actionColor,
-          actionText: 'Continue',
+          actionText: EventsL10n.current.continueAction,
           onCancel: () => Navigator.pop(context),
           onAction: () => setState(() => _showComment = true),
         ),
@@ -1665,7 +1675,7 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
       children: [
         Center(
           child: Text(
-            'Comment',
+            EventsL10n.current.comment,
             style: AppTextStyles.of(
               context,
             ).titleMedium.copyWith(color: textPrimary),
@@ -1726,7 +1736,7 @@ class _SheetActionRow extends StatelessWidget {
             ),
             alignment: Alignment.center,
             child: Text(
-              'Cancel',
+              EventsL10n.current.cancel,
               style: AppTextStyles.of(
                 context,
               ).labelLarge.copyWith(color: cancelColor),

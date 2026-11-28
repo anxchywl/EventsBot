@@ -1,7 +1,7 @@
 import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../shared/loading_skeleton.dart';
 
 /// One option in a capped selection sheet.
@@ -236,11 +236,11 @@ class _RankingSheetState extends State<_RankingSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(AppLocalizations.get('failedToLoad')),
+            Text(EventsL10n.current.failedToLoad),
             const SizedBox(height: AppSpacing.md),
             AppSecondaryButton(
               width: double.infinity,
-              text: AppLocalizations.get('retry'),
+              text: EventsL10n.current.retry,
               onPressed: _reload,
             ),
           ],
@@ -252,7 +252,7 @@ class _RankingSheetState extends State<_RankingSheet> {
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Center(
           child: Text(
-            AppLocalizations.get('nothingYet'),
+            EventsL10n.current.nothingYet,
             style: AppTextStyles.of(
               context,
             ).bodyMedium.copyWith(color: AppColors.of(context).grey),

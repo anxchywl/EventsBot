@@ -1,7 +1,7 @@
 import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 
 /// Non-intrusive hint shown when a screen is serving cached data because a
 /// background refresh could not complete and the data has aged past
@@ -31,7 +31,7 @@ class StaleBanner extends StatelessWidget {
           const SizedBox(width: AppSpacing.xs),
           Flexible(
             child: Text(
-              AppLocalizations.get('offlineShowingCached'),
+              EventsL10n.current.offlineShowingCached,
               style: AppTextStyles.of(
                 context,
               ).bodySmall.copyWith(color: AppColors.of(context).warning),

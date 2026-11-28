@@ -1,13 +1,9 @@
 import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/localization.dart';
+import '../../l10n/events_formats.dart';
+import '../../l10n/events_strings.dart';
 import 'analytics_period.dart';
-
-String _fmtDate(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}.'
-    '${d.month.toString().padLeft(2, '0')}.'
-    '${d.year}';
 
 /// Opens the period picker as a bottom sheet.
 /// Returns null if dismissed without a choice (preserving the current period).
@@ -197,7 +193,7 @@ class _PeriodListView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
           child: Text(
-            AppLocalizations.get('period'),
+            EventsL10n.current.period,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 17,
@@ -219,8 +215,8 @@ class _PeriodListView extends StatelessWidget {
               current.customStart != null &&
               current.customEnd != null;
           final label = hasRange
-              ? '${AppLocalizations.get('customRange')} '
-                    '(${_fmtDate(current.customStart!)} – ${_fmtDate(current.customEnd!)})'
+              ? '${EventsL10n.current.customRange} '
+                    '(${formatDate(current.customStart!)} – ${formatDate(current.customEnd!)})'
               : AnalyticsPeriod(type).label;
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -380,7 +376,7 @@ class _CustomRangeView extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  AppLocalizations.get('customRange'),
+                  EventsL10n.current.customRange,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16,
@@ -402,7 +398,7 @@ class _CustomRangeView extends StatelessWidget {
             children: [
               Expanded(
                 child: _DateTab(
-                  label: 'From',
+                  label: EventsL10n.current.periodFrom,
                   date: start,
                   isActive: selectingStart,
                   textPrimary: textPrimary,
@@ -424,7 +420,7 @@ class _CustomRangeView extends StatelessWidget {
               ),
               Expanded(
                 child: _DateTab(
-                  label: 'To',
+                  label: EventsL10n.current.periodTo,
                   date: end,
                   // Dim the To-tab if From isn't picked yet
                   isActive: !selectingStart,
@@ -467,7 +463,7 @@ class _CustomRangeView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
           child: AppPrimaryButton(
             width: double.infinity,
-            text: AppLocalizations.get('apply'),
+            text: EventsL10n.current.apply,
             onPressed: (start != null && end != null) ? onApply : null,
           ),
         ),
@@ -572,7 +568,7 @@ class _DateTab extends StatelessWidget {
                     child: Transform.translate(
                       offset: Offset(0, _lerp(6, 0, t)),
                       child: Text(
-                        date != null ? _fmtDate(date!) : '',
+                        date != null ? formatDate(date!) : '',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,

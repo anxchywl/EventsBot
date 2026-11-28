@@ -59,14 +59,14 @@ class CalendarMonthSection extends StatelessWidget {
 class _WeekdayRow extends StatelessWidget {
   const _WeekdayRow();
 
-  // monday first, the iso week order
-  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
   @override
   Widget build(BuildContext context) {
+    final narrow = MaterialLocalizations.of(context).narrowWeekdays;
+    // monday first, the iso week order, while narrow weekdays start on sunday
+    final labels = [...narrow.skip(1), narrow.first];
     return Row(
       children: [
-        for (final label in _labels)
+        for (final label in labels)
           Expanded(
             child: Center(child: Text(label, style: context.text.meta)),
           ),

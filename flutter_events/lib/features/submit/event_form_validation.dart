@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/events_strings.dart';
+
 abstract final class EventFormLimits {
   static const title = 100;
   static const description = 1000;
@@ -33,14 +35,14 @@ String? validateRequiredEventText(
   final text = value?.trim() ?? '';
   if (text.isEmpty) return emptyMessage;
   if (text.runes.length > maxLength) {
-    return '$fieldName must be $maxLength characters or fewer';
+    return EventsL10n.current.fieldTooLong(fieldName, maxLength);
   }
   if (_disallowedControls.hasMatch(text) ||
       (!allowLineBreaks &&
           (text.contains('\n') ||
               text.contains('\r') ||
               text.contains('\t')))) {
-    return '$fieldName contains unsupported characters';
+    return EventsL10n.current.fieldUnsupportedCharacters(fieldName);
   }
   return null;
 }
@@ -69,7 +71,7 @@ String? validateEventDate(
   if (value == null) return missingMessage;
   final selected = DateUtils.dateOnly(value);
   if (selected.isBefore(DateUtils.dateOnly(now))) {
-    return 'Event date cannot be in the past';
+    return EventsL10n.current.eventDateInPast;
   }
   return null;
 }
@@ -85,7 +87,7 @@ String? validateEventStartTime({
   final selectedMinutes = startTime.hour * 60 + startTime.minute;
   final currentMinutes = now.hour * 60 + now.minute;
   if (selectedMinutes <= currentMinutes) {
-    return 'Start time must be later than the current time';
+    return EventsL10n.current.startTimeNotLater;
   }
   return null;
 }
@@ -100,7 +102,7 @@ String? validateEventEndTime({
   final startMinutes = startTime.hour * 60 + startTime.minute;
   final endMinutes = endTime.hour * 60 + endTime.minute;
   if (endMinutes <= startMinutes) {
-    return 'End time must be after start time';
+    return EventsL10n.current.endTimeNotAfterStart;
   }
   return null;
 }
@@ -111,13 +113,13 @@ String? validateEventRegistrationUrl(String? value) {
   if (text.runes.length > EventFormLimits.registrationUrl ||
       _disallowedControls.hasMatch(text) ||
       RegExp(r'\s').hasMatch(text)) {
-    return 'Please enter a valid URL';
+    return EventsL10n.current.invalidUrl;
   }
   final uri = Uri.tryParse(text);
   if (uri == null ||
       (uri.scheme != 'http' && uri.scheme != 'https') ||
       uri.host.isEmpty) {
-    return 'Please enter a valid URL';
+    return EventsL10n.current.invalidUrl;
   }
   return null;
 }

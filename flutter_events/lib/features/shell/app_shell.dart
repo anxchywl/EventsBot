@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
-import '../../core/localization.dart';
+import '../../l10n/events_strings.dart';
 import '../coordinator/coordinator_dashboard_screen.dart';
 import '../event_manager/event_manager_screen.dart';
 import '../events/events_screen.dart';
@@ -39,17 +39,17 @@ class _AppShellState extends State<AppShell> {
         (
           body: const EventsScreen(),
           icon: AppIcons.event,
-          label: AppLocalizations.get('events'),
+          label: EventsL10n.current.events,
         ),
         (
           body: const CoordinatorDashboardScreen(),
           icon: AppIcons.request,
-          label: AppLocalizations.get('requests'),
+          label: EventsL10n.current.requests,
         ),
         (
           body: const EventManagerScreen(),
           icon: AppIcons.statistics,
-          label: AppLocalizations.get('analytics'),
+          label: EventsL10n.current.analytics,
         ),
       ];
     }
@@ -57,12 +57,12 @@ class _AppShellState extends State<AppShell> {
       (
         body: const EventsScreen(),
         icon: AppIcons.event,
-        label: AppLocalizations.get('events'),
+        label: EventsL10n.current.events,
       ),
       (
         body: const MyEventsScreen(),
         icon: AppIcons.request,
-        label: AppLocalizations.get('myRequests'),
+        label: EventsL10n.current.myRequests,
       ),
     ];
   }

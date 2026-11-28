@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:numer_ui/compat.dart';
 
+import '../../../l10n/events_strings.dart';
 import 'app_calendar_event.dart';
 import 'app_calendar_event_list.dart';
 import 'app_calendar_grid.dart';
@@ -178,7 +179,9 @@ class _AppCalendarState extends State<AppCalendar> {
                     if (widget.showTodayButton)
                       TextButton(
                         onPressed: _goToToday,
-                        child: Text(widget.todayButtonLabel ?? 'Today'),
+                        child: Text(
+                          widget.todayButtonLabel ?? EventsL10n.current.today,
+                        ),
                       ),
                   ],
                 ),
