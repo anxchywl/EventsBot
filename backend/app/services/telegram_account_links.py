@@ -6,20 +6,36 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.audit import AuditLog
+from app.models.chat import Chat
+from app.models.club import Club
 from app.models.comment import Comment
 from app.models.event import Event
 from app.models.favorite import Favorite
 from app.models.friend import FriendInvite, FriendRequest, Friendship
 from app.models.identity import UserIdentity
+from app.models.moderation import ModerationLog
 from app.models.rating import Rating
 from app.models.reminder import Reminder
 from app.models.user import User
 
 LINK_TTL_SECONDS = 600
 LINK_KEY_PREFIX = "telegram_link:"
+
+# attribution columns that would be nulled when the absorbed user is deleted
+HISTORY_COLUMNS = (
+    Event.approved_by_user_id,
+    ModerationLog.actor_user_id,
+    Comment.deleted_by_user_id,
+    Rating.deleted_by_user_id,
+    AuditLog.actor_user_id,
+    User.blocked_by_admin_id,
+    Club.owner_user_id,
+    Chat.created_by_user_id,
+)
 
 
 @dataclass(frozen=True)
@@ -142,6 +158,13 @@ async def _can_absorb(session: AsyncSession, holder: User) -> bool:
     return not await has_content(session, holder.id)
 
 
+async def _move_history(session: AsyncSession, from_id: int, to_id: int) -> None:
+    for column in HISTORY_COLUMNS:
+        await session.execute(
+            update(column.class_).where(column == from_id).values({column.key: to_id})
+        )
+
+
 async def attach_identity(
     session: AsyncSession, *, telegram_user: User, payload: LinkPayload
 ) -> LinkOutcome:
@@ -169,5 +192,6 @@ async def attach_identity(
         return LinkOutcome.CONTENT_CONFLICT
     identity.user_id = telegram_user.id
     await session.flush()
+    await _move_history(session, holder.id, telegram_user.id)
     await session.execute(delete(User).where(User.id == holder.id))
     return LinkOutcome.LINKED

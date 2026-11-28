@@ -9,6 +9,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
 )
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import get_redis
@@ -27,6 +28,7 @@ LINK_PREFIX = "link_"
 CALLBACK_PREFIX = "tglink:"
 
 EXPIRED_TEXT = "This link has expired. Open NUmer and try again."
+FAILED_TEXT = "Something went wrong and nothing was linked. Try again from NUmer."
 CANCELLED_TEXT = "Not linked."
 OUTCOME_TEXT = {
     LinkOutcome.LINKED: "Linked. Your events now show in NUmer.",
@@ -86,9 +88,13 @@ async def _confirm_link(
     payload = await take_link(get_redis(), code)
     if payload is None:
         return EXPIRED_TEXT
-    user = await upsert_user_from_telegram(session, callback.from_user)
-    outcome = await attach_identity(session, telegram_user=user, payload=payload)
-    await session.commit()
+    try:
+        user = await upsert_user_from_telegram(session, callback.from_user)
+        outcome = await attach_identity(session, telegram_user=user, payload=payload)
+        await session.commit()
+    except DBAPIError:
+        await session.rollback()
+        return FAILED_TEXT
     return OUTCOME_TEXT[outcome]
 
 

@@ -5,6 +5,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from aiogram.types import InaccessibleMessage
+from sqlalchemy.exc import OperationalError
+
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret-at-least-32-bytes")
 
@@ -195,6 +198,56 @@ class BotChoiceTest(unittest.TestCase):
         callback.message.edit_text.assert_awaited_once_with(telegram_link.EXPIRED_TEXT)
         callback.answer.assert_awaited_once()
         session.commit.assert_not_awaited()
+
+    def test_callback_without_a_message_is_still_answered(self):
+        code = _create(self.redis)
+        callback = self._callback(f"tglink:n:{code}")
+        callback.message = None
+
+        _run(telegram_link.handle_link_choice(callback, object()))
+
+        callback.answer.assert_awaited_once()
+        self.assertNotIn(f"telegram_link:{code}", self.redis.store)
+
+    def test_inaccessible_message_is_not_edited(self):
+        code = _create(self.redis)
+        callback = self._callback(f"tglink:n:{code}")
+        callback.message = InaccessibleMessage(
+            chat={"id": 555, "type": "private"}, message_id=1
+        )
+
+        _run(telegram_link.handle_link_choice(callback, object()))
+
+        callback.answer.assert_awaited_once()
+        self.assertNotIn(f"telegram_link:{code}", self.redis.store)
+
+    def _confirm_failing(self, error):
+        code = _create(self.redis)
+        callback = self._callback(f"tglink:y:{code}")
+        session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
+        with (
+            patch.object(
+                telegram_link, "upsert_user_from_telegram", AsyncMock(return_value=1)
+            ),
+            patch.object(
+                telegram_link, "attach_identity", AsyncMock(side_effect=error)
+            ),
+        ):
+            _run(telegram_link.handle_link_choice(callback, session))
+        return callback, session
+
+    def test_database_error_rolls_back_and_says_try_again(self):
+        error = OperationalError("select 1", {}, Exception("connection lost"))
+        callback, session = self._confirm_failing(error)
+
+        session.rollback.assert_awaited_once()
+        session.commit.assert_not_awaited()
+        callback.message.edit_text.assert_awaited_once_with(telegram_link.FAILED_TEXT)
+        callback.answer.assert_awaited_once()
+
+    def test_other_errors_are_not_swallowed(self):
+        with self.assertRaises(KeyError):
+            self._confirm_failing(KeyError("boom"))
 
     def test_callback_is_answered_when_editing_fails(self):
         code = _create(self.redis)
