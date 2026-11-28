@@ -198,5 +198,9 @@
   "durationDays": "{value} күн",
   "compactThousands": "{value} мың",
   "compactMillions": "{value} млн",
-  "approvalShare": "Мақұлданды: {percent}%"
+  "approvalShare": "Мақұлданды: {percent}%",
+  "remindMe": "Еске салу",
+  "reminderSet": "Еске салу қосылды",
+  "reminderFailed": "Еске салуды қосу мүмкін болмады. Қайталап көріңіз.",
+  "listView": "Тізім"
 }

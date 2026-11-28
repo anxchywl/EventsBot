@@ -671,4 +671,16 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String approvalShare(String percent) {
     return '$percent% approved';
   }
+
+  @override
+  String get remindMe => 'Remind me';
+
+  @override
+  String get reminderSet => 'Reminder set';
+
+  @override
+  String get reminderFailed => 'Reminder could not be set. Try again.';
+
+  @override
+  String get listView => 'List';
 }

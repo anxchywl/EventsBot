@@ -198,5 +198,9 @@
   "durationDays": "{value} дн.",
   "compactThousands": "{value} тыс.",
   "compactMillions": "{value} млн",
-  "approvalShare": "Одобрено: {percent}%"
+  "approvalShare": "Одобрено: {percent}%",
+  "remindMe": "Напомнить",
+  "reminderSet": "Напоминание установлено",
+  "reminderFailed": "Не удалось установить напоминание. Попробуйте снова.",
+  "listView": "Список"
 }

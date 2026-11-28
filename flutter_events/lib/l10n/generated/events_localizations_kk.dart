@@ -669,4 +669,17 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String approvalShare(String percent) {
     return 'Мақұлданды: $percent%';
   }
+
+  @override
+  String get remindMe => 'Еске салу';
+
+  @override
+  String get reminderSet => 'Еске салу қосылды';
+
+  @override
+  String get reminderFailed =>
+      'Еске салуды қосу мүмкін болмады. Қайталап көріңіз.';
+
+  @override
+  String get listView => 'Тізім';
 }

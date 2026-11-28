@@ -50,12 +50,14 @@ class SessionProfile {
     required this.firstName,
     required this.userId,
     required this.isVerified,
+    this.telegramLinked = false,
   });
 
   final String role;
   final String? firstName;
   final int userId;
   final bool isVerified;
+  final bool telegramLinked;
 
   factory SessionProfile.fromJson(Map<String, dynamic> json) {
     return SessionProfile(
@@ -63,6 +65,7 @@ class SessionProfile {
       firstName: json['first_name'] as String?,
       userId: json['user_id'] as int,
       isVerified: json['is_verified'] as bool,
+      telegramLinked: json['telegram_linked'] as bool? ?? false,
     );
   }
 }
@@ -112,6 +115,16 @@ Future<SessionProfile> bootstrapSession() async {
   return SessionProfile.fromJson(
     jsonDecode(response.body) as Map<String, dynamic>,
   );
+}
+
+Future<Uri> requestTelegramLink() async {
+  final response = await _post(
+    _uri('/api/flutter/auth/telegram-link'),
+    auth: true,
+  );
+  if (!_isOk(response.statusCode)) _throwFor(response);
+  final body = jsonDecode(response.body) as Map<String, dynamic>;
+  return Uri.parse(body['url'] as String);
 }
 
 Future<AuthResult> login(String email, String password) async {

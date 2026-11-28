@@ -8,6 +8,7 @@ import '../models/category_model.dart';
 import '../models/event_model.dart';
 import 'api_client.dart';
 import 'auth_store.dart';
+import 'event_reminders.dart';
 import 'realtime_updates.dart';
 
 /// Named cache lifetimes. Every per-endpoint policy is expressed here so the
@@ -364,7 +365,7 @@ class EventCache extends ChangeNotifier {
       try {
         final fetched = await fetchEvent(id);
         if (generation == CacheStore.generation) {
-          _events[id] = fetched;
+          _put(fetched);
           _persistEvents();
           notifyListeners();
         }
@@ -431,7 +432,7 @@ class EventCache extends ChangeNotifier {
 
   Future<EventModel> resubmit(int id, Map<String, dynamic> fields) async {
     final updated = await resubmitEvent(id, fields);
-    _events[updated.id] = updated;
+    _put(updated);
     if (updated.id != id) {
       _prependToList(_kMy, updated.id);
     }
@@ -452,7 +453,7 @@ class EventCache extends ChangeNotifier {
   ) async {
     final updated = await updateEventStatus(id, status, comment);
     if (updated.id != id) _removeEvent(id);
-    _events[updated.id] = updated;
+    _put(updated);
     if (!_isQueueStatus(updated.status)) {
       _removeFromList(_kPendingOpen, id);
     }
@@ -472,7 +473,7 @@ class EventCache extends ChangeNotifier {
 
   Future<EventModel> cancel(int id, {String? comment}) async {
     final updated = await cancelEvent(id, comment: comment);
-    _events[id] = updated;
+    _put(updated);
     _removeFromList(_kPendingOpen, id);
     _removeFromApprovedLists(id);
     _markStale(_kMy);
@@ -499,7 +500,7 @@ class EventCache extends ChangeNotifier {
 
   Future<EventModel> patch(int id, {String? endTime}) async {
     final updated = await patchEvent(id, endTime: endTime);
-    _events[id] = updated;
+    _put(updated);
     for (final key in _persistedLists) {
       if (_lists[key]?.ids.contains(id) ?? false) _markStale(key);
     }
@@ -511,9 +512,7 @@ class EventCache extends ChangeNotifier {
   // ── Internal helpers ────────────────────────────────────────────────────
 
   void _absorb(Iterable<EventModel> events) {
-    for (final e in events) {
-      _events[e.id] = e;
-    }
+    events.forEach(_put);
   }
 
   void _markStale(String key) {
@@ -536,8 +535,13 @@ class EventCache extends ChangeNotifier {
     }
   }
 
+  void _put(EventModel event) {
+    syncEventReminder(_events[event.id], event);
+    _events[event.id] = event;
+  }
+
   void _removeEvent(int id) {
-    _events.remove(id);
+    syncEventReminder(_events.remove(id), null);
     for (final state in _lists.values) {
       state.ids.remove(id);
     }

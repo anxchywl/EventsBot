@@ -91,8 +91,19 @@ EventsFeature(
         (await user.getIdToken(forceRefresh))!,
     onSessionExpired: () async => await session.handleSessionExpired() != null,
   ),
+  chrome: EventsChrome.host,
+  reminders: eventReminders,
+  initialEventToken: newsEventToken,
 )
 ```
+
+With `chrome: EventsChrome.host` the feature draws its sections as a text-only tab bar (Events and My requests, plus Requests and Analytics for admins) for the host to place under its own app bar. The tabs keep their state when the user switches, and no section draws an app bar of its own: the list/calendar switch sits under the tabs, "Submit event" is the floating action, and the coordinators' "Show rejected requests" is a switch row. The default `EventsChrome.own` keeps the standalone bottom bar and app bars.
+
+`reminders` is the host's `EventsReminders` store; the feature stores nothing itself. The event detail shows "Remind me" for an approved event that has not started and hands the host an `EventReminder` (`eventId`, `publicToken`, `title`, `startsAt` read as UTC+05:00). `publicToken` is an addition to the D-42 contract, so the host's Upcoming item can reopen the event through `initialEventToken`. The feature keeps a set reminder in step: a cancel, a delete or an update that leaves the event not approved calls `clear`, and a new start or title calls `set` again. A store that is also a `Listenable` makes the detail reread `isSet` when it notifies; the detail also rereads on app resume.
+
+`initialEventToken` opens the event with that public token once, after a list load that reached the server or found it; an account switch does not open it again, a new token does.
+
+`package:events_feature/events_host.dart` holds the host hooks: `requestEventsTelegramLink()` (the bot link URL, `ConflictException` when the account is already linked), `eventsTelegramLinked()`, and the reminder types. Both functions use the running feature's session and throw a `StateError` before the feature has started.
 
 The feature awaits `idToken()` for every request and never stores the token. It calls `GET /api/flutter/auth/session`; the server verifies the token and returns the authoritative local user and role, which the feature keeps in memory. A new session with the same `accountId` only replaces the token provider; a different `accountId` clears the feature's state and bootstraps again. On HTTP 401 it calls `onSessionExpired()` once: on `true` it sends the request once more with a new token, on `false` or a second 401 it clears session-scoped private state and shows the expired screen.
 

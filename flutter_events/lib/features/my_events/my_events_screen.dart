@@ -9,12 +9,13 @@ import '../../models/event_model.dart';
 import '../events/event_card.dart';
 import '../events/event_detail_screen.dart';
 import '../shared/stale_banner.dart';
-import '../shared/loading_skeleton.dart';
 
 /// Club Head request tracking: the full history of the user's own event
 /// requests with the coordinator's decision comment on each status change.
 class MyEventsScreen extends StatefulWidget {
-  const MyEventsScreen({super.key});
+  const MyEventsScreen({super.key, this.hostChrome = false});
+
+  final bool hostChrome;
 
   @override
   State<MyEventsScreen> createState() => _MyEventsScreenState();
@@ -119,7 +120,9 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
           context,
         ).copyWith(physics: const ClampingScrollPhysics()),
         child: NestedScrollView(
-          headerSliverBuilder: (ctx, _) => [AppSliverAppBar(title: title)],
+          headerSliverBuilder: (ctx, _) => [
+            if (!widget.hostChrome) AppSliverAppBar(title: title),
+          ],
           body: _buildBody(context),
         ),
       ),
@@ -128,7 +131,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
 
   Widget _buildBody(BuildContext context) {
     if (_loading) {
-      return const AppPanelSkeleton();
+      return const SingleChildScrollView(child: NumerSkeleton(rows: 4));
     }
 
     if (_error != null) {

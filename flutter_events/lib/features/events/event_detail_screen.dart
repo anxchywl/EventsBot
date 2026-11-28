@@ -15,6 +15,9 @@ import '../../models/event_model.dart';
 import '../shared/app_feedback.dart';
 import '../shared/event_cover_image.dart';
 import '../submit/submit_screen.dart';
+import 'event_reminder_button.dart';
+
+part 'moderation_comment_sheet.dart';
 
 class EventDetailScreen extends StatefulWidget {
   const EventDetailScreen({
@@ -455,12 +458,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Future<void> _openResubmit() async {
-    final result = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: AppColors.of(context).transparent,
-      isScrollControlled: true,
-      useSafeArea: false,
-      builder: (context) => SubmitScreen(initialEvent: _event, asSheet: true),
+    final result = await showNumerFormSheet<bool>(
+      context,
+      builder: (_) => EventsStringsScope(
+        child: SubmitScreen(initialEvent: _event, asSheet: true),
+      ),
     );
     if (result == true && mounted) {
       Navigator.pop(context, true);
@@ -614,6 +616,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             iconColor: AppColors.of(context).blue,
             backgroundColor: AppColors.of(context).blueLight,
           ),
+          EventReminderButton(event: _event),
           _factDivider(),
           _fact(
             AppIcons.location,
@@ -940,20 +943,18 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     required bool isDestructive,
     required bool commentRequired,
   }) {
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.of(context).transparent,
-      barrierColor: AppColors.of(context).black.withValues(alpha: 0.48),
-      enableDrag: true,
-      builder: (_) => _ModerationCommentSheet(
-        icon: icon,
-        iconColor: iconColor,
-        title: title,
-        description: description,
-        actionText: actionText,
-        isDestructive: isDestructive,
-        commentRequired: commentRequired,
+    return showNumerFormSheet<String>(
+      context,
+      builder: (_) => EventsStringsScope(
+        child: _ModerationCommentSheet(
+          icon: icon,
+          iconColor: iconColor,
+          title: title,
+          description: description,
+          actionText: actionText,
+          isDestructive: isDestructive,
+          commentRequired: commentRequired,
+        ),
       ),
     );
   }
@@ -1492,214 +1493,6 @@ class _DeleteConfirmSheet extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ModerationCommentSheet extends StatefulWidget {
-  const _ModerationCommentSheet({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.description,
-    required this.actionText,
-    required this.isDestructive,
-    required this.commentRequired,
-  });
-
-  final AppIconData icon;
-  final Color iconColor;
-  final String title;
-  final String description;
-  final String actionText;
-  final bool isDestructive;
-  final bool commentRequired;
-
-  @override
-  State<_ModerationCommentSheet> createState() =>
-      _ModerationCommentSheetState();
-}
-
-class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
-    with SingleTickerProviderStateMixin {
-  final _controller = TextEditingController();
-  bool _showComment = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final surface = AppColors.of(context).surface;
-    final textPrimary = AppColors.of(context).textPrimary;
-    final textSub = AppColors.of(context).textSecondary;
-    final actionColor = widget.isDestructive
-        ? AppColors.of(context).error
-        : widget.iconColor;
-
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
-      child: Container(
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: AppSpacing.borderRadiusTopSheet,
-        ),
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          mq.padding.bottom + AppSpacing.md,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Center(
-              child: Container(
-                width: 32,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.of(context).borderGrey,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                layoutBuilder: (currentChild, previousChildren) {
-                  return Stack(
-                    alignment: Alignment.topCenter,
-                    children: [...previousChildren, ?currentChild],
-                  );
-                },
-                transitionBuilder: (child, animation) {
-                  final curved = CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic,
-                  );
-                  final offset = Tween<Offset>(
-                    begin: const Offset(0, 0.06),
-                    end: Offset.zero,
-                  ).animate(curved);
-
-                  return FadeTransition(
-                    opacity: curved,
-                    child: SlideTransition(position: offset, child: child),
-                  );
-                },
-                child: _showComment
-                    ? _buildCommentStep(
-                        key: const ValueKey('comment'),
-                        textPrimary: textPrimary,
-                        textSub: textSub,
-                        actionColor: actionColor,
-                        isLight: isLight,
-                      )
-                    : _buildConfirmStep(
-                        key: const ValueKey('confirm'),
-                        textPrimary: textPrimary,
-                        textSub: textSub,
-                        actionColor: actionColor,
-                        isLight: isLight,
-                      ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildConfirmStep({
-    required Key key,
-    required Color textPrimary,
-    required Color textSub,
-    required Color actionColor,
-    required bool isLight,
-  }) {
-    return Column(
-      key: key,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          widget.title,
-          style: AppTextStyles.of(
-            context,
-          ).titleMedium.copyWith(color: textPrimary),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          widget.description,
-          style: AppTextStyles.of(context).bodyMedium.copyWith(color: textSub),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 16),
-        _SheetActionRow(
-          cancelColor: textSub,
-          cancelBackground: AppColors.of(context).fieldBackground,
-          actionColor: actionColor,
-          actionText: EventsL10n.current.continueAction,
-          onCancel: () => Navigator.pop(context),
-          onAction: () => setState(() => _showComment = true),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCommentStep({
-    required Key key,
-    required Color textPrimary,
-    required Color textSub,
-    required Color actionColor,
-    required bool isLight,
-  }) {
-    return Column(
-      key: key,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Center(
-          child: Text(
-            EventsL10n.current.comment,
-            style: AppTextStyles.of(
-              context,
-            ).titleMedium.copyWith(color: textPrimary),
-          ),
-        ),
-        const SizedBox(height: 10),
-        AppTextField(
-          controller: _controller,
-          maxLines: 3,
-          maxLength: 500,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 12),
-        _SheetActionRow(
-          cancelColor: textSub,
-          cancelBackground: AppColors.of(context).fieldBackground,
-          actionColor: actionColor,
-          actionText: widget.actionText,
-          onCancel: () => Navigator.pop(context),
-          onAction: widget.commentRequired && _controller.text.trim().isEmpty
-              ? null
-              : () => Navigator.pop(context, _controller.text),
-        ),
-      ],
     );
   }
 }

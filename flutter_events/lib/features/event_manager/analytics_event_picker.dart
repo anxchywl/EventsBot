@@ -9,7 +9,6 @@ import '../../core/cache_store.dart';
 import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/analytics_model.dart';
-import '../shared/loading_skeleton.dart';
 
 /// Result of the event-picker sheet. A null [event] means "All events" (clear
 /// the event filter); a non-null selection scopes analytics to that event.
@@ -19,6 +18,7 @@ class EventPickerResult {
 }
 
 const int _eventPickerPageSize = 20;
+const String _searchFieldId = 'search';
 
 String _eventPickerCacheKey(String query, int offset) =>
     'event-picker|${query.trim().toLowerCase()}|$_eventPickerPageSize|$offset';
@@ -36,10 +36,10 @@ Future<EventPickerResult?> pickAnalyticsEvent(
   BuildContext context, {
   int? selectedId,
 }) {
-  return AppBottomSheet.show<EventPickerResult>(
-    context: context,
-    maxHeightFraction: 0.8,
-    child: _EventPickerSheet(selectedId: selectedId),
+  return showNumerFormSheet<EventPickerResult>(
+    context,
+    builder: (_) =>
+        EventsStringsScope(child: _EventPickerSheet(selectedId: selectedId)),
   );
 }
 
@@ -72,7 +72,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _searchCtrl = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
+  late final NumerSheetFocusMode _focus;
   Timer? _debounce;
 
   List<AnalyticsEventOption> _items = [];
@@ -82,7 +82,6 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
   bool _hasMore = true;
   Object? _error;
   int _requestId = 0;
-  bool _searchActive = false;
   bool _centeredSelected = false;
 
   final GlobalKey _selectedKey = GlobalKey();
@@ -91,7 +90,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
-    _focusNode.addListener(_onFocusChange);
+    _focus = NumerSheetFocusMode();
     final cached = AnalyticsSelectionCache.instance
         .peekFresh<List<AnalyticsEventOption>>(_eventPickerCacheKey('', 0));
     if (cached != null) {
@@ -127,53 +126,12 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
     _debounce?.cancel();
     _scroll.dispose();
     _searchCtrl.dispose();
-    _focusNode.removeListener(_onFocusChange);
-    _focusNode.dispose();
+    _focus.dispose();
     super.dispose();
-  }
-
-  void _onFocusChange() {
-    final focused = _focusNode.hasFocus;
-    if (focused != _searchActive) {
-      setState(() => _searchActive = focused);
-    }
-  }
-
-  void _dismissSearch() {
-    _focusNode.unfocus();
   }
 
   /// Mirrors _buildFocusAnim from submit_screen: collapses [child] to zero
   /// height when [isVisible] is false, using the same curve + durations.
-  Widget _focusAnim(Widget child, {required bool isVisible}) {
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.fastOutSlowIn,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
-        layoutBuilder: (currentChild, previousChildren) => Stack(
-          clipBehavior: Clip.hardEdge,
-          alignment: Alignment.topCenter,
-          children: [
-            for (final prev in previousChildren)
-              Positioned(left: 0, right: 0, top: 0, child: prev),
-            ?currentChild,
-          ],
-        ),
-        transitionBuilder: (child, animation) =>
-            FadeTransition(opacity: animation, child: child),
-        child: isVisible
-            ? child
-            : const SizedBox(
-                key: ValueKey('hidden'),
-                width: double.infinity,
-                height: 0,
-              ),
-      ),
-    );
-  }
-
   void _onSearchChanged(String value) {
     // debounce keystrokes so we don't fire a request per character
     _debounce?.cancel();
@@ -273,104 +231,49 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final maxListHeight = mq.size.height * 0.65;
-    final textPrimary = AppColors.of(context).textPrimary;
-    // Mirror submit_screen's _isEditing: keyboard is actually up.
-    final keyboardUp = mq.viewInsets.bottom > 0;
+    final keyboard = mq.viewInsets.bottom;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: (mq.size.height - keyboard) * 0.8 + keyboard,
+      ),
+      child: NumerSheetBody(
+        title: EventsL10n.current.selectEvent,
+        focusMode: _focus,
+        doneLabel: EventsL10n.current.done,
+        builder: _buildContent,
+      ),
+    );
+  }
 
+  Widget _buildContent(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final keyboard = mq.viewInsets.bottom;
+    // the matches stay while typing, so the list shrinks to the room left
+    final maxListHeight = keyboard > 0
+        ? (mq.size.height - keyboard) * 0.4
+        : mq.size.height * 0.65;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // ── Title — collapses while keyboard is open ─────────────────
-        _focusAnim(
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
-            child: Text(
-              EventsL10n.current.selectEvent,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.3,
-                height: 1.2,
-                color: textPrimary,
-              ),
-            ),
-          ),
-          isVisible: !keyboardUp,
+        GlobalSearchBar(
+          controller: _searchCtrl,
+          focusNode: _focus.nodeFor(_searchFieldId),
+          maxLength: 100,
+          hint: EventsL10n.current.searchEvents,
+          clearTooltip: EventsL10n.current.clearSearch,
+          autofocus: false,
+          inputFormatters: [SanitizingFormatter()],
+          onChanged: _onSearchChanged,
+          onSubmitted: (_) => _focus.release(),
+          onClear: () {
+            _query = '';
+            _reload();
+          },
         ),
-
-        // ── Search bar + Done button ─────────────────────────────────
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: Row(
-            children: [
-              Expanded(
-                child: GlobalSearchBar(
-                  controller: _searchCtrl,
-                  focusNode: _focusNode,
-                  maxLength: 100,
-                  hint: EventsL10n.current.searchEvents,
-                  clearTooltip: EventsL10n.current.clearSearch,
-                  autofocus: false,
-                  inputFormatters: [SanitizingFormatter()],
-                  onChanged: _onSearchChanged,
-                  onClear: () {
-                    _query = '';
-                    _reload();
-                  },
-                ),
-              ),
-              // Done button — same AnimatedSize as submit_screen's Done
-              AnimatedSize(
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.fastOutSlowIn,
-                child: _searchActive
-                    ? GestureDetector(
-                        onTap: _dismissSearch,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 10),
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(begin: 0.0, end: 1.0),
-                            duration: const Duration(milliseconds: 250),
-                            curve: Curves.fastOutSlowIn,
-                            builder: (context, t, child) => Opacity(
-                              opacity: t,
-                              child: Transform.translate(
-                                offset: Offset(6 * (1 - t), 0),
-                                child: child,
-                              ),
-                            ),
-                            child: Text(
-                              EventsL10n.current.done,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.of(context).primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
-        ),
-
-        // ── Event list — collapses while keyboard is open ─────────────
-        _focusAnim(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: AppSpacing.sm),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxListHeight),
-                child: _buildList(),
-              ),
-            ],
-          ),
-          isVisible: !keyboardUp,
+        const SizedBox(height: AppSpacing.sm),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxListHeight),
+          child: _buildList(),
         ),
       ],
     );
@@ -378,7 +281,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
 
   Widget _buildList() {
     if (_loading) {
-      return const AppSheetSkeleton();
+      return const NumerSkeleton();
     }
     if (_error != null) {
       return Padding(

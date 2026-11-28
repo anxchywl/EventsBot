@@ -1293,6 +1293,30 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'{percent}% approved'**
   String approvalShare(String percent);
+
+  /// No description provided for @remindMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me'**
+  String get remindMe;
+
+  /// No description provided for @reminderSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder set'**
+  String get reminderSet;
+
+  /// No description provided for @reminderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder could not be set. Try again.'**
+  String get reminderFailed;
+
+  /// No description provided for @listView.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get listView;
 }
 
 class _EventsLocalizationsDelegate

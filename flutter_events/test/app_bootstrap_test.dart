@@ -163,25 +163,18 @@ void main() {
       expect(tester.widget<Semantics>(semantics).excludeSemantics, isTrue);
     }
     final search = find.byWidgetPredicate(
-      (widget) => widget is Tooltip && widget.message == 'Search',
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Search events',
       skipOffstage: false,
     );
     expect(search, findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is Tooltip && widget.message == 'Sorting',
-        skipOffstage: false,
-      ),
-      findsOneWidget,
-    );
-    final searchControl = find.descendant(
-      of: search,
-      matching: find.byType(InkWell, skipOffstage: false),
+    final sortRow = find.byWidgetPredicate(
+      (widget) => widget is NumerRow && widget.title == 'Sorting',
       skipOffstage: false,
     );
-    expect(searchControl, findsOneWidget);
-    expect(tester.getSize(searchControl).width, greaterThanOrEqualTo(40));
-    expect(tester.getSize(searchControl).height, greaterThanOrEqualTo(40));
+    expect(sortRow, findsOneWidget);
+    expect(tester.getSize(sortRow).height, greaterThanOrEqualTo(48));
     await _disposeShell(tester);
   });
 

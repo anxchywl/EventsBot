@@ -1,0 +1,20 @@
+import 'core/api_client.dart';
+import 'core/auth_store.dart';
+
+export 'core/event_reminders.dart' show EventReminder, EventsReminders;
+export 'core/exceptions.dart' show ConflictException;
+
+Future<Uri> requestEventsTelegramLink() async {
+  _requireHost();
+  return requestTelegramLink();
+}
+
+Future<bool> eventsTelegramLinked() async {
+  _requireHost();
+  final profile = await bootstrapSession();
+  return profile.telegramLinked;
+}
+
+void _requireHost() {
+  if (AuthStore.host == null) throw StateError('events is not started');
+}

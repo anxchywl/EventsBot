@@ -2,7 +2,6 @@ import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/events_strings.dart';
-import '../shared/loading_skeleton.dart';
 
 /// One option in a capped selection sheet.
 class SelectionOption<T> {
@@ -228,7 +227,7 @@ class _RankingSheetState extends State<_RankingSheet> {
 
   Widget _buildBody() {
     if (_loading) {
-      return const AppSheetSkeleton();
+      return const NumerSkeleton();
     }
     if (_error != null) {
       return Padding(

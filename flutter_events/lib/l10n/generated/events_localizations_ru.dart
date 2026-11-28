@@ -677,4 +677,17 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String approvalShare(String percent) {
     return 'Одобрено: $percent%';
   }
+
+  @override
+  String get remindMe => 'Напомнить';
+
+  @override
+  String get reminderSet => 'Напоминание установлено';
+
+  @override
+  String get reminderFailed =>
+      'Не удалось установить напоминание. Попробуйте снова.';
+
+  @override
+  String get listView => 'Список';
 }
