@@ -79,9 +79,15 @@ Start from [`.env.example`](../.env.example). Production requires, at minimum:
 - real SMTP configuration; `EMAIL_HOST` is required by production Compose and console email is not a production delivery mode
 - `LOG_LEVEL` other than `DEBUG`, with `FLUTTER_DEV_CORS`, `FLUTTER_DEV_DOCS`, and `FLUTTER_NATIVE_AUTH_ENABLED` unset or false
 
-Enable the NUmer Firebase bridge only after the cutover checklist in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md): `FIREBASE_AUTH_ENABLED=true` requires `FIREBASE_PROJECT_ID`, and the `user_identities` migration must be applied first.
+Enable the NUmer Firebase bridge only after the cutover checklist in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md): `FIREBASE_AUTH_ENABLED=true` requires `FIREBASE_PROJECT_ID` and, unless `LOG_LEVEL=DEBUG`, `ACCOUNT_EVENTS_SECRET`; both services refuse to start without them, and `deploy/setup-server.sh` checks both. The `user_identities` and `20261128_0001` migrations must be applied first.
 
 Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, verification codes, reset codes, or personal data in source, CI output, or issue reports.
+
+## Account events
+
+NUmer calls `POST https://<events host>/internal/v1/account-events` on the web service when a NUmer account is deleted. The ingress routes the whole hostname to the web service, so only the signature protects the endpoint. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It accepts only a body signed in `X-Numer-Signature` with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and at most five minutes from server time, and answers 204. A missing or wrong signature gets 401, an unset secret 503, and a failed transaction 500, which NUmer retries for 72 hours. What is deleted and what stays is in [SUPERAPP_BRIDGE.md](../backend/SUPERAPP_BRIDGE.md#account-deletion).
+
+An `account.deleted` event for another issuer is acknowledged and logged as `account deletion ignored for another issuer: <event id>`. That usually means `FIREBASE_PROJECT_ID` is wrong. NUmer does not resend an acknowledged event, so after fixing the project id, find those lines in the web logs and handle each account by hand: the event id is `deleted_<uid>`, and the account is the `user_identities` row with that `provider_subject` under the correct issuer. Apply the rules in SUPERAPP_BRIDGE.md to it. Handled event ids stay in `processed_account_events`. A database backup taken before a deletion still holds the deleted user until it ages out, and restoring it brings them back; NUmer does not resend a delivered event.
 
 ## Deployment
 
@@ -154,6 +160,22 @@ bash deploy/deploy.sh
 ```
 
 This does not roll the database back. Confirm migration compatibility before using it.
+
+The `20261128_0001` migration (account events) only adds a table and the removed user row, and the previous release runs on it unchanged, but the previous image does not know the revision, so the automatic rollback of `deploy/deploy.sh` ends in a failed `alembic current --check-heads`. Take a backup right before deploying that release:
+
+```bash
+docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml exec -T backup /usr/local/bin/backup.sh once
+```
+
+A missing `ACCOUNT_EVENTS_SECRET` with the bridge enabled stops the deploy at the migration step, before anything changes. If the deploy fails after the migration, prefer fixing forward. To return to the previous release instead, downgrade with the image of this release, then deploy the previous reference. The downgrade refuses while any event belongs to the removed user, that is after a deletion was handled; restore the backup in that case.
+
+```bash
+git checkout <this release>
+docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml build events-web
+docker compose --env-file .env -p events_bot -f docker/docker-compose.prod.yml run --rm events-web alembic -c backend/alembic.ini downgrade 20261127_0001
+git checkout <previous reference>
+bash deploy/deploy.sh
+```
 
 The repository assumes external PostgreSQL backup, restore testing, and host-level recovery procedures. It does not contain a complete automated backup system. A production owner must define retention, encryption, restore-time targets, and periodic restore drills before release.
 

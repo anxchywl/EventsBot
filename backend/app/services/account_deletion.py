@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import logging
+
+from numer_identity import AccountEvent
+from sqlalchemy import and_, delete, not_, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.account_event import ProcessedAccountEvent
+from app.models.enums import EventStatus
+from app.models.event import Event
+from app.models.identity import UserIdentity
+from app.models.user import User
+from app.services.event_sync import (
+    acquire_event_lock,
+    capture_event_snapshot,
+    enqueue_event_sync,
+)
+from app.services.telegram_account_links import advisory_lock
+
+REMOVED_USER_TELEGRAM_ID = -(2**62)
+ACCOUNT_DELETED = "account.deleted"
+
+logger = logging.getLogger(__name__)
+
+
+class RemovedUserMissing(RuntimeError):
+    pass
+
+
+async def is_processed(session: AsyncSession, event_id: str) -> bool:
+    found = await session.scalar(
+        select(ProcessedAccountEvent.id).where(ProcessedAccountEvent.id == event_id)
+    )
+    return found is not None
+
+
+# only an account the bridge created for this identity is numer-only data
+def _provisioned_by_bridge(user: User) -> bool:
+    return user.telegram_id == -user.id and user.password_hash is None
+
+
+async def _removed_user_id(session: AsyncSession) -> int:
+    removed_id = await session.scalar(
+        select(User.id).where(User.telegram_id == REMOVED_USER_TELEGRAM_ID)
+    )
+    if removed_id is None:
+        raise RemovedUserMissing("removed user row is missing")
+    return removed_id
+
+
+# events the public has seen stay, anything still in moderation goes with the account
+def _published():
+    return and_(
+        Event.parent_event_id.is_(None),
+        or_(
+            Event.status.in_((EventStatus.APPROVED.value, EventStatus.ARCHIVED.value)),
+            and_(
+                Event.status == EventStatus.CANCELLED.value,
+                Event.approved_at.is_not(None),
+            ),
+        ),
+    )
+
+
+async def _delete_submissions(session: AsyncSession, user_id: int) -> None:
+    event_ids = await session.scalars(
+        select(Event.id)
+        .where(Event.creator_user_id == user_id, not_(_published()))
+        # drafts first, so a parent's cascade never takes one before its snapshot
+        .order_by(Event.parent_event_id.is_(None), Event.id)
+    )
+    for event_id in event_ids.all():
+        await acquire_event_lock(session, event_id)
+        snapshot = await capture_event_snapshot(session, event_id)
+        await session.execute(delete(Event).where(Event.id == event_id))
+        # the sync worker removes the moderator cards and cover of a missing event
+        await enqueue_event_sync(
+            session, event_id=event_id, operation="deleted", snapshot=snapshot
+        )
+
+
+async def _delete_account(session: AsyncSession, issuer: str, subject: str) -> None:
+    await advisory_lock(session, f"firebase:{issuer}:{subject}")
+    identity = await session.scalar(
+        select(UserIdentity).where(
+            UserIdentity.provider_issuer == issuer,
+            UserIdentity.provider_subject == subject,
+        )
+    )
+    if identity is None:
+        return
+    user = await session.get(User, identity.user_id)
+    if user is None or not _provisioned_by_bridge(user):
+        await session.execute(
+            delete(UserIdentity).where(UserIdentity.id == identity.id)
+        )
+        return
+    removed_id = await _removed_user_id(session)
+    await _delete_submissions(session, user.id)
+    await session.execute(
+        update(Event)
+        .where(Event.creator_user_id == user.id)
+        .values(creator_user_id=removed_id)
+    )
+    await session.execute(delete(User).where(User.id == user.id))
+
+
+async def handle_account_event(
+    session: AsyncSession, event: AccountEvent, *, expected_issuer: str
+) -> None:
+    if event.type == ACCOUNT_DELETED and event.issuer == expected_issuer:
+        await _delete_account(session, event.issuer, event.subject)
+    elif event.type == ACCOUNT_DELETED:
+        # a wrong firebase project id would otherwise drop every deletion unnoticed
+        logger.warning("account deletion ignored for another issuer: %s", event.id)
+    # a concurrent delivery of the same event may have stored it first
+    await session.execute(
+        insert(ProcessedAccountEvent)
+        .values(id=event.id)
+        .on_conflict_do_nothing(index_elements=[ProcessedAccountEvent.id])
+    )

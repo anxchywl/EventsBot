@@ -9,7 +9,7 @@ Student Events is a campus event discovery and management platform with four cur
 
 Approved events are published to the Mini App and to auto-updating Telegram group dashboards. PostgreSQL is the durable source of truth; Redis supports sessions, rate limits, caches, realtime delivery, and staged uploads.
 
-Inside NUmer, the university superapp, the Flutter feature authenticates with the user's Firebase ID token through the NUmer Firebase bridge, which stays off until `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. Standalone developer authentication remains the development setup.
+Inside NUmer, the university superapp, the Flutter feature authenticates with the user's Firebase ID token through the NUmer Firebase bridge, which stays off until `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set; production also needs `ACCOUNT_EVENTS_SECRET` so deleted NUmer accounts are removed here too. Standalone developer authentication remains the development setup.
 
 ## Current user journeys
 

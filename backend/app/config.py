@@ -57,12 +57,37 @@ class Settings(BaseSettings):
     firebase_verified_email_domain: str = Field(
         default="nu.edu.kz", alias="FIREBASE_VERIFIED_EMAIL_DOMAIN"
     )
+    # shared with numer, which signs the account events it sends here
+    account_events_secret: SecretStr | None = Field(
+        default=None, alias="ACCOUNT_EVENTS_SECRET"
+    )
+
+    # a pasted secret often ends in a newline, and a blank one counts as unset
+    @field_validator("account_events_secret", mode="before")
+    @classmethod
+    def strip_account_events_secret(cls, v: Any) -> Any:
+        if isinstance(v, SecretStr):
+            v = v.get_secret_value()
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
 
     @model_validator(mode="after")
     def _guard_firebase_project_id(self) -> "Settings":
         if self.firebase_auth_enabled and not (self.firebase_project_id or "").strip():
             raise ValueError(
                 "FIREBASE_PROJECT_ID must be set when FIREBASE_AUTH_ENABLED=true."
+            )
+        return self
+
+    # without the secret every numer account deletion is refused and lost after 72 hours
+    @model_validator(mode="after")
+    def _guard_account_events_secret(self) -> "Settings":
+        if not self.firebase_auth_enabled or self.log_level.upper() == "DEBUG":
+            return self
+        if self.account_events_secret is None:
+            raise ValueError(
+                "ACCOUNT_EVENTS_SECRET must be set when FIREBASE_AUTH_ENABLED=true."
             )
         return self
 

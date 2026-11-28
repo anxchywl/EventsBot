@@ -101,6 +101,8 @@ already use with the bot, so their Telegram events and requests show in NUmer.
    - `already_linked`: the identity already points at this Telegram user;
    - `taken`: this Telegram user already has a NUmer identity, or the NUmer
      identity belongs to another Telegram account;
+   - `account_deleted`: NUmer already deleted this account (see
+     [Account deletion](#account-deletion)); nothing is linked;
    - `content_conflict`: the identity belongs to a Firebase-provisioned user
      with events, favorites, reminders, ratings, comments, friendships, friend
      requests or friend invites, or with a password. Nothing is merged and
@@ -114,6 +116,57 @@ Accepted risk: the code is a bearer secret. Whoever opens the link within 10
 minutes can attach their own Telegram account to that NUmer identity; the
 confirmation only shows the masked email.
 
+## Account deletion
+
+When a NUmer account is deleted, NUmer posts a signed `account.deleted` event
+to `POST /internal/v1/account-events` (`app/web/routers/account_events.py`,
+left out of the API description). The handler checks the signature over the
+raw body with `numer_identity.verify_account_event` and `ACCOUNT_EVENTS_SECRET`
+(503 without a secret, 401 for a missing, wrong or older than 5 minutes
+signature) and answers 204. Under the `firebase:<issuer>:<uid>` advisory lock
+it finds the user through `user_identities`
+(`app/services/account_deletion.py`):
+
+- no identity: nothing to delete;
+- a user the bridge provisioned (`telegram_id = -id`, no password): their
+  published events (approved, archived, or cancelled after approval) move to
+  the removed user. Every other submission (pending, needs changes,
+  resubmitted, rejected, cancelled before approval, and draft updates) is
+  deleted, with a `deleted` sync job that removes its Telegram cards and cover,
+  so a moderator can never publish it. Then the user row is deleted. The
+  database deletes their identity, favorites, reminders, comments, ratings,
+  friendships, friend requests and invites, privacy settings and codes, and sets
+  to null their id on analytics and activity rows, moderation and audit actors,
+  approvals, clubs and chats;
+- any other user (a Telegram account, including one logged out of the Mini App,
+  or an email and password account the identity was attached to): only that
+  identity row is deleted. The account and everything made with it stay.
+
+The removed user is one row the `20261128_0001` migration adds: `telegram_id =
+-(2**62)`, `first_name = 'Removed user'`, blocked, unverified, role `user`. Code
+looks it up by `telegram_id`, never by id. Events moved to it stay published
+with their own organizer name.
+
+`account.disabled` and events for any issuer other than the one of
+`FIREBASE_PROJECT_ID` change nothing; a deletion for another issuer logs a
+warning with the event id only, which usually means the project id is wrong.
+Each handled event id is stored in `processed_account_events`, so a redelivery
+answers 204 and changes nothing. One event is one transaction; any failure
+answers 500 and NUmer retries for 72 hours.
+
+A Telegram link code made before the deletion answers `account_deleted` once
+`deleted_<uid>` is processed, and attaches nothing.
+
+Accepted risks:
+
+- an ID token stays valid for up to an hour after the account is deleted. A
+  request with it in that hour provisions a new, empty user for the same uid,
+  which the processed event does not remove;
+- a Telegram user logged out of the Mini App has `telegram_id` set to minus
+  their Telegram id. If that Telegram id equals their local `users.id` and they
+  have no password, the deletion takes them for a provisioned user and deletes
+  them. Telegram ids are far larger than local ids, so this is not expected.
+
 ## Settings
 
 | Var | Default | Meaning |
@@ -123,21 +176,27 @@ confirmation only shows the masked email.
 | `FIREBASE_ROLES_CLAIM` | `numer_roles` | custom claim holding the role list |
 | `FIREBASE_ADMIN_ROLE` | `events:admin` | role value that maps to `admin` |
 | `FIREBASE_VERIFIED_EMAIL_DOMAIN` | `nu.edu.kz` | domain trusted for attach and `is_verified` |
+| `ACCOUNT_EVENTS_SECRET` | none | shared with NUmer to verify account events; required when enabled, unless `LOG_LEVEL=DEBUG` |
 
 The project id is configuration, never a code default. Startup fails when the
-bridge is enabled without one.
+bridge is enabled without one, or without `ACCOUNT_EVENTS_SECRET` outside
+`LOG_LEVEL=DEBUG`.
 
 ## Cutover checklist
 
 - back up the database;
-- apply the migration that adds `user_identities` (`20261127_0001`);
-- set `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` on both the bot and
-  web services, keep `FLUTTER_NATIVE_AUTH_ENABLED` false and `LOG_LEVEL` other
+- apply the migrations that add `user_identities` (`20261127_0001`) and the
+  account events table with the removed user (`20261128_0001`);
+- set `FIREBASE_AUTH_ENABLED=true`, `FIREBASE_PROJECT_ID` and
+  `ACCOUNT_EVENTS_SECRET` (the value NUmer holds for the `events` module) on
+  both the bot and web services, keep `FLUTTER_NATIVE_AUTH_ENABLED` false and `LOG_LEVEL` other
   than `DEBUG`, and redeploy;
 - grant `events:admin` in NUmer's `numer_roles` claim to coordinators, and have
   them sign out and in so their token carries it;
 - check `GET /api/flutter/auth/session` with a NUmer token for a student and a
   coordinator;
+- add the `events` target with `https://<events host>/internal/v1/account-events`
+  to NUmer's `ACCOUNT_EVENT_TARGETS` and deploy NUmer's functions;
 - `TRUSTED_PROXY_IPS` must still name the reverse proxy, or all users share one
   rate-limit bucket;
 - a native Flutter tab needs no CORS or CSP change; a web view would need its

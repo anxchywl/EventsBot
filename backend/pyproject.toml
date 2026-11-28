@@ -32,7 +32,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-numer-identity = { git = "https://github.com/anxchywl/NUmer", subdirectory = "backend/numer_identity", tag = "identity-v0.1.0" }
+numer-identity = { git = "https://github.com/anxchywl/NUmer", subdirectory = "backend/numer_identity", tag = "identity-v0.2.0" }
 
 [build-system]
 requires = ["hatchling"]
