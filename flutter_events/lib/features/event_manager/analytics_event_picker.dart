@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -42,19 +42,18 @@ Future<EventPickerResult?> pickAnalyticsEvent(
   );
 }
 
-/// Small status pill reused for event rows.
-Color statusColor(String status) {
+Color statusColor(BuildContext context, String status) {
   switch (status) {
     case 'approved':
-      return AppColors.success;
+      return AppColors.of(context).success;
     case 'pending':
     case 'resubmitted':
     case 'needs_changes':
-      return AppColors.orange;
+      return AppColors.of(context).orange;
     case 'rejected':
-      return AppColors.error;
+      return AppColors.of(context).error;
     default: // archived / cancelled
-      return AppColors.grey;
+      return AppColors.of(context).grey;
   }
 }
 
@@ -274,10 +273,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final maxListHeight = mq.size.height * 0.65;
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
+    final textPrimary = AppColors.of(context).textPrimary;
     // Mirror submit_screen's _isEditing: keyboard is actually up.
     final keyboardUp = mq.viewInsets.bottom > 0;
 
@@ -314,6 +310,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
                   focusNode: _focusNode,
                   maxLength: 100,
                   hint: AppLocalizations.get('searchEvents'),
+                  clearTooltip: AppLocalizations.get('clearSearch'),
                   autofocus: false,
                   inputFormatters: [SanitizingFormatter()],
                   onChanged: _onSearchChanged,
@@ -345,10 +342,10 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
                             ),
                             child: Text(
                               AppLocalizations.get('done'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
+                                color: AppColors.of(context).primary,
                               ),
                             ),
                           ),
@@ -391,6 +388,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
             Text(AppLocalizations.get('failedToLoad')),
             const SizedBox(height: AppSpacing.md),
             AppSecondaryButton(
+              width: double.infinity,
               text: AppLocalizations.get('retry'),
               onPressed: _reload,
             ),
@@ -424,7 +422,9 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
             child: Center(
               child: Text(
                 AppLocalizations.get('noEventsFound'),
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(color: AppColors.of(context).grey),
               ),
             ),
           );
@@ -468,10 +468,12 @@ class _AllEventsTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       title: Text(
         AppLocalizations.get('allEvents'),
-        style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w700),
+        style: AppTextStyles.of(
+          context,
+        ).bodyLarge.copyWith(fontWeight: FontWeight.w700),
       ),
       trailing: selected
-          ? const Icon(Icons.check, color: AppColors.primary)
+          ? Icon(Icons.check, color: AppColors.of(context).primary)
           : null,
       onTap: onTap,
     );
@@ -505,13 +507,17 @@ class _EventTile extends StatelessWidget {
         event.title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
+        style: AppTextStyles.of(
+          context,
+        ).bodyLarge.copyWith(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
         '${event.category} · ${_fmtDate(event.eventDate)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+        style: AppTextStyles.of(
+          context,
+        ).bodySmall.copyWith(color: AppColors.of(context).grey),
       ),
       trailing: Container(
         padding: const EdgeInsets.symmetric(
@@ -519,13 +525,13 @@ class _EventTile extends StatelessWidget {
           vertical: 3,
         ),
         decoration: BoxDecoration(
-          color: statusColor(event.status).withValues(alpha: 0.14),
+          color: statusColor(context, event.status).withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           event.status,
-          style: AppTextStyles.bodySmall.copyWith(
-            color: statusColor(event.status),
+          style: AppTextStyles.of(context).bodySmall.copyWith(
+            color: statusColor(context, event.status),
             fontWeight: FontWeight.w700,
           ),
         ),

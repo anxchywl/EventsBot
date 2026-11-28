@@ -13,7 +13,7 @@ import '../core/constants.dart';
 String? _resolveMediaUrl(String? url) {
   if (url == null || url.isEmpty) return null;
   if (url.startsWith('http')) return url;
-  return '$kBaseUrl$url';
+  return '${EventsApi.baseUrl}$url';
 }
 
 /// Keyed summary-card metrics (`/api/flutter/analytics/summary`).

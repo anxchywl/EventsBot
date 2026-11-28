@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/cache_store.dart';
@@ -145,6 +145,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
                     Text(_error!, textAlign: TextAlign.center),
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
+                      width: double.infinity,
                       text: AppLocalizations.get('retry'),
                       onPressed: () => _refresh(force: true),
                     ),

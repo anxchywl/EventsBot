@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cache_store.dart';
+import 'host_session.dart';
 
-/// Persistent store for the authenticated Flutter session, backed by
-/// SharedPreferences. Loaded once at startup via [init].
+// the standalone session persists in shared preferences, a host session lives in memory only
 class AuthStore {
   AuthStore._();
 
@@ -17,6 +17,8 @@ class AuthStore {
   static final ValueNotifier<int> _sessionRevision = ValueNotifier<int>(0);
   static final ValueNotifier<int> _expiryRevision = ValueNotifier<int>(0);
 
+  static EventsHostSession? _host;
+  static bool _hostProfileSaved = false;
   static String? _token;
   static String? _role;
   static String? _firstName;
@@ -33,7 +35,10 @@ class AuthStore {
     _userId = _prefs.getInt(_kUserId);
   }
 
-  static bool get isLoggedIn => (_token ?? '').isNotEmpty;
+  static bool get isLoggedIn =>
+      _host != null ? _hostProfileSaved : (_token ?? '').isNotEmpty;
+
+  static EventsHostSession? get host => _host;
 
   static bool get isAdmin => role == 'admin';
 
@@ -82,6 +87,40 @@ class AuthStore {
     _sessionRevision.value++;
   }
 
+  static void useHost(EventsHostSession? host) {
+    _host = host;
+  }
+
+  static Future<void> saveHost({
+    required String role,
+    String? firstName,
+    required int userId,
+  }) async {
+    final normalizedRole = role == 'admin' ? 'admin' : 'user';
+    final accessChanged = _userId != userId || _role != normalizedRole;
+
+    _token = null;
+    _role = normalizedRole;
+    _firstName = firstName;
+    _userId = userId;
+    _hostProfileSaved = true;
+
+    await Future.wait([
+      _clearPersistedSession(),
+      if (accessChanged) CacheStore.clearAll(),
+    ]);
+    CacheStore.reconnectRealtime();
+    _sessionRevision.value++;
+  }
+
+  static Future<void> expireHost() async {
+    if (_host == null) return;
+    _clearMemory();
+    _sessionRevision.value++;
+    _expiryRevision.value++;
+    await Future.wait([_clearPersistedSession(), CacheStore.clearAll()]);
+  }
+
   static Future<bool> expireIfCurrent(String expiredToken) async {
     if (_token != expiredToken) return false;
     _clearMemory();
@@ -92,12 +131,14 @@ class AuthStore {
   }
 
   static Future<void> clear() async {
+    _host = null;
     _clearMemory();
     _sessionRevision.value++;
     await Future.wait([_clearPersistedSession(), CacheStore.clearAll()]);
   }
 
   static void _clearMemory() {
+    _hostProfileSaved = false;
     _token = null;
     _role = null;
     _firstName = null;

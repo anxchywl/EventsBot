@@ -72,20 +72,25 @@ The host owns:
 - top-level navigation and application lifecycle
 - locale, theme, and release configuration
 
-The local `app_ui` dependency is declared as `path: ../app_ui` in `pubspec.yaml`.
+The `numer_ui` dependency comes from the NUmer repository by git tag (`numer-ui-v0.1.0`, `packages/numer_ui`); NUmer overrides it to its local path.
 
 ## NUmer integration
 
-NUmer passes the signed-in user's Firebase ID token and mounts:
+NUmer passes a token provider for the signed-in account and the Events API base URL, and draws the feature with its own `NumerTheme`:
 
 ```dart
 EventsFeature(
-  session: EventsHostSession(accessToken: firebaseIdToken),
-  onSessionExpired: refreshFirebaseIdToken,
+  baseUrl: eventsBaseUrl,
+  session: EventsHostSession(
+    accountId: user.uid,
+    idToken: ({bool forceRefresh = false}) async =>
+        (await user.getIdToken(forceRefresh))!,
+    onSessionExpired: () async => await session.handleSessionExpired() != null,
+  ),
 )
 ```
 
-The feature calls `GET /api/flutter/auth/session`; the server verifies the host token and returns the authoritative local user and role. The feature must never infer roles or persist the host bearer token. On HTTP 401 it clears session-scoped private state and asks the host to refresh the session.
+The feature awaits `idToken()` for every request and never stores the token. It calls `GET /api/flutter/auth/session`; the server verifies the token and returns the authoritative local user and role, which the feature keeps in memory. A new session with the same `accountId` only replaces the token provider; a different `accountId` clears the feature's state and bootstraps again. On HTTP 401 it calls `onSessionExpired()` once: on `true` it sends the request once more with a new token, on `false` or a second 401 it clears session-scoped private state and shows the expired screen.
 
 The backend accepts the token only when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. See [the backend bridge reference](../backend/SUPERAPP_BRIDGE.md) for the token contract, role rule and cutover checklist.
 

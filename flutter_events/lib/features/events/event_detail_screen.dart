@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -141,7 +141,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final hasImage = _event.coverUrl != null;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.of(context).background,
       body: ScrollConfiguration(
         behavior: ScrollConfiguration.of(
           context,
@@ -150,9 +150,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           headerSliverBuilder: (ctx, _) => [
             AppSliverAppBar(
               leading: IconButton(
-                icon: const AppIcon(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: AppIcon(
                   AppIcons.back,
-                  color: AppColors.textPrimary,
+                  color: AppColors.of(context).textPrimary,
                 ),
                 onPressed: () => Navigator.pop(context),
               ),
@@ -297,14 +298,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             child: Text(
               title,
               textAlign: TextAlign.center,
-              style: AppTextStyles.titleMedium,
+              style: AppTextStyles.of(context).titleMedium,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           _OwnerStatGrid(stats: metrics),
           if (timelineEntries.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text('Timeline', style: AppTextStyles.titleMedium),
+            Text('Timeline', style: AppTextStyles.of(context).titleMedium),
             const SizedBox(height: AppSpacing.md),
             for (var index = 0; index < timelineEntries.length; index++)
               _OwnerTimelineEntry(
@@ -329,9 +330,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               child: Center(
                 child: Text(
                   'Nothing here yet',
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.grey,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyMedium.copyWith(color: AppColors.of(context).grey),
                 ),
               ),
             ),
@@ -384,6 +385,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           children: [
             if (_canResubmit)
               AppPrimaryButton(
+                width: double.infinity,
+                loadingHint: AppLocalizations.get('loading'),
                 size: AppButtonSize.medium,
                 text: _event.status == 'approved'
                     ? 'Edit event'
@@ -395,20 +398,22 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               const SizedBox(height: AppSpacing.sm),
             if (_canCancel)
               AppSecondaryButton(
+                width: double.infinity,
+                loadingHint: AppLocalizations.get('loading'),
                 size: AppButtonSize.medium,
                 text: 'Cancel event',
                 isLoading: _lifecycleMutating,
-                borderColor: AppColors.error,
-                textColor: AppColors.error,
+                destructive: true,
                 onPressed: _lifecycleMutating ? null : _confirmCancel,
               ),
             if (_canDelete)
               AppSecondaryButton(
+                width: double.infinity,
+                loadingHint: AppLocalizations.get('loading'),
                 size: AppButtonSize.medium,
                 text: 'Delete event',
                 isLoading: _lifecycleMutating,
-                borderColor: AppColors.error,
-                textColor: AppColors.error,
+                destructive: true,
                 onPressed: _lifecycleMutating ? null : _confirmDelete,
               ),
           ],
@@ -421,7 +426,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _openResubmit() async {
     final result = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: AppColors.transparent,
+      backgroundColor: AppColors.of(context).transparent,
       isScrollControlled: true,
       useSafeArea: false,
       builder: (context) => SubmitScreen(initialEvent: _event, asSheet: true),
@@ -434,7 +439,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _confirmCancel() async {
     final comment = await _promptComment(
       icon: AppIcons.close,
-      iconColor: AppColors.error,
+      iconColor: AppColors.of(context).error,
       title: 'Cancel event?',
       description:
           'The event will be unpublished and can only be deleted afterward.',
@@ -466,8 +471,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   Future<void> _confirmDelete() async {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: AppColors.transparent,
-      barrierColor: AppColors.black.withValues(alpha: 0.48),
+      backgroundColor: AppColors.of(context).transparent,
+      barrierColor: AppColors.of(context).black.withValues(alpha: 0.48),
       isScrollControlled: true,
       enableDrag: true,
       builder: (sheetContext) => _DeleteConfirmSheet(
@@ -526,7 +531,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                 vertical: AppSpacing.md,
                 horizontal: AppSpacing.lg,
               ),
-              color: _event.statusColor.withValues(alpha: 0.12),
+              color: _event.statusColor(context).withValues(alpha: 0.12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -535,8 +540,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       Expanded(
                         child: Text(
                           _event.statusLabel,
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            color: _event.statusColor,
+                          style: AppTextStyles.of(context).bodyMedium.copyWith(
+                            color: _event.statusColor(context),
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -551,8 +556,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     const SizedBox(height: 6),
                     Text(
                       '${AppLocalizations.get('coordinatorComment')}: ${_event.moderationNote!}',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: _event.statusColor,
+                      style: AppTextStyles.of(context).bodySmall.copyWith(
+                        color: _event.statusColor(context),
                         fontSize: 13,
                       ),
                     ),
@@ -576,22 +581,22 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           _fact(
             AppIcons.calendar,
             '${_formatDate(_event.eventDate)} · ${_timeRange()}',
-            iconColor: AppColors.blue,
-            backgroundColor: AppColors.blueLight,
+            iconColor: AppColors.of(context).blue,
+            backgroundColor: AppColors.of(context).blueLight,
           ),
           _factDivider(),
           _fact(
             AppIcons.location,
             _event.location,
-            iconColor: AppColors.green,
-            backgroundColor: AppColors.lightGreen,
+            iconColor: AppColors.of(context).primary,
+            backgroundColor: AppColors.of(context).primaryLight,
           ),
           _factDivider(),
           _fact(
             AppIcons.users,
             _event.category,
-            iconColor: AppColors.primary,
-            backgroundColor: AppColors.primaryLight,
+            iconColor: AppColors.of(context).primary,
+            backgroundColor: AppColors.of(context).primaryLight,
           ),
         ],
       ),
@@ -626,13 +631,14 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
               color:
-                  backgroundColor ?? AppColors.primary.withValues(alpha: 0.08),
+                  backgroundColor ??
+                  AppColors.of(context).primary.withValues(alpha: 0.08),
               borderRadius: AppSpacing.borderRadiusMd,
             ),
             child: AppIcon(
               icon,
               size: 22,
-              color: iconColor ?? AppColors.primary,
+              color: iconColor ?? AppColors.of(context).primary,
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -650,7 +656,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Widget _factDivider() =>
-      const Divider(height: 1, thickness: 1, color: AppColors.borderGrey);
+      Divider(height: 1, thickness: 1, color: AppColors.of(context).borderGrey);
 
   Widget _section(String title, String body, [AppIconData? icon]) {
     final theme = Theme.of(context);
@@ -667,13 +673,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.sm),
                     decoration: BoxDecoration(
-                      color: AppColors.fieldBackground,
+                      color: AppColors.of(context).fieldBackground,
                       borderRadius: AppSpacing.borderRadiusSm,
                     ),
                     child: AppIcon(
                       icon,
                       size: 18,
-                      color: AppColors.textSecondary,
+                      color: AppColors.of(context).textSecondary,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -682,7 +688,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   title,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    color: AppColors.of(context).textPrimary,
                   ),
                 ),
               ],
@@ -692,7 +698,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               body,
               style: theme.textTheme.bodyLarge?.copyWith(
                 height: 1.6,
-                color: AppColors.textPrimary.withValues(alpha: 0.85),
+                color: AppColors.of(
+                  context,
+                ).textPrimary.withValues(alpha: 0.85),
               ),
             ),
           ],
@@ -713,7 +721,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               'Registration',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
-                color: AppColors.primary,
+                color: AppColors.of(context).primary,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -726,15 +734,15 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   vertical: AppSpacing.md,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.fieldBackground,
+                  color: AppColors.of(context).fieldBackground,
                   borderRadius: AppSpacing.borderRadiusDf,
                 ),
                 child: Text(
                   url,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.primary,
+                    color: AppColors.of(context).primary,
                     decoration: TextDecoration.underline,
-                    decorationColor: AppColors.primary,
+                    decorationColor: AppColors.of(context).primary,
                   ),
                 ),
               ),
@@ -756,9 +764,9 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         ),
       ),
     );
-    final labelStyle = AppTextStyles.labelLarge.copyWith(
-      fontWeight: FontWeight.w600,
-    );
+    final labelStyle = AppTextStyles.of(
+      context,
+    ).labelLarge.copyWith(fontWeight: FontWeight.w600);
 
     // The button set always mirrors the current status so admins keep full,
     // symmetric control:
@@ -774,8 +782,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       child: ElevatedButton(
         onPressed: _moderating ? null : _confirmApprove,
         style: style.copyWith(
-          backgroundColor: const WidgetStatePropertyAll(AppColors.success),
-          foregroundColor: const WidgetStatePropertyAll(AppColors.white),
+          backgroundColor: WidgetStatePropertyAll(
+            AppColors.of(context).success,
+          ),
+          foregroundColor: WidgetStatePropertyAll(AppColors.of(context).white),
         ),
         child: Text('Approve', style: labelStyle),
       ),
@@ -787,11 +797,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         onPressed: _moderating ? null : _confirmRequestEdits,
         style: style.copyWith(
           backgroundColor: WidgetStatePropertyAll(
-            AppColors.warning.withValues(alpha: 0.15),
+            AppColors.of(context).warning.withValues(alpha: 0.15),
           ),
-          foregroundColor: const WidgetStatePropertyAll(AppColors.textPrimary),
+          foregroundColor: WidgetStatePropertyAll(
+            AppColors.of(context).textPrimary,
+          ),
           overlayColor: WidgetStatePropertyAll(
-            AppColors.warning.withValues(alpha: 0.15),
+            AppColors.of(context).warning.withValues(alpha: 0.15),
           ),
         ),
         child: Text('Edits', style: labelStyle),
@@ -804,11 +816,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         onPressed: _moderating ? null : _confirmReject,
         style: style.copyWith(
           backgroundColor: WidgetStatePropertyAll(
-            AppColors.error.withValues(alpha: 0.10),
+            AppColors.of(context).error.withValues(alpha: 0.10),
           ),
-          foregroundColor: const WidgetStatePropertyAll(AppColors.error),
+          foregroundColor: WidgetStatePropertyAll(AppColors.of(context).error),
           overlayColor: WidgetStatePropertyAll(
-            AppColors.error.withValues(alpha: 0.10),
+            AppColors.of(context).error.withValues(alpha: 0.10),
           ),
         ),
         child: Text('Reject', style: labelStyle),
@@ -835,7 +847,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     await _moderateWithComment(
       status: 'approved',
       icon: AppIcons.check,
-      iconColor: AppColors.success,
+      iconColor: AppColors.of(context).success,
       title: 'Approve event?',
       description: 'The event will be published and the organiser notified.',
       actionText: 'Approve',
@@ -847,7 +859,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     await _moderateWithComment(
       status: 'rejected',
       icon: AppIcons.close,
-      iconColor: AppColors.error,
+      iconColor: AppColors.of(context).error,
       title: 'Reject event?',
       description:
           'The organiser will be notified that the request was declined.',
@@ -861,7 +873,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     await _moderateWithComment(
       status: 'needs_changes',
       icon: AppIcons.edit,
-      iconColor: AppColors.warning,
+      iconColor: AppColors.of(context).warning,
       title: 'Request changes?',
       description: 'Add a comment explaining what needs to be fixed.',
       actionText: 'Request changes',
@@ -908,8 +920,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.transparent,
-      barrierColor: AppColors.black.withValues(alpha: 0.48),
+      backgroundColor: AppColors.of(context).transparent,
+      barrierColor: AppColors.of(context).black.withValues(alpha: 0.48),
       enableDrag: true,
       builder: (_) => _ModerationCommentSheet(
         icon: icon,
@@ -1019,7 +1031,7 @@ class _OwnerAnalyticsSkeletonState extends State<_OwnerAnalyticsSkeleton>
     return Container(
       height: 72,
       decoration: BoxDecoration(
-        color: AppColors.fieldBackground,
+        color: AppColors.of(context).fieldBackground,
         borderRadius: AppSpacing.borderRadiusMd,
       ),
     );
@@ -1029,7 +1041,7 @@ class _OwnerAnalyticsSkeletonState extends State<_OwnerAnalyticsSkeleton>
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: AppColors.lightGrey,
+        color: AppColors.of(context).lightGrey,
         borderRadius: BorderRadius.circular(999),
       ),
     );
@@ -1061,7 +1073,7 @@ class _OwnerStatGrid extends StatelessWidget {
                     vertical: AppSpacing.sm,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.fieldBackground,
+                    color: AppColors.of(context).fieldBackground,
                     borderRadius: AppSpacing.borderRadiusMd,
                   ),
                   child: Column(
@@ -1069,17 +1081,17 @@ class _OwnerStatGrid extends StatelessWidget {
                     children: [
                       Text(
                         '${stat.value}',
-                        style: AppTextStyles.bodyLarge.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).bodyLarge.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         stat.label,
                         textAlign: TextAlign.center,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.grey,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).bodySmall.copyWith(color: AppColors.of(context).grey),
                       ),
                     ],
                   ),
@@ -1121,9 +1133,9 @@ class _OwnerViewsOverTime extends StatelessWidget {
           child: Text(
             'Views over time',
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1133,7 +1145,9 @@ class _OwnerViewsOverTime extends StatelessWidget {
             child: Center(
               child: Text(
                 'No activity in this period',
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(color: AppColors.of(context).grey),
               ),
             ),
           )
@@ -1143,14 +1157,19 @@ class _OwnerViewsOverTime extends StatelessWidget {
             height: 56,
             child: CustomPaint(
               size: Size.infinite,
-              painter: _OwnerTrendPainter(counts),
+              painter: _OwnerTrendPainter(
+                counts,
+                AppColors.of(context).primary,
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           if (peak != null)
             Text(
               'Peak: ${peak['count']} · ${_formatTrendDate(peak['date'] as String)}',
-              style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+              style: AppTextStyles.of(
+                context,
+              ).bodySmall.copyWith(color: AppColors.of(context).grey),
             ),
         ],
       ],
@@ -1170,9 +1189,10 @@ class _OwnerViewsOverTime extends StatelessWidget {
 }
 
 class _OwnerTrendPainter extends CustomPainter {
-  const _OwnerTrendPainter(this.points);
+  const _OwnerTrendPainter(this.points, this.color);
 
   final List<double> points;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1195,7 +1215,7 @@ class _OwnerTrendPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = AppColors.primary
+        ..color = color
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke,
@@ -1204,7 +1224,7 @@ class _OwnerTrendPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OwnerTrendPainter oldDelegate) =>
-      !listEquals(oldDelegate.points, points);
+      !listEquals(oldDelegate.points, points) || oldDelegate.color != color;
 }
 
 class _OwnerTimelineEntry extends StatelessWidget {
@@ -1216,7 +1236,7 @@ class _OwnerTimelineEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final action = entry['action'] as String;
-    final color = _actionColor(action);
+    final color = _actionColor(context, action);
     final actor = entry['actor_name'] as String?;
     final comment = entry['comment'] as String?;
     final createdAt = entry['created_at'] as String;
@@ -1240,7 +1260,10 @@ class _OwnerTimelineEntry extends StatelessWidget {
                 ),
                 if (!isLast)
                   Expanded(
-                    child: Container(width: 2, color: AppColors.lightGrey),
+                    child: Container(
+                      width: 2,
+                      color: AppColors.of(context).lightGrey,
+                    ),
                   ),
               ],
             ),
@@ -1257,7 +1280,7 @@ class _OwnerTimelineEntry extends StatelessWidget {
                       Expanded(
                         child: Text(
                           _actionLabel(action),
-                          style: AppTextStyles.bodyMedium.copyWith(
+                          style: AppTextStyles.of(context).bodyMedium.copyWith(
                             color: color,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1265,9 +1288,9 @@ class _OwnerTimelineEntry extends StatelessWidget {
                       ),
                       Text(
                         _formatDateTime(createdAt),
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.grey,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).bodySmall.copyWith(color: AppColors.of(context).grey),
                       ),
                     ],
                   ),
@@ -1275,9 +1298,9 @@ class _OwnerTimelineEntry extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       actor,
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.grey,
-                      ),
+                      style: AppTextStyles.of(
+                        context,
+                      ).bodySmall.copyWith(color: AppColors.of(context).grey),
                     ),
                   ],
                   if (comment?.isNotEmpty == true) ...[
@@ -1289,10 +1312,13 @@ class _OwnerTimelineEntry extends StatelessWidget {
                         vertical: AppSpacing.sm,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.fieldBackground,
+                        color: AppColors.of(context).fieldBackground,
                         borderRadius: AppSpacing.borderRadiusMd,
                       ),
-                      child: Text(comment!, style: AppTextStyles.bodyMedium),
+                      child: Text(
+                        comment!,
+                        style: AppTextStyles.of(context).bodyMedium,
+                      ),
                     ),
                   ],
                 ],
@@ -1304,13 +1330,13 @@ class _OwnerTimelineEntry extends StatelessWidget {
     );
   }
 
-  static Color _actionColor(String action) {
+  static Color _actionColor(BuildContext context, String action) {
     return switch (action) {
-      'approved' || 'restored' => AppColors.success,
-      'rejected' || 'cancelled' => AppColors.error,
-      'needs_changes' => AppColors.orange,
-      'submitted' || 'resubmitted' => AppColors.primary,
-      _ => AppColors.grey,
+      'approved' || 'restored' => AppColors.of(context).success,
+      'rejected' || 'cancelled' => AppColors.of(context).error,
+      'needs_changes' => AppColors.of(context).orange,
+      'submitted' || 'resubmitted' => AppColors.of(context).primary,
+      _ => AppColors.of(context).grey,
     };
   }
 
@@ -1361,10 +1387,10 @@ class _OwnerRatingsSummary extends StatelessWidget {
       children: [
         Text(
           '${(average as num).toDouble().toStringAsFixed(1)} / 5',
-          style: AppTextStyles.titleLarge,
+          style: AppTextStyles.of(context).titleLarge,
         ),
         const SizedBox(height: AppSpacing.xs),
-        Text('$totalCount reviews', style: AppTextStyles.bodySmall),
+        Text('$totalCount reviews', style: AppTextStyles.of(context).bodySmall),
         const SizedBox(height: AppSpacing.md),
         for (var score = 5; score >= 1; score--)
           Padding(
@@ -1401,12 +1427,9 @@ class _DeleteConfirmSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final isLight = Theme.of(context).brightness == Brightness.light;
-    final surface = isLight ? AppColors.surface : AppColors.surfaceDark;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
-    final textSub = AppColors.textSecondary;
+    final surface = AppColors.of(context).surface;
+    final textPrimary = AppColors.of(context).textPrimary;
+    final textSub = AppColors.of(context).textSecondary;
 
     return Container(
       decoration: BoxDecoration(
@@ -1427,7 +1450,7 @@ class _DeleteConfirmSheet extends StatelessWidget {
               width: 32,
               height: 4,
               decoration: BoxDecoration(
-                color: isLight ? AppColors.borderGrey : AppColors.borderDark,
+                color: AppColors.of(context).borderGrey,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1435,22 +1458,24 @@ class _DeleteConfirmSheet extends StatelessWidget {
           const SizedBox(height: 20),
           Text(
             'Delete event permanently?',
-            style: AppTextStyles.titleMedium.copyWith(color: textPrimary),
+            style: AppTextStyles.of(
+              context,
+            ).titleMedium.copyWith(color: textPrimary),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 6),
           Text(
             'This removes the event, its reminders, reviews, and moderation history. This cannot be undone.',
-            style: AppTextStyles.bodyMedium.copyWith(color: textSub),
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(color: textSub),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),
           _SheetActionRow(
             cancelColor: textSub,
-            cancelBackground: isLight
-                ? AppColors.fieldBackground
-                : AppColors.surfaceDark,
-            actionColor: AppColors.error,
+            cancelBackground: AppColors.of(context).fieldBackground,
+            actionColor: AppColors.of(context).error,
             actionText: 'Delete',
             onCancel: onCancel,
             onAction: onConfirm,
@@ -1500,13 +1525,11 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final isLight = Theme.of(context).brightness == Brightness.light;
-    final surface = isLight ? AppColors.surface : AppColors.surfaceDark;
-    final textPrimary = isLight
-        ? AppColors.textPrimary
-        : AppColors.textPrimaryDark;
-    final textSub = AppColors.textSecondary;
+    final surface = AppColors.of(context).surface;
+    final textPrimary = AppColors.of(context).textPrimary;
+    final textSub = AppColors.of(context).textSecondary;
     final actionColor = widget.isDestructive
-        ? AppColors.error
+        ? AppColors.of(context).error
         : widget.iconColor;
 
     return AnimatedPadding(
@@ -1532,7 +1555,7 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
                 width: 32,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: isLight ? AppColors.borderGrey : AppColors.borderDark,
+                  color: AppColors.of(context).borderGrey,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -1604,21 +1627,21 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
       children: [
         Text(
           widget.title,
-          style: AppTextStyles.titleMedium.copyWith(color: textPrimary),
+          style: AppTextStyles.of(
+            context,
+          ).titleMedium.copyWith(color: textPrimary),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 4),
         Text(
           widget.description,
-          style: AppTextStyles.bodyMedium.copyWith(color: textSub),
+          style: AppTextStyles.of(context).bodyMedium.copyWith(color: textSub),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
         _SheetActionRow(
           cancelColor: textSub,
-          cancelBackground: isLight
-              ? AppColors.fieldBackground
-              : AppColors.surfaceDark,
+          cancelBackground: AppColors.of(context).fieldBackground,
           actionColor: actionColor,
           actionText: 'Continue',
           onCancel: () => Navigator.pop(context),
@@ -1643,7 +1666,9 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
         Center(
           child: Text(
             'Comment',
-            style: AppTextStyles.titleMedium.copyWith(color: textPrimary),
+            style: AppTextStyles.of(
+              context,
+            ).titleMedium.copyWith(color: textPrimary),
           ),
         ),
         const SizedBox(height: 10),
@@ -1656,9 +1681,7 @@ class _ModerationCommentSheetState extends State<_ModerationCommentSheet>
         const SizedBox(height: 12),
         _SheetActionRow(
           cancelColor: textSub,
-          cancelBackground: isLight
-              ? AppColors.fieldBackground
-              : AppColors.surfaceDark,
+          cancelBackground: AppColors.of(context).fieldBackground,
           actionColor: actionColor,
           actionText: widget.actionText,
           onCancel: () => Navigator.pop(context),
@@ -1704,7 +1727,9 @@ class _SheetActionRow extends StatelessWidget {
             alignment: Alignment.center,
             child: Text(
               'Cancel',
-              style: AppTextStyles.labelLarge.copyWith(color: cancelColor),
+              style: AppTextStyles.of(
+                context,
+              ).labelLarge.copyWith(color: cancelColor),
             ),
           ),
         ),
@@ -1725,8 +1750,8 @@ class _SheetActionRow extends StatelessWidget {
                 actionText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.button.copyWith(
-                  color: AppColors.white,
+                style: AppTextStyles.of(context).button.copyWith(
+                  color: AppColors.of(context).white,
                   fontSize: 15,
                 ),
               ),

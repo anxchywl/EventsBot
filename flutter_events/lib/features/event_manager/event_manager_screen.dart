@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -554,7 +554,11 @@ class _FilterBar extends StatelessWidget {
         trailing: GestureDetector(
           onTap: onClearEvent,
           behavior: HitTestBehavior.opaque,
-          child: const Icon(Icons.close, size: 18, color: AppColors.primary),
+          child: Icon(
+            Icons.close,
+            size: 18,
+            color: AppColors.of(context).primary,
+          ),
         ),
       );
     }
@@ -628,19 +632,26 @@ class _FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = highlighted ? AppColors.primary : AppColors.textPrimary;
+    final fg = highlighted
+        ? AppColors.of(context).primary
+        : AppColors.of(context).textPrimary;
     final labelText = Text(
       label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: (compact ? AppTextStyles.bodySmall : AppTextStyles.bodyMedium)
-          .copyWith(color: fg, fontWeight: FontWeight.w700),
+      style:
+          (compact
+                  ? AppTextStyles.of(context).bodySmall
+                  : AppTextStyles.of(context).bodyMedium)
+              .copyWith(color: fg, fontWeight: FontWeight.w700),
     );
     final radius = compact
         ? AppSpacing.borderRadiusLg
         : AppSpacing.borderRadiusMd;
     return Material(
-      color: highlighted ? AppColors.primaryLight : AppColors.white,
+      color: highlighted
+          ? AppColors.of(context).primaryLight
+          : AppColors.of(context).surface,
       borderRadius: radius,
       child: InkWell(
         onTap: onTap,
@@ -960,7 +971,7 @@ class _PanelCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: AppColors.of(context).surface,
         borderRadius: AppSpacing.borderRadiusMd,
       ),
       child: Column(
@@ -972,7 +983,7 @@ class _PanelCard extends StatelessWidget {
                 child: Text(
                   title,
                   textAlign: centerTitle ? TextAlign.center : TextAlign.start,
-                  style: AppTextStyles.sectionHeader,
+                  style: AppTextStyles.of(context).sectionHeader,
                 ),
               ),
             ],
@@ -1032,7 +1043,7 @@ class _PanelSkeletonState extends State<_PanelSkeleton>
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: AppColors.lightGrey,
+        color: AppColors.of(context).lightGrey,
         borderRadius: BorderRadius.circular(999),
       ),
     );
@@ -1049,21 +1060,23 @@ class _PanelError extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: AppColors.errorLight,
+        color: AppColors.of(context).errorLight,
         borderRadius: AppSpacing.borderRadiusMd,
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
-            color: AppColors.error,
+            color: AppColors.of(context).error,
             size: AppSpacing.iconSm,
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
               AppLocalizations.get('failedToLoad'),
-              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error),
+              style: AppTextStyles.of(
+                context,
+              ).bodyMedium.copyWith(color: AppColors.of(context).error),
             ),
           ),
           AppTextButton(
@@ -1103,10 +1116,20 @@ class _SummaryBody extends StatelessWidget {
               height: 92,
               child: CustomPaint(
                 painter: _DonutPainter(
+                  track: AppColors.of(context).lightGrey,
                   segments: [
-                    _DonutSegment(value: approved, color: AppColors.success),
-                    _DonutSegment(value: pending, color: AppColors.orange),
-                    _DonutSegment(value: rejected, color: AppColors.error),
+                    _DonutSegment(
+                      value: approved,
+                      color: AppColors.of(context).success,
+                    ),
+                    _DonutSegment(
+                      value: pending,
+                      color: AppColors.of(context).orange,
+                    ),
+                    _DonutSegment(
+                      value: rejected,
+                      color: AppColors.of(context).error,
+                    ),
                   ],
                 ),
                 child: Center(
@@ -1126,19 +1149,19 @@ class _SummaryBody extends StatelessWidget {
                   _MetricRow(
                     label: AppLocalizations.get('approvedLabel'),
                     value: approved,
-                    color: AppColors.success,
+                    color: AppColors.of(context).success,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   _MetricRow(
                     label: AppLocalizations.get('pending'),
                     value: pending,
-                    color: AppColors.orange,
+                    color: AppColors.of(context).orange,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   _MetricRow(
                     label: AppLocalizations.get('rejected'),
                     value: rejected,
-                    color: AppColors.error,
+                    color: AppColors.of(context).error,
                   ),
                 ],
               ),
@@ -1193,19 +1216,19 @@ class _ModerationBody extends StatelessWidget {
         _RateRow(
           label: AppLocalizations.get('approvalRate'),
           rate: data.approvalRate,
-          color: AppColors.success,
+          color: AppColors.of(context).success,
         ),
         const SizedBox(height: AppSpacing.sm),
         _RateRow(
           label: AppLocalizations.get('rejectionRate'),
           rate: data.rejectionRate,
-          color: AppColors.error,
+          color: AppColors.of(context).error,
         ),
         const SizedBox(height: AppSpacing.sm),
         _RateRow(
           label: AppLocalizations.get('needsChangesRate'),
           rate: data.needsChangesRate,
-          color: AppColors.orange,
+          color: AppColors.of(context).orange,
         ),
         const SizedBox(height: AppSpacing.lg),
         _StatGrid(
@@ -1277,9 +1300,9 @@ class _EventModerationDetailBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(
             AppLocalizations.get('moderationTimeline'),
-            style: AppTextStyles.bodyMedium.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: AppSpacing.md),
           for (var i = 0; i < history.length; i++)
@@ -1304,7 +1327,7 @@ class _ModerationTimelineEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _actionColor(entry.action);
+    final color = _actionColor(context, entry.action);
     final label = _localizeAction(entry.action);
 
     return IntrinsicHeight(
@@ -1332,7 +1355,7 @@ class _ModerationTimelineEntry extends StatelessWidget {
                     child: Center(
                       child: Container(
                         width: _lineWidth,
-                        color: AppColors.lightGrey,
+                        color: AppColors.of(context).lightGrey,
                       ),
                     ),
                   ),
@@ -1353,7 +1376,7 @@ class _ModerationTimelineEntry extends StatelessWidget {
                       Expanded(
                         child: Text(
                           label,
-                          style: AppTextStyles.bodyMedium.copyWith(
+                          style: AppTextStyles.of(context).bodyMedium.copyWith(
                             color: color,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1361,9 +1384,9 @@ class _ModerationTimelineEntry extends StatelessWidget {
                       ),
                       Text(
                         _fmtDatetime(entry.createdAt),
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.grey,
-                        ),
+                        style: AppTextStyles.of(
+                          context,
+                        ).bodySmall.copyWith(color: AppColors.of(context).grey),
                       ),
                     ],
                   ),
@@ -1372,9 +1395,9 @@ class _ModerationTimelineEntry extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       entry.actorName!,
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.grey,
-                      ),
+                      style: AppTextStyles.of(
+                        context,
+                      ).bodySmall.copyWith(color: AppColors.of(context).grey),
                     ),
                   ],
                   // Comment bubble
@@ -1387,12 +1410,12 @@ class _ModerationTimelineEntry extends StatelessWidget {
                         vertical: AppSpacing.sm,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.fieldBackground,
+                        color: AppColors.of(context).fieldBackground,
                         borderRadius: AppSpacing.borderRadiusMd,
                       ),
                       child: Text(
                         entry.comment!,
-                        style: AppTextStyles.bodyMedium,
+                        style: AppTextStyles.of(context).bodyMedium,
                       ),
                     ),
                   ],
@@ -1405,25 +1428,25 @@ class _ModerationTimelineEntry extends StatelessWidget {
     );
   }
 
-  static Color _actionColor(String action) {
+  static Color _actionColor(BuildContext context, String action) {
     switch (action) {
       case 'approved':
       case 'restored':
-        return AppColors.success;
+        return AppColors.of(context).success;
       case 'rejected':
-        return AppColors.error;
+        return AppColors.of(context).error;
       case 'needs_changes':
-        return AppColors.orange;
+        return AppColors.of(context).orange;
       case 'submitted':
       case 'resubmitted':
-        return AppColors.primary;
+        return AppColors.of(context).primary;
       case 'cancelled':
-        return AppColors.error;
+        return AppColors.of(context).error;
       case 'archived':
       case 'edited':
-        return AppColors.grey;
+        return AppColors.of(context).grey;
       default:
-        return AppColors.grey;
+        return AppColors.of(context).grey;
     }
   }
 
@@ -1533,8 +1556,8 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
       expand: false,
       builder: (context, scrollController) {
         return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.white,
+          decoration: BoxDecoration(
+            color: AppColors.of(context).background,
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           child: Column(
@@ -1548,7 +1571,7 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
                 child: Text(
                   AppLocalizations.get('allReviews'),
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.sectionHeader,
+                  style: AppTextStyles.of(context).sectionHeader,
                 ),
               ),
               const Divider(height: 1),
@@ -1572,7 +1595,9 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
           children: [
             Text(
               AppLocalizations.get('failedToLoad'),
-              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error),
+              style: AppTextStyles.of(
+                context,
+              ).bodyMedium.copyWith(color: AppColors.of(context).error),
             ),
             const SizedBox(height: AppSpacing.sm),
             AppTextButton(
@@ -1592,7 +1617,9 @@ class _ReviewsSheetState extends State<_ReviewsSheet> {
       return Center(
         child: Text(
           AppLocalizations.get('noReviewsYet'),
-          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+          style: AppTextStyles.of(
+            context,
+          ).bodyMedium.copyWith(color: AppColors.of(context).grey),
         ),
       );
     }
@@ -1707,7 +1734,7 @@ class _ReviewCardState extends State<_ReviewCard>
         position: _slide,
         child: Container(
           decoration: BoxDecoration(
-            color: AppColors.fieldBackground,
+            color: AppColors.of(context).fieldBackground,
             borderRadius: AppSpacing.borderRadiusMd,
           ),
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -1728,15 +1755,15 @@ class _ReviewCardState extends State<_ReviewCard>
                           review.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: AppTextStyles.of(
+                            context,
+                          ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
                         ),
                         if (review.username != null)
                           Text(
                             '@${review.username}',
-                            style: AppTextStyles.bodySmall.copyWith(
-                              color: AppColors.grey,
+                            style: AppTextStyles.of(context).bodySmall.copyWith(
+                              color: AppColors.of(context).grey,
                             ),
                           ),
                       ],
@@ -1755,10 +1782,13 @@ class _ReviewCardState extends State<_ReviewCard>
                     vertical: AppSpacing.sm,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.white,
+                    color: AppColors.of(context).surface,
                     borderRadius: BorderRadius.circular(AppSpacing.sm),
                   ),
-                  child: Text(review.content!, style: AppTextStyles.bodyMedium),
+                  child: Text(
+                    review.content!,
+                    style: AppTextStyles.of(context).bodyMedium,
+                  ),
                 ),
               ],
               // ── Date ──────────────────────────────────────────────────
@@ -1767,9 +1797,9 @@ class _ReviewCardState extends State<_ReviewCard>
                 alignment: Alignment.centerRight,
                 child: Text(
                   _fmtDate(review.createdAt),
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.grey,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodySmall.copyWith(color: AppColors.of(context).grey),
                 ),
               ),
             ],
@@ -1809,7 +1839,9 @@ class _StarPills extends StatelessWidget {
             child: Icon(
               i <= score ? Icons.star_rounded : Icons.star_outline_rounded,
               size: 16,
-              color: i <= score ? AppColors.primary : AppColors.lightGrey,
+              color: i <= score
+                  ? AppColors.of(context).primary
+                  : AppColors.of(context).lightGrey,
             ),
           ),
       ],
@@ -1837,15 +1869,15 @@ class _Avatar extends StatelessWidget {
     final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
     return CircleAvatar(
       radius: 22,
-      backgroundColor: AppColors.primaryLight,
+      backgroundColor: AppColors.of(context).primaryLight,
       // Foreground image sits over the initials; if it fails to load the
       // initials remain visible instead of a broken-image glyph.
       foregroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
       onForegroundImageError: hasPhoto ? (_, _) {} : null,
       child: Text(
         initials,
-        style: AppTextStyles.bodySmall.copyWith(
-          color: AppColors.primary,
+        style: AppTextStyles.of(context).bodySmall.copyWith(
+          color: AppColors.of(context).primary,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -1913,9 +1945,9 @@ class _ViewsOverTime extends StatelessWidget {
           child: Text(
             AppLocalizations.get('viewsOverTime'),
             textAlign: TextAlign.center,
-            style: AppTextStyles.bodyMedium.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1930,7 +1962,9 @@ class _ViewsOverTime extends StatelessWidget {
           if (peak != null)
             Text(
               '${AppLocalizations.get('peak')}: ${peak.count} · ${_formatTrendDate(peak.date)}',
-              style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+              style: AppTextStyles.of(
+                context,
+              ).bodySmall.copyWith(color: AppColors.of(context).grey),
             ),
         ],
       ],
@@ -1984,11 +2018,13 @@ class _RatingsBody extends StatelessWidget {
               ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(width: AppSpacing.sm),
-            const Icon(Icons.star, color: AppColors.primary, size: 20),
+            Icon(Icons.star, color: AppColors.of(context).primary, size: 20),
             const Spacer(),
             Text(
               '$total ${AppLocalizations.get('reviews')}',
-              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+              style: AppTextStyles.of(
+                context,
+              ).bodyMedium.copyWith(color: AppColors.of(context).grey),
             ),
           ],
         ),
@@ -2025,9 +2061,9 @@ class _RatingsBody extends StatelessWidget {
             child: Text(
               AppLocalizations.get('topRated'),
               textAlign: TextAlign.center,
-              style: AppTextStyles.bodyMedium.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -2068,7 +2104,7 @@ class _RatingsBody extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: AppColors.transparent,
+      backgroundColor: AppColors.of(context).transparent,
       builder: (_) => _ReviewsSheet(eventId: id),
     );
   }
@@ -2236,22 +2272,24 @@ class _BreakdownRow extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             Text(
               '$value',
-              style: AppTextStyles.bodyMedium.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
             ),
             if (valueLabel != null) ...[
               const SizedBox(width: 3),
               Text(
                 valueLabel!,
-                style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+                style: AppTextStyles.of(
+                  context,
+                ).bodySmall.copyWith(color: AppColors.of(context).grey),
               ),
             ],
           ],
@@ -2262,8 +2300,8 @@ class _BreakdownRow extends StatelessWidget {
           child: LinearProgressIndicator(
             value: share.clamp(0, 1),
             minHeight: 8,
-            color: AppColors.primary,
-            backgroundColor: AppColors.primaryLight,
+            color: AppColors.of(context).primary,
+            backgroundColor: AppColors.of(context).primaryLight,
           ),
         ),
         const SizedBox(height: 4),
@@ -2271,7 +2309,9 @@ class _BreakdownRow extends StatelessWidget {
           caption,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.bodySmall.copyWith(color: AppColors.grey),
+          style: AppTextStyles.of(
+            context,
+          ).bodySmall.copyWith(color: AppColors.of(context).grey),
         ),
       ],
     );
@@ -2367,8 +2407,8 @@ class _RankedList extends StatelessWidget {
                 width: 20,
                 child: Text(
                   '${i + 1}',
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.grey,
+                  style: AppTextStyles.of(context).bodyMedium.copyWith(
+                    color: AppColors.of(context).grey,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -2378,9 +2418,9 @@ class _RankedList extends StatelessWidget {
                   rows[i].title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodyMedium.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -2388,9 +2428,9 @@ class _RankedList extends StatelessWidget {
                 ratingStyle
                     ? rows[i].value.toStringAsFixed(1)
                     : _compact(rows[i].value.toInt()),
-                style: AppTextStyles.bodyMedium.copyWith(
+                style: AppTextStyles.of(context).bodyMedium.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.primary,
+                  color: AppColors.of(context).primary,
                 ),
               ),
             ],
@@ -2422,16 +2462,16 @@ class _RateRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             Text(
               '${(rate * 100).toStringAsFixed(0)}%',
-              style: AppTextStyles.bodyMedium.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: AppTextStyles.of(
+                context,
+              ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -2442,7 +2482,7 @@ class _RateRow extends StatelessWidget {
             value: rate.clamp(0, 1),
             minHeight: 8,
             color: color,
-            backgroundColor: AppColors.fieldBackground,
+            backgroundColor: AppColors.of(context).fieldBackground,
           ),
         ),
       ],
@@ -2504,7 +2544,7 @@ class _StatTile extends StatelessWidget {
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: AppColors.fieldBackground,
+        color: AppColors.of(context).fieldBackground,
         borderRadius: AppSpacing.borderRadiusMd,
       ),
       child: Column(
@@ -2513,9 +2553,9 @@ class _StatTile extends StatelessWidget {
         children: [
           _AnimatedValue(
             value: stat.value,
-            style: AppTextStyles.bodyLarge.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppTextStyles.of(
+              context,
+            ).bodyLarge.copyWith(fontWeight: FontWeight.w700),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 2),
@@ -2528,9 +2568,9 @@ class _StatTile extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.grey,
-                  ),
+                  style: AppTextStyles.of(
+                    context,
+                  ).bodySmall.copyWith(color: AppColors.of(context).grey),
                 ),
               ),
             ],
@@ -2591,14 +2631,16 @@ class _InlineFact extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+            style: AppTextStyles.of(
+              context,
+            ).bodyMedium.copyWith(color: AppColors.of(context).grey),
           ),
         ),
         Text(
           value,
-          style: AppTextStyles.bodyMedium.copyWith(
+          style: AppTextStyles.of(context).bodyMedium.copyWith(
             fontWeight: boldValue ? FontWeight.w700 : FontWeight.w400,
-            color: AppColors.textPrimary,
+            color: AppColors.of(context).textPrimary,
           ),
         ),
       ],
@@ -2627,10 +2669,14 @@ class _MetricRow extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: AppSpacing.sm),
-        Expanded(child: Text(label, style: AppTextStyles.bodyMedium)),
+        Expanded(
+          child: Text(label, style: AppTextStyles.of(context).bodyMedium),
+        ),
         Text(
           '$value',
-          style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w700),
+          style: AppTextStyles.of(
+            context,
+          ).bodyMedium.copyWith(fontWeight: FontWeight.w700),
         ),
       ],
     );
@@ -2659,12 +2705,12 @@ class _BarInsight extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTextStyles.of(
+                  context,
+                ).bodyMedium.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
-            Text('$value', style: AppTextStyles.bodyMedium),
+            Text('$value', style: AppTextStyles.of(context).bodyMedium),
           ],
         ),
         const SizedBox(height: 5),
@@ -2673,8 +2719,8 @@ class _BarInsight extends StatelessWidget {
           child: LinearProgressIndicator(
             value: share.clamp(0, 1),
             minHeight: 8,
-            color: AppColors.primary,
-            backgroundColor: AppColors.primaryLight,
+            color: AppColors.of(context).primary,
+            backgroundColor: AppColors.of(context).primaryLight,
           ),
         ),
       ],
@@ -2696,7 +2742,9 @@ class _EmptyInsight extends StatelessWidget {
         child: Text(
           text,
           textAlign: TextAlign.center,
-          style: AppTextStyles.bodyMedium.copyWith(color: AppColors.grey),
+          style: AppTextStyles.of(
+            context,
+          ).bodyMedium.copyWith(color: AppColors.of(context).grey),
         ),
       ),
     );
@@ -2712,14 +2760,18 @@ class _Sparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(size: Size.infinite, painter: _SparklinePainter(points));
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _SparklinePainter(points, AppColors.of(context).primary),
+    );
   }
 }
 
 class _SparklinePainter extends CustomPainter {
-  _SparklinePainter(this.points);
+  _SparklinePainter(this.points, this.color);
 
   final List<TrendPoint> points;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2734,7 +2786,7 @@ class _SparklinePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
-      ..color = AppColors.primary;
+      ..color = color;
 
     double yFor(int value) {
       if (maxValue == 0) return baseline;
@@ -2756,7 +2808,7 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklinePainter oldDelegate) =>
-      oldDelegate.points != points;
+      oldDelegate.points != points || oldDelegate.color != color;
 }
 
 class _DonutSegment {
@@ -2767,8 +2819,9 @@ class _DonutSegment {
 }
 
 class _DonutPainter extends CustomPainter {
-  const _DonutPainter({required this.segments});
+  const _DonutPainter({required this.track, required this.segments});
 
+  final Color track;
   final List<_DonutSegment> segments;
 
   @override
@@ -2779,7 +2832,7 @@ class _DonutPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round
-      ..color = AppColors.lightGrey;
+      ..color = track;
     canvas.drawArc(rect.deflate(stroke / 2), 0, 6.28318, false, paint);
     final total = segments.fold<int>(0, (sum, segment) => sum + segment.value);
     if (total <= 0) return;
@@ -2796,6 +2849,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DonutPainter oldDelegate) {
+    if (oldDelegate.track != track) return true;
     if (oldDelegate.segments.length != segments.length) return true;
     for (var i = 0; i < segments.length; i++) {
       if (oldDelegate.segments[i].value != segments[i].value ||

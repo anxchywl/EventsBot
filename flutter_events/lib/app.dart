@@ -1,14 +1,20 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
 import 'core/auth_store.dart';
 import 'core/cache_store.dart';
+import 'core/constants.dart';
 import 'core/exceptions.dart';
+import 'core/host_session.dart';
+import 'core/localization.dart';
+import 'core/realtime_updates.dart';
 import 'features/shell/app_shell.dart';
+
+export 'core/host_session.dart';
 
 Future<void>? _runtimeInitialization;
 
@@ -37,13 +43,6 @@ void resetEventsFeatureRuntimeForTesting() {
   _runtimeInitialization = null;
 }
 
-class EventsHostSession {
-  const EventsHostSession({required this.accessToken})
-    : assert(accessToken != '');
-
-  final String accessToken;
-}
-
 class EventsApp extends StatelessWidget {
   const EventsApp({
     super.key,
@@ -57,9 +56,14 @@ class EventsApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.light,
+      theme: NumerTheme.build(
+        seed: Colors.indigo,
+        brightness: Brightness.light,
+      ),
+      darkTheme: NumerTheme.build(
+        seed: Colors.indigo,
+        brightness: Brightness.dark,
+      ),
       debugShowCheckedModeBanner: false,
       home: _StandaloneSessionGate(
         onStandaloneSignIn: onStandaloneSignIn,
@@ -73,16 +77,16 @@ class EventsFeature extends StatefulWidget {
   const EventsFeature({
     super.key,
     required EventsHostSession session,
-    this.onSessionExpired,
+    required Uri this.baseUrl,
   }) : _session = session,
        onDevelopmentRoleSwitch = null;
 
   const EventsFeature.standalone({super.key, this.onDevelopmentRoleSwitch})
     : _session = null,
-      onSessionExpired = null;
+      baseUrl = null;
 
   final EventsHostSession? _session;
-  final VoidCallback? onSessionExpired;
+  final Uri? baseUrl;
   final Future<void> Function()? onDevelopmentRoleSwitch;
 
   @override
@@ -93,7 +97,6 @@ class _EventsFeatureState extends State<EventsFeature> {
   bool _loading = false;
   bool _ready = false;
   bool _expired = false;
-  bool _expiryReported = false;
   String? _error;
   int _attempt = 0;
 
@@ -101,37 +104,53 @@ class _EventsFeatureState extends State<EventsFeature> {
   void initState() {
     super.initState();
     AuthStore.sessionExpiryChanges.addListener(_onSessionExpired);
-    if (widget._session == null) {
+    final session = widget._session;
+    if (session == null) {
       _ready = AuthStore.isLoggedIn;
-    } else {
-      unawaited(_bootstrapHostSession());
+      return;
     }
+    _useBaseUrl();
+    AuthStore.useHost(session);
+    unawaited(_bootstrapHostSession());
   }
 
   @override
   void didUpdateWidget(covariant EventsFeature oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget._session?.accessToken != widget._session?.accessToken) {
-      _expiryReported = false;
-      unawaited(_bootstrapHostSession());
+    final session = widget._session;
+    if (session == null) return;
+    if (widget.baseUrl != oldWidget.baseUrl) _useBaseUrl();
+    if (oldWidget._session?.accountId == session.accountId) {
+      AuthStore.useHost(session);
+      return;
     }
+    unawaited(_bootstrapHostSession(switchAccount: true));
   }
 
   @override
   void dispose() {
     _attempt++;
     AuthStore.sessionExpiryChanges.removeListener(_onSessionExpired);
+    final session = widget._session;
+    if (session != null && identical(AuthStore.host, session)) {
+      AuthStore.useHost(null);
+      unawaited(RealtimeUpdates.instance.disconnect());
+    }
     super.dispose();
   }
 
-  Future<void> _bootstrapHostSession() async {
+  void _useBaseUrl() {
+    final url = widget.baseUrl.toString();
+    // api paths start with a slash, so a trailing one would double it
+    EventsApi.baseUrl = url.endsWith('/')
+        ? url.substring(0, url.length - 1)
+        : url;
+  }
+
+  Future<void> _bootstrapHostSession({bool switchAccount = false}) async {
     final session = widget._session;
     if (session == null) return;
     final attempt = ++_attempt;
-    if (session.accessToken.trim().isEmpty) {
-      _showExpired();
-      return;
-    }
     setState(() {
       _loading = true;
       _ready = false;
@@ -140,18 +159,19 @@ class _EventsFeatureState extends State<EventsFeature> {
     });
 
     try {
+      // clear needs the stores that init loads
       await initializeEventsFeature();
-      if (AuthStore.token != null && AuthStore.token != session.accessToken) {
+      if (switchAccount) {
         await AuthStore.clear();
+        if (!mounted || attempt != _attempt) return;
+        AuthStore.useHost(session);
       }
-      final profile = await bootstrapSession(session.accessToken);
+      final profile = await bootstrapSession();
       if (!mounted || attempt != _attempt) return;
-      await AuthStore.save(
-        token: session.accessToken,
+      await AuthStore.saveHost(
         role: profile.role,
         firstName: profile.firstName,
         userId: profile.userId,
-        persist: false,
       );
       if (!mounted || attempt != _attempt) return;
       setState(() => _ready = true);
@@ -186,10 +206,6 @@ class _EventsFeatureState extends State<EventsFeature> {
       _loading = false;
       _error = null;
     });
-    if (!_expiryReported) {
-      _expiryReported = true;
-      widget.onSessionExpired?.call();
-    }
   }
 
   @override
@@ -310,10 +326,10 @@ class _FeatureStartupScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const AppIcon(
+                  AppIcon(
                     AppIcons.event,
                     size: 48,
-                    color: AppColors.primary,
+                    color: AppColors.of(context).primary,
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   if (isLoading)
@@ -322,19 +338,20 @@ class _FeatureStartupScreen extends StatelessWidget {
                     Text(
                       'Session required',
                       textAlign: TextAlign.center,
-                      style: AppTextStyles.titleLarge,
+                      style: AppTextStyles.of(context).titleLarge,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
                       message ?? 'Starting Events…',
                       textAlign: TextAlign.center,
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textSecondary,
+                      style: AppTextStyles.of(context).bodyMedium.copyWith(
+                        color: AppColors.of(context).textSecondary,
                       ),
                     ),
                     if (actionText != null && onAction != null) ...[
                       const SizedBox(height: AppSpacing.lg),
                       AppPrimaryButton(
+                        width: double.infinity,
                         size: AppButtonSize.medium,
                         text: actionText!,
                         onPressed: onAction,
@@ -382,21 +399,23 @@ class _SessionRequiredScreen extends StatelessWidget {
                   Text(
                     'Session required',
                     textAlign: TextAlign.center,
-                    style: AppTextStyles.titleLarge,
+                    style: AppTextStyles.of(context).titleLarge,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     error ?? message,
                     textAlign: TextAlign.center,
-                    style: AppTextStyles.bodyMedium.copyWith(
+                    style: AppTextStyles.of(context).bodyMedium.copyWith(
                       color: error == null
-                          ? AppColors.textSecondary
-                          : AppColors.error,
+                          ? AppColors.of(context).textSecondary
+                          : AppColors.of(context).error,
                     ),
                   ),
                   if (canUseDevelopmentAccess) ...[
                     const SizedBox(height: AppSpacing.lg),
                     AppPrimaryButton(
+                      width: double.infinity,
+                      loadingHint: AppLocalizations.get('loading'),
                       size: AppButtonSize.medium,
                       text: 'Retry development sign-in',
                       isLoading: isLoading,

@@ -100,7 +100,7 @@ Event submission and moderation bot routers remain in the repository for histori
 | Database | PostgreSQL, async SQLAlchemy, Alembic |
 | Ephemeral state | Redis |
 | Mini App | Vanilla JavaScript and CSS |
-| Coordinator feature | Flutter with the local `app_ui` package |
+| Coordinator feature | Flutter with the NUmer `numer_ui` package |
 | Runtime | Docker Compose |
 
 ```text
@@ -108,7 +108,6 @@ events_bot/
   backend/         Python application and Alembic migrations
   frontend/        Telegram Mini App assets
   flutter_events/  Flutter feature and standalone development host
-  app_ui/          shared Flutter presentation package
   docs/            canonical product and infrastructure references
   docker/          development and production containers
   deploy/          deployment and health-check scripts
@@ -144,4 +143,3 @@ Detailed references:
 - [Infrastructure, deployment, and recovery](./docs/INFRASTRUCTURE.md)
 - [Flutter development and future host contract](./flutter_events/README.md)
 - [Repository rules](./AGENTS.md)
-- [Flutter UI package](./app_ui/README.md)

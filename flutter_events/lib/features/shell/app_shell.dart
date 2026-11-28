@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/auth_store.dart';
@@ -132,18 +132,15 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final destinations = _destinations;
     final currentIndex = _currentIndex.clamp(0, destinations.length - 1);
-    final isLight = Theme.of(context).brightness == Brightness.light;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       extendBody: false,
       body: _buildBody(),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: isLight ? AppColors.surface : AppColors.surfaceDark,
+          color: AppColors.of(context).surface,
           border: Border(
-            top: BorderSide(
-              color: isLight ? AppColors.borderGrey : AppColors.borderDark,
-            ),
+            top: BorderSide(color: AppColors.of(context).borderGrey),
           ),
         ),
         padding: EdgeInsets.only(
@@ -206,8 +203,8 @@ class _NavIconButton extends StatelessWidget {
             curve: Curves.easeOutCubic,
             builder: (context, progress, child) {
               final accent = Color.lerp(
-                AppColors.iconSecondary,
-                AppColors.primary,
+                AppColors.of(context).iconSecondary,
+                AppColors.of(context).primary,
                 progress,
               );
               return Column(
@@ -223,8 +220,8 @@ class _NavIconButton extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: Color.lerp(
-                        AppColors.transparent,
-                        AppColors.primaryLight,
+                        AppColors.of(context).transparent,
+                        AppColors.of(context).primaryLight,
                         progress,
                       ),
                       borderRadius: BorderRadius.circular(24),
@@ -236,7 +233,7 @@ class _NavIconButton extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.labelSmall.copyWith(
+                    style: AppTextStyles.of(context).labelSmall.copyWith(
                       color: accent,
                       fontWeight: FontWeight.lerp(
                         FontWeight.w500,

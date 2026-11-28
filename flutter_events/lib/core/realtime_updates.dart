@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'auth_store.dart';
 import 'constants.dart';
+import 'host_session.dart';
 
 class RealtimeUpdate {
   const RealtimeUpdate({required this.type, required this.data});
@@ -45,19 +46,24 @@ class RealtimeUpdates {
   }
 
   Future<void> _connect() async {
-    final token = AuthStore.token;
-    if (token == null || token.isEmpty || _closed) return;
+    if (_closed || !AuthStore.isLoggedIn || EventsApi.baseUrl.isEmpty) return;
+    final host = AuthStore.host;
     _connecting = true;
 
     try {
+      final token = host == null ? AuthStore.token! : await host.idToken();
       _client = HttpClient();
-      final uri = Uri.parse('$kBaseUrl/api/flutter/events/updates');
+      final uri = Uri.parse('${EventsApi.baseUrl}/api/flutter/events/updates');
       final request = await _client!.getUrl(uri);
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       final response = await request.close();
       if (response.statusCode == HttpStatus.unauthorized) {
         await response.drain<void>();
-        await AuthStore.expireIfCurrent(token);
+        if (host == null) {
+          await AuthStore.expireIfCurrent(token);
+          return;
+        }
+        await _onHostUnauthorized(host);
         return;
       }
       if (response.statusCode != HttpStatus.ok) {
@@ -96,6 +102,17 @@ class RealtimeUpdates {
     } finally {
       _connecting = false;
     }
+  }
+
+  Future<void> _onHostUnauthorized(EventsHostSession host) async {
+    if (AuthStore.host?.accountId != host.accountId) return;
+    final refreshed = await host.onSessionExpired();
+    if (AuthStore.host?.accountId != host.accountId) return;
+    if (refreshed) {
+      _scheduleReconnect();
+      return;
+    }
+    await AuthStore.expireHost();
   }
 
   void _scheduleReconnect() {

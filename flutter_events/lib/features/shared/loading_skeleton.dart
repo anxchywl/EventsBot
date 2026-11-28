@@ -1,4 +1,4 @@
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 
 class AppPanelSkeleton extends StatefulWidget {
@@ -83,7 +83,7 @@ class _SkeletonCard extends StatelessWidget {
             width: compact ? 36 : 44,
             height: compact ? 36 : 44,
             decoration: BoxDecoration(
-              color: AppColors.fieldBackground,
+              color: AppColors.of(context).fieldBackground,
               borderRadius: AppSpacing.borderRadiusMd,
             ),
           ),
@@ -127,7 +127,7 @@ class _SkeletonBar extends StatelessWidget {
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: AppColors.lightGrey,
+        color: AppColors.of(context).lightGrey,
         borderRadius: BorderRadius.circular(999),
       ),
     );

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:app_ui/app_ui.dart';
+import 'package:numer_ui/compat.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -221,8 +221,8 @@ class _CoordinatorDashboardScreenState
                   icon: Icon(
                     Icons.block_rounded,
                     color: _showRejected
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
+                        ? AppColors.of(context).primary
+                        : AppColors.of(context).textSecondary,
                   ),
                   onPressed: _toggleRejected,
                 ),
@@ -254,6 +254,7 @@ class _CoordinatorDashboardScreenState
                     Text(_error!, textAlign: TextAlign.center),
                     const SizedBox(height: AppSpacing.df),
                     AppSecondaryButton(
+                      width: double.infinity,
                       text: AppLocalizations.get('retry'),
                       onPressed: () => _refresh(force: true),
                     ),
@@ -283,9 +284,9 @@ class _CoordinatorDashboardScreenState
                   child: Text(
                     AppLocalizations.get('noRequestsUnderReview'),
                     textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyLarge?.copyWith(color: AppColors.grey),
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: AppColors.of(context).grey,
+                    ),
                   ),
                 ),
               ),
