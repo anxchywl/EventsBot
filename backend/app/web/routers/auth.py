@@ -6,10 +6,11 @@ import hmac
 import logging
 import re
 import secrets
+from collections.abc import Callable
 from datetime import datetime, timedelta, UTC  # timedelta used for code expiry
 
 from fastapi import APIRouter, Depends, HTTPException, status, Header
-from sqlalchemy import select, delete, update
+from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -17,30 +18,29 @@ from app.db.session import get_session
 from app.models.user import User
 from app.models.code import EmailVerificationCode
 from app.models.password_reset import PasswordResetCode
-from app.models.favorite import Favorite
-from app.models.reminder import Reminder
 from app.models.rating import Rating
 from app.models.comment import Comment
-from app.models.friend import FriendInvite, FriendRequest, Friendship, PrivacySettings
-from app.models.event import Event
-from app.models.club import Club
-from app.models.analytics import EventAnalytics
-from app.models.moderation import ModerationLog
-from app.models.chat import Chat
 from app.models.audit import AuditLog, UserActivityLog
-from app.services.email import send_verification_email, send_password_reset_email
+from app.services.account_join import JoinRefusal
+from app.services.email import (
+    send_account_exists_email,
+    send_password_reset_email,
+    send_verification_email,
+)
+from app.services.miniapp_accounts import leave_account, sign_in
 from app.services.security import (
     hash_password,
     verify_password,
     validate_password_format,
     validate_nickname_format,
 )
-from app.services.friends import canonical_pair, friend_ids
+from app.services.friends import friend_ids
 from app.web.realtime import publish_miniapp_event
 from app.web.auth import (
     MiniAppUser,
+    account_payload,
     create_session_token,
-    effective_web_role,
+    is_signed_in,
     require_current_miniapp_user,
     upsert_miniapp_user,
 )
@@ -64,6 +64,14 @@ logger = logging.getLogger("app.web.routers.auth")
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 _GENERIC_TOO_MANY_MSG = "Too many attempts. Try again later."
+_REFUSED_LOGIN = {
+    JoinRefusal.TWO_NUMER_ACCOUNTS: (
+        "This Telegram account and this email belong to different NUmer accounts. "
+        "Send /unlink to the bot and try again."
+    ),
+    JoinRefusal.TWO_PASSWORDS: "Log out of your current account first.",
+    JoinRefusal.ACCOUNT_CHANGED: "This account has just changed. Try again.",
+}
 
 
 # generate 6digit code
@@ -106,6 +114,36 @@ async def get_unique_nickname(session: AsyncSession, base: str) -> str:
     return f"{clean[:12]}{secrets.token_hex(4)}"
 
 
+async def _verified_owner(session: AsyncSession, email: str) -> User | None:
+    return await session.scalar(
+        select(User).where(User.email == email, User.is_verified == True)
+    )
+
+
+async def _is_email_taken(session: AsyncSession, email: str) -> bool:
+    return await _verified_owner(session, email) is not None
+
+
+async def _deliver(send: Callable[..., None], *args: object, **options: object) -> None:
+    try:
+        await asyncio.to_thread(send, *args, **options)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "Verification email could not be sent. Please try again.",
+        ) from exc
+
+
+# the owner of a taken email hears about their account, nobody gets the code
+async def _send_code(
+    email: str, code: str, is_taken: bool, language: str | None, theme: str | None
+) -> None:
+    if is_taken:
+        await _deliver(send_account_exists_email, email, language)
+    else:
+        await _deliver(send_verification_email, email, code, lang=language, theme=theme)
+
+
 # start email verification for a telegram user
 @router.post("/register", response_model=ActionResponse)
 async def register(
@@ -131,28 +169,25 @@ async def register(
     if pwd_err:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pwd_err)
 
-    # 3. check if email is already verified by another account
-    stmt = select(User).where(User.email == email, User.is_verified == True)
-    existing_verified = await session.execute(stmt)
-    if existing_verified.scalar_one_or_none():
-        # owasp: return generic success to prevent account enumeration
-        settings = get_settings()
-        return ActionResponse(
-            ok=True,
-            message=f"Verification code sent to {email}. Code expires in {settings.email_code_ttl_minutes} minutes.",
-        )
+    settings = get_settings()
+    answer = ActionResponse(
+        ok=True,
+        message=f"Verification code sent to {email}. Code expires in {settings.email_code_ttl_minutes} minutes.",
+    )
+    owner = await _verified_owner(session, email)
+    if owner is not None and owner.telegram_id == miniapp_user.id:
+        await _deliver(send_account_exists_email, email, x_language)
+        return answer
 
-    # get or create current user corresponding to this telegram id
+    # from here on a taken email takes the same path, so no answer gives it away
+    await leave_account(session, miniapp_user.id)
     user = await upsert_miniapp_user(session, miniapp_user)
-
-    # update unverified user registration details
     user.email = email
     user.password_hash = hash_password(payload.password)
     user.is_verified = False
 
     # 4. generate & send 6-digit code
     code = generate_6digit_code()
-    settings = get_settings()
     expires_at = datetime.now(UTC) + timedelta(minutes=settings.email_code_ttl_minutes)
 
     # invalidate older codes for this user
@@ -178,20 +213,8 @@ async def register(
     await session.commit()
 
     # wait for delivery so the api never reports a code that was not handed off
-    try:
-        await asyncio.to_thread(
-            send_verification_email, email, code, lang=x_language, theme=x_theme
-        )
-    except RuntimeError as exc:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY,
-            "Verification email could not be sent. Please try again.",
-        ) from exc
-
-    return ActionResponse(
-        ok=True,
-        message=f"Verification code sent to {email}. Code expires in {settings.email_code_ttl_minutes} minutes.",
-    )
+    await _send_code(email, code, owner is not None, x_language, x_theme)
+    return answer
 
 
 # complete email verification and refresh profile data
@@ -269,8 +292,16 @@ async def verify(
             detail="Invalid verification code.",
         )
 
+    # numer may have confirmed the address since the code was sent
+    if await _is_email_taken(session, email):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification code.",
+        )
+
     # verification successful
     user.is_verified = True
+    user.miniapp_logged_out_at = None
 
     # generate public nickname if not set
     if not user.nickname:
@@ -292,18 +323,7 @@ async def verify(
     # return updated session jwt token and user info
     return AuthResponse(
         token=create_session_token(miniapp_user),
-        user={
-            "id": user.telegram_id,
-            "username": user.username,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "email": user.email,
-            "nickname": user.nickname,
-            "is_verified": user.is_verified,
-            "role": effective_web_role(user, miniapp_user.id),
-            "is_blocked": user.is_blocked,
-            "blocked_reason": user.blocked_reason,
-        },
+        user=account_payload(user, miniapp_user.id),
     )
 
 
@@ -369,113 +389,12 @@ async def resend(
 
     await session.commit()
 
-    try:
-        await asyncio.to_thread(
-            send_verification_email, email, code, lang=x_language, theme=x_theme
-        )
-    except RuntimeError as exc:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY,
-            "Verification email could not be sent. Please try again.",
-        ) from exc
+    is_taken = await _is_email_taken(session, email)
+    await _send_code(email, code, is_taken, x_language, x_theme)
 
     return ActionResponse(
         ok=True, message=f"A new verification code has been sent to {email}."
     )
-
-
-# move guest social data onto the verified account
-async def merge_friend_records(
-    session: AsyncSession,
-    *,
-    guest_user_id: int,
-    verified_user_id: int,
-) -> None:
-    friendship_rows = list(
-        (
-            await session.execute(
-                select(Friendship).where(
-                    (Friendship.user_id == guest_user_id)
-                    | (Friendship.friend_user_id == guest_user_id)
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for row in friendship_rows:
-        other_id = row.friend_user_id if row.user_id == guest_user_id else row.user_id
-        if other_id == verified_user_id:
-            await session.delete(row)
-            continue
-        first_id, second_id = canonical_pair(verified_user_id, other_id)
-        duplicate = await session.scalar(
-            select(Friendship).where(
-                Friendship.id != row.id,
-                Friendship.user_id == first_id,
-                Friendship.friend_user_id == second_id,
-            )
-        )
-        if duplicate is not None:
-            await session.delete(row)
-        else:
-            row.user_id = first_id
-            row.friend_user_id = second_id
-
-    request_rows = list(
-        (
-            await session.execute(
-                select(FriendRequest).where(
-                    (FriendRequest.requester_id == guest_user_id)
-                    | (FriendRequest.recipient_id == guest_user_id)
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    for row in request_rows:
-        next_requester_id = (
-            verified_user_id if row.requester_id == guest_user_id else row.requester_id
-        )
-        next_recipient_id = (
-            verified_user_id if row.recipient_id == guest_user_id else row.recipient_id
-        )
-        if next_requester_id == next_recipient_id:
-            await session.delete(row)
-            continue
-        if row.status == "pending":
-            duplicate = await session.scalar(
-                select(FriendRequest).where(
-                    FriendRequest.id != row.id,
-                    FriendRequest.status == "pending",
-                    FriendRequest.requester_id == next_requester_id,
-                    FriendRequest.recipient_id == next_recipient_id,
-                )
-            )
-            if duplicate is not None:
-                await session.delete(row)
-                continue
-        row.requester_id = next_requester_id
-        row.recipient_id = next_recipient_id
-
-    await session.execute(
-        update(FriendInvite)
-        .where(FriendInvite.owner_id == guest_user_id)
-        .values(owner_id=verified_user_id)
-    )
-
-    verified_privacy = await session.scalar(
-        select(PrivacySettings).where(PrivacySettings.user_id == verified_user_id)
-    )
-    guest_privacy = await session.scalar(
-        select(PrivacySettings).where(PrivacySettings.user_id == guest_user_id)
-    )
-    if guest_privacy is not None:
-        if verified_privacy is None:
-            guest_privacy.user_id = verified_user_id
-        else:
-            await session.delete(guest_privacy)
 
 
 # link a verified email account to the current telegram user
@@ -515,158 +434,24 @@ async def login(
             detail="Your account has been blocked.",
         )
 
-    # 4. link verified email account to current telegram id
-    current_guest_user = await upsert_miniapp_user(session, miniapp_user)
-
-    if current_guest_user.id != verified_user.id:
-        # merge guest account details (favorites, reminders, ratings, comments) into the verified user
-
-        # 1. favorites: delete duplicates from guest first
-        existing_favs_stmt = select(Favorite.event_id).where(
-            Favorite.user_id == verified_user.id
-        )
-        existing_favs_res = await session.execute(existing_favs_stmt)
-        verified_fav_event_ids = set(existing_favs_res.scalars().all())
-        if verified_fav_event_ids:
-            await session.execute(
-                delete(Favorite).where(
-                    Favorite.user_id == current_guest_user.id,
-                    Favorite.event_id.in_(verified_fav_event_ids),
-                )
-            )
-        await session.execute(
-            update(Favorite)
-            .where(Favorite.user_id == current_guest_user.id)
-            .values(user_id=verified_user.id)
-        )
-
-        # 2. reminders: delete duplicates from guest first
-        existing_rems_stmt = select(Reminder.event_id, Reminder.offset_minutes).where(
-            Reminder.user_id == verified_user.id
-        )
-        existing_rems_res = await session.execute(existing_rems_stmt)
-        verified_rem_tuples = set(existing_rems_res.all())
-        for event_id, offset_minutes in verified_rem_tuples:
-            await session.execute(
-                delete(Reminder).where(
-                    Reminder.user_id == current_guest_user.id,
-                    Reminder.event_id == event_id,
-                    Reminder.offset_minutes == offset_minutes,
-                )
-            )
-        await session.execute(
-            update(Reminder)
-            .where(Reminder.user_id == current_guest_user.id)
-            .values(user_id=verified_user.id)
-        )
-
-        # 3. ratings: delete duplicates from guest first
-        existing_ratings_stmt = select(Rating.event_id).where(
-            Rating.user_id == verified_user.id
-        )
-        existing_ratings_res = await session.execute(existing_ratings_stmt)
-        verified_rating_event_ids = set(existing_ratings_res.scalars().all())
-        if verified_rating_event_ids:
-            await session.execute(
-                delete(Rating).where(
-                    Rating.user_id == current_guest_user.id,
-                    Rating.event_id.in_(verified_rating_event_ids),
-                )
-            )
-        await session.execute(
-            update(Rating)
-            .where(Rating.user_id == current_guest_user.id)
-            .values(user_id=verified_user.id)
-        )
-
-        # 4. comments: no unique constraints, safe to merge
-        await session.execute(
-            update(Comment)
-            .where(Comment.user_id == current_guest_user.id)
-            .values(user_id=verified_user.id)
-        )
-
-        # 5. events: merge created events and approvals
-        await session.execute(
-            update(Event)
-            .where(Event.creator_user_id == current_guest_user.id)
-            .values(creator_user_id=verified_user.id)
-        )
-        await session.execute(
-            update(Event)
-            .where(Event.approved_by_user_id == current_guest_user.id)
-            .values(approved_by_user_id=verified_user.id)
-        )
-
-        # 6. clubs: merge owned clubs
-        await session.execute(
-            update(Club)
-            .where(Club.owner_user_id == current_guest_user.id)
-            .values(owner_user_id=verified_user.id)
-        )
-
-        # 7. eventanalytics: merge interactions
-        await session.execute(
-            update(EventAnalytics)
-            .where(EventAnalytics.user_id == current_guest_user.id)
-            .values(user_id=verified_user.id)
-        )
-
-        # 8. moderationlog: merge logs
-        await session.execute(
-            update(ModerationLog)
-            .where(ModerationLog.actor_user_id == current_guest_user.id)
-            .values(actor_user_id=verified_user.id)
-        )
-
-        # 9. chats: merge created chats
-        await session.execute(
-            update(Chat)
-            .where(Chat.created_by_user_id == current_guest_user.id)
-            .values(created_by_user_id=verified_user.id)
-        )
-
-        await merge_friend_records(
-            session,
-            guest_user_id=current_guest_user.id,
-            verified_user_id=verified_user.id,
-        )
-
-        # delete the guest user record a to make room for changing telegram_id
-        await session.delete(current_guest_user)
-        await session.flush()
-
-        # update verified user's telegram id
-        verified_user.telegram_id = miniapp_user.id
-
-        # sync current metadata
-        verified_user.username = miniapp_user.username
-        verified_user.first_name = miniapp_user.first_name
-        verified_user.last_name = miniapp_user.last_name
-        verified_user.language_code = miniapp_user.language_code
-        verified_user.is_bot = miniapp_user.is_bot
+    refusal = await sign_in(
+        session, account_id=verified_user.id, telegram_id=miniapp_user.id
+    )
+    if refusal is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, _REFUSED_LOGIN[refusal])
+    user = await upsert_miniapp_user(session, miniapp_user)
+    # a password set through a reset code comes without a nickname
+    if not user.nickname:
+        user.nickname = await get_unique_nickname(session, email.split("@")[0])
 
     session.add(
-        UserActivityLog(
-            user_id=verified_user.id, action="login", metadata_json={"email": email}
-        )
+        UserActivityLog(user_id=user.id, action="login", metadata_json={"email": email})
     )
     await session.commit()
 
     return AuthResponse(
         token=create_session_token(miniapp_user),
-        user={
-            "id": verified_user.telegram_id,
-            "username": verified_user.username,
-            "first_name": verified_user.first_name,
-            "last_name": verified_user.last_name,
-            "email": verified_user.email,
-            "nickname": verified_user.nickname,
-            "is_verified": verified_user.is_verified,
-            "role": effective_web_role(verified_user, miniapp_user.id),
-            "is_blocked": verified_user.is_blocked,
-            "blocked_reason": verified_user.blocked_reason,
-        },
+        user=account_payload(user, miniapp_user.id),
     )
 
 
@@ -677,7 +462,7 @@ async def get_profile(
     session: AsyncSession = Depends(get_session),
 ) -> ProfileResponse:
     user = await upsert_miniapp_user(session, miniapp_user)
-    if not user.is_verified:
+    if not is_signed_in(user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Verification required to view profile.",
@@ -760,7 +545,7 @@ async def update_nickname(
     await check_rate_limit(
         f"rate:user:{miniapp_user.id}:nickname", 5, 3600, _GENERIC_TOO_MANY_MSG
     )
-    if not user.is_verified:
+    if not is_signed_in(user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Verification required."
         )
@@ -795,7 +580,7 @@ async def update_nickname(
     return ActionResponse(ok=True, message="Nickname updated successfully.")
 
 
-# unlink the web session from telegram identity
+# end the mini app login, the telegram id stays so reminders keep coming
 @router.post("/profile/logout", response_model=ActionResponse)
 async def logout(
     miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
@@ -804,9 +589,8 @@ async def logout(
     stmt = select(User).where(User.telegram_id == miniapp_user.id)
     result = await session.execute(stmt)
     user = result.scalar_one_or_none()
-    if user and user.is_verified:
-        # unlink by setting telegram_id to negative value (since it is not null and unique)
-        user.telegram_id = -user.telegram_id
+    if user and is_signed_in(user):
+        user.miniapp_logged_out_at = datetime.now(UTC)
         await session.commit()
     return ActionResponse(ok=True, message="Successfully logged out.")
 
@@ -1114,7 +898,7 @@ async def forgot_password_reset(
     db_code.used_at = now_utc
 
     # invalidate active miniapp sessions after password reset
-    user.telegram_id = -abs(user.telegram_id)
+    user.miniapp_logged_out_at = now_utc
 
     session.add(
         AuditLog(
