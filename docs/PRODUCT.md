@@ -14,7 +14,7 @@ Event submission and moderation bot routers exist in the source tree but are not
 
 The Flutter feature uses NUmer's Firebase account in the host. For a new identity, the bridge can attach a verified NU email to exactly one verified local account if that account has no identity from the same issuer. The Flutter role comes from the NUmer token on each request.
 
-A NUmer user can also link the Telegram account they already use with the bot. NUmer opens a one-time bot link that works for 10 minutes. The bot shows the masked NUmer email when available and links only after the user presses Link. Afterwards the events and requests made in Telegram belong to the linked account in NUmer. Its favorites remain available in the Mini App. Linking never moves an administrator role, and a NUmer account that already has its own events, favorites, reminders, reviews or friends here is never merged; the bot says so and nothing changes. There is no unlink. Linking is optional: without it a student still browses events and submits requests in NUmer.
+A NUmer user can also link the Telegram account they already use with the bot. NUmer opens a one-time bot link that works for 10 minutes. The bot asks one question: it shows the name and masked email of the NUmer account, warns to continue only if the person opened the link themselves, and says how many NUmer events will be joined. After Link, both sides are one account with the same events, favorites, reminders, reviews and friends. Where both had a favorite, reminder or review for one event, the Telegram one stays. A block on either side stays and administrator roles never move. The bot refuses when either side is already linked elsewhere, or when both have their own email and password. The person can unlink with `/unlink`, with the button in the bot or in NUmer: everything stays with the Telegram account and NUmer starts empty. Linking is optional: without it a student still browses events and submits requests in NUmer.
 
 Deleting a NUmer-only account removes its sign-in, favorites, reminders, reviews, friends, privacy settings and unpublished submissions. Previously published events, including archived events and events cancelled after approval, keep their organizer name and move to “Removed user”. For a linked Telegram or password account, deletion removes only the NUmer identity. See the [deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion).
 
@@ -27,7 +27,9 @@ Deleting a NUmer-only account removes its sign-in, favorites, reminders, reviews
 - NUmer users can read Events with any valid Firebase token. Event writes, cover uploads and Telegram linking require a verified email in the current token.
 - Regular users can mutate only their own event drafts, reviews, friendships, reminders, favorites, and profile settings.
 - Administrator access is determined on the server. Client-provided role values are never authoritative.
-- Logout revokes the current session. Password reset revokes existing sessions for the account.
+- Logout ends the Mini App login, and a password reset does the same for the account. Reminders and notices keep arriving in Telegram.
+- Logging in joins what the Telegram account had before with the email account. After a logout, logging in to another account or registering a new one leaves the old account whole; its reminders stop until its next login.
+- Registering with an email that already has an account gives the usual answer, and the owner gets an email that says so and how to set a password.
 
 Verification and reset codes are single-use, expire after their configured TTL, and are bound to their intended account. Resending a verification code must not redirect a code to a different address. Authentication delivery failures must be visible to the requesting client; production email must use configured SMTP rather than console delivery.
 
