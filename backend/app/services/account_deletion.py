@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from numer_identity import AccountEvent
 from sqlalchemy import and_, delete, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -15,11 +17,17 @@ from app.services.event_sync import (
     capture_event_snapshot,
     enqueue_event_sync,
 )
-from app.services.telegram_account_links import advisory_lock
+from app.services.account_join import lock_identity
 
 REMOVED_USER_TELEGRAM_ID = -(2**62)
 ACCOUNT_DELETED = "account.deleted"
 FIREBASE_ISSUER_PREFIX = "https://securetoken.google.com/"
+
+
+@dataclass(frozen=True)
+class FormerLink:
+    telegram_id: int
+    language_code: str | None
 
 
 class RemovedUserMissing(RuntimeError):
@@ -83,8 +91,10 @@ async def _delete_submissions(session: AsyncSession, user_id: int) -> None:
         )
 
 
-async def _delete_account(session: AsyncSession, issuer: str, subject: str) -> None:
-    await advisory_lock(session, f"firebase:{issuer}:{subject}")
+async def _delete_account(
+    session: AsyncSession, issuer: str, subject: str
+) -> FormerLink | None:
+    await lock_identity(session, issuer, subject)
     identity = await session.scalar(
         select(UserIdentity).where(
             UserIdentity.provider_issuer == issuer,
@@ -92,13 +102,15 @@ async def _delete_account(session: AsyncSession, issuer: str, subject: str) -> N
         )
     )
     if identity is None:
-        return
+        return None
     user = await session.get(User, identity.user_id)
     if user is None or not _provisioned_by_bridge(user):
         await session.execute(
             delete(UserIdentity).where(UserIdentity.id == identity.id)
         )
-        return
+        if user is None or user.telegram_id <= 0:
+            return None
+        return FormerLink(user.telegram_id, user.language_code)
     removed_id = await _removed_user_id(session)
     await _delete_submissions(session, user.id)
     await session.execute(
@@ -107,6 +119,7 @@ async def _delete_account(session: AsyncSession, issuer: str, subject: str) -> N
         .values(creator_user_id=removed_id)
     )
     await session.execute(delete(User).where(User.id == user.id))
+    return None
 
 
 async def _record_processed(session: AsyncSession, event_id: str) -> None:
@@ -120,15 +133,18 @@ async def _record_processed(session: AsyncSession, event_id: str) -> None:
 
 async def apply_account_deletion(
     session: AsyncSession, *, event_id: str, issuer: str, subject: str
-) -> None:
-    await _delete_account(session, issuer, subject)
+) -> FormerLink | None:
+    former = await _delete_account(session, issuer, subject)
     await _record_processed(session, event_id)
+    return former
 
 
-async def handle_account_event(session: AsyncSession, event: AccountEvent) -> None:
+async def handle_account_event(
+    session: AsyncSession, event: AccountEvent
+) -> FormerLink | None:
     if event.type == ACCOUNT_DELETED:
-        await apply_account_deletion(
+        return await apply_account_deletion(
             session, event_id=event.id, issuer=event.issuer, subject=event.subject
         )
-    else:
-        await _record_processed(session, event.id)
+    await _record_processed(session, event.id)
+    return None
