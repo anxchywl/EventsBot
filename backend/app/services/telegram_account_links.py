@@ -1,42 +1,35 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import delete, exists, func, or_, select, update
+from aiogram.types import User as TelegramUser
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account_event import ProcessedAccountEvent
-from app.models.audit import AuditLog
-from app.models.chat import Chat
-from app.models.club import Club
-from app.models.comment import Comment
 from app.models.event import Event
-from app.models.favorite import Favorite
-from app.models.friend import FriendInvite, FriendRequest, Friendship
 from app.models.identity import UserIdentity
-from app.models.moderation import ModerationLog
-from app.models.rating import Rating
-from app.models.reminder import Reminder
 from app.models.user import User
+from app.services.account_join import (
+    JoinRefusal,
+    join_accounts,
+    join_refusal,
+    lock_identity,
+    lock_telegram,
+    lock_users,
+)
+from app.services.events import DELETED_EVENT_MARKER
+from app.services.users import upsert_user_from_telegram
 
 LINK_TTL_SECONDS = 600
 LINK_KEY_PREFIX = "telegram_link:"
-
-# attribution columns that would be nulled when the absorbed user is deleted
-HISTORY_COLUMNS = (
-    Event.approved_by_user_id,
-    ModerationLog.actor_user_id,
-    Comment.deleted_by_user_id,
-    Rating.deleted_by_user_id,
-    AuditLog.actor_user_id,
-    User.blocked_by_admin_id,
-    Club.owner_user_id,
-    Chat.created_by_user_id,
-)
+NAME_MAX_LENGTH = 64
 
 
 @dataclass(frozen=True)
@@ -44,20 +37,28 @@ class LinkPayload:
     issuer: str
     subject: str
     email: str | None
+    name: str | None = None
 
 
 class LinkOutcome(StrEnum):
     LINKED = "linked"
     ALREADY_LINKED = "already_linked"
-    TAKEN = "taken"
-    CONTENT_CONFLICT = "content_conflict"
+    TELEGRAM_TAKEN = "telegram_taken"
+    NUMER_TAKEN = "numer_taken"
+    TWO_PASSWORDS = "two_passwords"  # nosec B105
     ACCOUNT_DELETED = "account_deleted"
 
 
-async def advisory_lock(session: AsyncSession, key: str) -> None:
-    await session.execute(
-        select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0)))
-    )
+class UnlinkOutcome(StrEnum):
+    UNLINKED = "unlinked"
+    NOT_LINKED = "not_linked"
+    BLOCKED = "blocked"
+
+
+@dataclass(frozen=True)
+class LinkPreview:
+    obstacle: LinkOutcome | None
+    joined_events: int = 0
 
 
 def _link_key(code: str) -> str:
@@ -76,17 +77,41 @@ def _parse_payload(raw: Any) -> LinkPayload | None:
     issuer = data.get("issuer")
     subject = data.get("subject")
     email = data.get("email")
+    name = data.get("name")
     if not isinstance(issuer, str) or not isinstance(subject, str):
         return None
     if email is not None and not isinstance(email, str):
         return None
-    return LinkPayload(issuer=issuer, subject=subject, email=email)
+    return LinkPayload(
+        issuer=issuer,
+        subject=subject,
+        email=email,
+        name=name if isinstance(name, str) else None,
+    )
+
+
+# the name is free text of whoever made the link, telegram would turn an address into a link
+def plain_name(name: str | None) -> str | None:
+    words = re.sub(r"[^\w\s'’-]", "", name or "").split()
+    return " ".join(words)[:NAME_MAX_LENGTH].strip() or None
 
 
 async def create_link_code(
-    redis: Any, *, issuer: str, subject: str, email: str | None
+    redis: Any,
+    *,
+    issuer: str,
+    subject: str,
+    email: str | None,
+    name: str | None = None,
 ) -> str:
-    value = json.dumps({"issuer": issuer, "subject": subject, "email": email})
+    value = json.dumps(
+        {
+            "issuer": issuer,
+            "subject": subject,
+            "email": email,
+            "name": plain_name(name),
+        }
+    )
     for _ in range(2):
         code = secrets.token_urlsafe(16)
         if await redis.set(_link_key(code), value, ex=LINK_TTL_SECONDS, nx=True):
@@ -111,60 +136,21 @@ def mask_email(email: str | None) -> str | None:
     return f"{local[0]}***@{domain}"
 
 
-async def has_content(session: AsyncSession, user_id: int) -> bool:
-    checks = (
-        exists().where(Event.creator_user_id == user_id),
-        exists().where(Favorite.user_id == user_id),
-        exists().where(Reminder.user_id == user_id),
-        exists().where(Rating.user_id == user_id),
-        exists().where(Comment.user_id == user_id),
-        exists().where(
-            or_(Friendship.user_id == user_id, Friendship.friend_user_id == user_id)
-        ),
-        exists().where(
-            or_(
-                FriendRequest.requester_id == user_id,
-                FriendRequest.recipient_id == user_id,
-            )
-        ),
-        exists().where(FriendInvite.owner_id == user_id),
-    )
-    return bool(await session.scalar(select(or_(*checks))))
-
-
 async def _identity_of(
-    session: AsyncSession, payload: LinkPayload
+    session: AsyncSession, issuer: str, subject: str
 ) -> UserIdentity | None:
     return await session.scalar(
-        select(UserIdentity).where(
-            UserIdentity.provider_issuer == payload.issuer,
-            UserIdentity.provider_subject == payload.subject,
-        )
-    )
-
-
-async def _has_issuer(session: AsyncSession, user_id: int, issuer: str) -> bool:
-    found = await session.scalar(
-        select(UserIdentity.id).where(
-            UserIdentity.user_id == user_id,
+        select(UserIdentity)
+        .where(
             UserIdentity.provider_issuer == issuer,
+            UserIdentity.provider_subject == subject,
         )
+        .execution_options(populate_existing=True)
     )
-    return found is not None
 
 
-async def _can_absorb(session: AsyncSession, holder: User) -> bool:
-    # a password account is a native login, not a throwaway firebase provision
-    if holder.password_hash is not None:
-        return False
-    return not await has_content(session, holder.id)
-
-
-async def _move_history(session: AsyncSession, from_id: int, to_id: int) -> None:
-    for column in HISTORY_COLUMNS:
-        await session.execute(
-            update(column.class_).where(column == from_id).values({column.key: to_id})
-        )
+async def _user_of_telegram(session: AsyncSession, telegram_id: int) -> User | None:
+    return await session.scalar(select(User).where(User.telegram_id == telegram_id))
 
 
 async def is_account_deleted(session: AsyncSession, subject: str) -> bool:
@@ -177,35 +163,132 @@ async def is_account_deleted(session: AsyncSession, subject: str) -> bool:
     return found is not None
 
 
-async def attach_identity(
-    session: AsyncSession, *, telegram_user: User, payload: LinkPayload
-) -> LinkOutcome:
-    await advisory_lock(session, f"firebase:{payload.issuer}:{payload.subject}")
-    await advisory_lock(session, f"telegram-link:{telegram_user.id}")
+async def _has_issuer(session: AsyncSession, user_id: int, issuer: str) -> bool:
+    found = await session.scalar(
+        select(UserIdentity.id)
+        .where(
+            UserIdentity.user_id == user_id,
+            UserIdentity.provider_issuer == issuer,
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+async def _obstacle(
+    session: AsyncSession,
+    payload: LinkPayload,
+    user: User | None,
+    holder: User | None,
+) -> LinkOutcome | None:
     if await is_account_deleted(session, payload.subject):
         return LinkOutcome.ACCOUNT_DELETED
-    identity = await _identity_of(session, payload)
-    if identity is not None and identity.user_id == telegram_user.id:
+    if user is not None and holder is not None and user.id == holder.id:
         return LinkOutcome.ALREADY_LINKED
-    if await _has_issuer(session, telegram_user.id, payload.issuer):
-        return LinkOutcome.TAKEN
-    if identity is None:
-        session.add(
-            UserIdentity(
-                user_id=telegram_user.id,
-                provider_issuer=payload.issuer,
-                provider_subject=payload.subject,
-            )
-        )
-        await session.flush()
-        return LinkOutcome.LINKED
-    holder = await session.get(User, identity.user_id)
     if holder is not None and holder.telegram_id > 0:
-        return LinkOutcome.TAKEN
-    if holder is None or not await _can_absorb(session, holder):
-        return LinkOutcome.CONTENT_CONFLICT
-    identity.user_id = telegram_user.id
+        return LinkOutcome.NUMER_TAKEN
+    if user is None:
+        return None
+    if await _has_issuer(session, user.id, payload.issuer):
+        return LinkOutcome.TELEGRAM_TAKEN
+    if holder is None:
+        return None
+    return _outcome_of(await join_refusal(session, user, holder))
+
+
+def _outcome_of(refusal: JoinRefusal | None) -> LinkOutcome | None:
+    if refusal is None:
+        return None
+    if refusal is JoinRefusal.TWO_NUMER_ACCOUNTS:
+        return LinkOutcome.TELEGRAM_TAKEN
+    return LinkOutcome.TWO_PASSWORDS
+
+
+async def _count_events(session: AsyncSession, user_id: int) -> int:
+    count = await session.scalar(
+        select(func.count())
+        .select_from(Event)
+        .where(
+            Event.creator_user_id == user_id,
+            Event.parent_event_id.is_(None),
+            or_(
+                Event.moderation_note.is_(None),
+                Event.moderation_note != DELETED_EVENT_MARKER,
+            ),
+        )
+    )
+    return int(count or 0)
+
+
+# what the question in the bot says, the answer checks everything again under locks
+async def preview_link(
+    session: AsyncSession, *, payload: LinkPayload, telegram_id: int
+) -> LinkPreview:
+    user = await _user_of_telegram(session, telegram_id)
+    identity = await _identity_of(session, payload.issuer, payload.subject)
+    holder = await session.get(User, identity.user_id) if identity else None
+    obstacle = await _obstacle(session, payload, user, holder)
+    if obstacle is not None or holder is None:
+        return LinkPreview(obstacle)
+    return LinkPreview(None, await _count_events(session, holder.id))
+
+
+async def link_telegram(
+    session: AsyncSession, *, payload: LinkPayload, telegram_user: TelegramUser
+) -> LinkOutcome:
+    await lock_identity(session, payload.issuer, payload.subject)
+    await lock_telegram(session, telegram_user.id)
+    identity = await _identity_of(session, payload.issuer, payload.subject)
+    known = await _user_of_telegram(session, telegram_user.id)
+    holder_id = identity.user_id if identity else None
+    users = await lock_users(session, (holder_id, known.id if known else None))
+    user = await upsert_user_from_telegram(session, telegram_user)
+    holder = users[holder_id] if holder_id is not None else None
+    obstacle = await _obstacle(session, payload, user, holder)
+    if obstacle is not None:
+        return obstacle
+    if holder is not None:
+        refusal = await join_accounts(session, survivor=user, absorbed=holder)
+        return _outcome_of(refusal) or LinkOutcome.LINKED
+    session.add(
+        UserIdentity(
+            user_id=user.id,
+            provider_issuer=payload.issuer,
+            provider_subject=payload.subject,
+        )
+    )
+    user.numer_unlinked_at = None
     await session.flush()
-    await _move_history(session, holder.id, telegram_user.id)
-    await session.execute(delete(User).where(User.id == holder.id))
     return LinkOutcome.LINKED
+
+
+async def linked_identity(
+    session: AsyncSession, telegram_id: int
+) -> UserIdentity | None:
+    return await session.scalar(
+        select(UserIdentity)
+        .join(User, User.id == UserIdentity.user_id)
+        .where(User.telegram_id == telegram_id)
+        .order_by(UserIdentity.id)
+        .limit(1)
+    )
+
+
+# the events stay with the telegram account, numer makes a new user on its next request
+async def unlink_telegram(
+    session: AsyncSession, *, issuer: str, subject: str, telegram_id: int
+) -> UnlinkOutcome:
+    await lock_identity(session, issuer, subject)
+    identity = await _identity_of(session, issuer, subject)
+    if identity is None:
+        return UnlinkOutcome.NOT_LINKED
+    user = (await lock_users(session, (identity.user_id,)))[identity.user_id]
+    if user.telegram_id != telegram_id:
+        return UnlinkOutcome.NOT_LINKED
+    # a new numer user would leave the block behind
+    if user.is_blocked:
+        return UnlinkOutcome.BLOCKED
+    await session.delete(identity)
+    user.numer_unlinked_at = datetime.now(UTC)
+    await session.flush()
+    return UnlinkOutcome.UNLINKED

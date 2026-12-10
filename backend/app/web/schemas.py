@@ -423,6 +423,10 @@ class TelegramLinkResponse(BaseModel):
     expires_in: int
 
 
+class TelegramLinkState(BaseModel):
+    telegram_linked: bool
+
+
 class FlutterCategoryItem(BaseModel):
     id: int
     name: str
