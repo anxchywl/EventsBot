@@ -20,7 +20,7 @@ from app.models.reminder import Reminder
 from app.models.user import User
 from app.services.event_cards import build_event_page_keyboard
 from app.services.going import CANCELLED, MOVED
-from app.services.review import REVIEW, is_waiting, send_review_card
+from app.services.review import REVIEW, find_moderator, is_waiting, send_review_card
 from app.services.reminders import event_start, get_due_reminders
 from app.services.telegram_delivery import (
     call_with_telegram_backoff,
@@ -127,7 +127,8 @@ async def deliver_notice(
 ) -> None:
     event, user = notice.event, notice.user
     if notice.kind == REVIEW:
-        if not is_waiting(event) or user.telegram_id <= 0:
+        moderator = await find_moderator(session, user.telegram_id)
+        if not is_waiting(event) or moderator is None:
             await session.delete(notice)
             return
         outcome = await _deliver(

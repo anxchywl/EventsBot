@@ -9,7 +9,12 @@ from app.config import get_settings
 from app.db.redis import get_redis
 from app.db.session import get_session
 from app.models.user import User
-from app.services.telegram_account_links import LINK_TTL_SECONDS, create_link_code
+from app.services.telegram_account_links import (
+    LINK_TTL_SECONDS,
+    UnlinkOutcome,
+    create_link_code,
+    unlink_telegram,
+)
 from app.web.firebase_bridge import verified_email
 from app.web.flutter_auth import (
     create_flutter_token,
@@ -23,6 +28,7 @@ from app.web.schemas import (
     FlutterRegisterRequest,
     FlutterSessionResponse,
     TelegramLinkResponse,
+    TelegramLinkState,
 )
 from app.web.telegram import get_bot_username
 
@@ -85,11 +91,33 @@ async def create_telegram_link(
         issuer=claims.issuer,
         subject=claims.uid,
         email=verified_email(claims),
+        name=claims.name,
     )
     return TelegramLinkResponse(
         url=f"https://t.me/{bot_username}?start=link_{code}",
         expires_in=LINK_TTL_SECONDS,
     )
+
+
+@router.delete("/telegram-link", response_model=TelegramLinkState)
+async def delete_telegram_link(
+    user: User = Depends(require_flutter_user),
+    session: AsyncSession = Depends(get_session),
+) -> TelegramLinkState:
+    claims = getattr(user, "firebase_claims", None)
+    if claims is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Firebase session required")
+    if user.telegram_id > 0:
+        outcome = await unlink_telegram(
+            session,
+            issuer=claims.issuer,
+            subject=claims.uid,
+            telegram_id=user.telegram_id,
+        )
+        if outcome is UnlinkOutcome.BLOCKED:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Account suspended")
+        await session.commit()
+    return TelegramLinkState(telegram_linked=False)
 
 
 @router.post(

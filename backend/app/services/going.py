@@ -155,7 +155,11 @@ async def choose_reminders(session: AsyncSession, user: User, channel: str) -> N
             Reminder.user_id == user.id, Reminder.reminder_type == GOING_REMINDER
         )
     )
-    if channel != FROM_TELEGRAM:
+    await remind_of_going(session, user)
+
+
+async def remind_of_going(session: AsyncSession, user: User) -> None:
+    if user.reminders_from != FROM_TELEGRAM:
         return
     for event in await going_events(session, user):
         await _remind(session, event, [user.id])

@@ -1,9 +1,11 @@
+import html
 import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
 
 from app.config import get_settings
+from app.localization import t, telegram_language
 
 logger = logging.getLogger("app.services.email")
 
@@ -36,6 +38,37 @@ TEMPLATES = {
         "best_regards": "Құрметпен,<br>NU Events командасы",
     },
 }
+
+
+# hand a finished message to the configured smtp server
+def _send_message(msg: EmailMessage) -> None:
+    settings = get_settings()
+    port = settings.email_port or 587
+    use_ssl = port == 465
+    ctx = ssl.create_default_context()
+
+    if use_ssl:
+        with smtplib.SMTP_SSL(
+            settings.email_host, port, timeout=10, context=ctx
+        ) as smtp:
+            if settings.email_username and settings.email_password:
+                smtp.login(
+                    settings.email_username,
+                    settings.email_password.get_secret_value(),
+                )
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP(settings.email_host, port, timeout=10) as smtp:
+            smtp.ehlo()
+            if port == 587:
+                smtp.starttls(context=ctx)
+                smtp.ehlo()
+            if settings.email_username and settings.email_password:
+                smtp.login(
+                    settings.email_username,
+                    settings.email_password.get_secret_value(),
+                )
+            smtp.send_message(msg)
 
 
 # send localized verification emails for account signup
@@ -235,32 +268,7 @@ def send_verification_email(
         msg["From"] = settings.email_from or f"{subject} <noreply@nu.edu.kz>"
         msg["To"] = email
 
-        port = settings.email_port or 587
-        use_ssl = port == 465
-        ctx = ssl.create_default_context()
-
-        if use_ssl:
-            with smtplib.SMTP_SSL(
-                settings.email_host, port, timeout=10, context=ctx
-            ) as smtp:
-                if settings.email_username and settings.email_password:
-                    smtp.login(
-                        settings.email_username,
-                        settings.email_password.get_secret_value(),
-                    )
-                smtp.send_message(msg)
-        else:
-            with smtplib.SMTP(settings.email_host, port, timeout=10) as smtp:
-                smtp.ehlo()
-                if port == 587:
-                    smtp.starttls(context=ctx)
-                    smtp.ehlo()
-                if settings.email_username and settings.email_password:
-                    smtp.login(
-                        settings.email_username,
-                        settings.email_password.get_secret_value(),
-                    )
-                smtp.send_message(msg)
+        _send_message(msg)
         logger.info("Successfully sent verification email")
     except Exception as exc:
         logger.error("Failed to send verification email (%s)", type(exc).__name__)
@@ -440,35 +448,41 @@ def send_password_reset_email(email: str, code: str, lang: str = "en") -> None:
         msg["From"] = settings.email_from or f"NU Events <noreply@nu.edu.kz>"
         msg["To"] = email
 
-        port = settings.email_port or 587
-        use_ssl = port == 465
-        ctx = ssl.create_default_context()
-
-        if use_ssl:
-            with smtplib.SMTP_SSL(
-                settings.email_host, port, timeout=10, context=ctx
-            ) as smtp:
-                if settings.email_username and settings.email_password:
-                    smtp.login(
-                        settings.email_username,
-                        settings.email_password.get_secret_value(),
-                    )
-                smtp.send_message(msg)
-        else:
-            with smtplib.SMTP(settings.email_host, port, timeout=10) as smtp:
-                smtp.ehlo()
-                if port == 587:
-                    smtp.starttls(context=ctx)
-                    smtp.ehlo()
-                if settings.email_username and settings.email_password:
-                    smtp.login(
-                        settings.email_username,
-                        settings.email_password.get_secret_value(),
-                    )
-                smtp.send_message(msg)
+        _send_message(msg)
         logger.info("Successfully sent password reset email")
     except Exception as exc:
         logger.error("Failed to send password reset email (%s)", type(exc).__name__)
         raise RuntimeError(
             "Failed to send password reset email due to SMTP error"
+        ) from None
+
+
+# tell the owner of an address that somebody tried to register it again
+def send_account_exists_email(email: str, lang: str | None = "en") -> None:
+    settings = get_settings()
+    language = telegram_language(lang)
+    subject = t("email.exists.subject", language)
+    paragraphs = [
+        t(f"email.exists.{part}", language) for part in ("intro", "password", "ignore")
+    ]
+    if settings.email_host == "console":
+        logger.info("LOCAL DEV ACCOUNT EXISTS EMAIL (%s)", language)
+        return
+    if not settings.email_host:
+        raise RuntimeError("EMAIL_HOST must be set to send account emails")
+
+    msg = EmailMessage()
+    msg.set_content("\n\n".join(paragraphs))
+    msg.add_alternative(
+        "".join(f"<p>{html.escape(text)}</p>" for text in paragraphs), subtype="html"
+    )
+    msg["Subject"] = subject
+    msg["From"] = settings.email_from or "NU Events <noreply@nu.edu.kz>"
+    msg["To"] = email
+    try:
+        _send_message(msg)
+    except (OSError, smtplib.SMTPException) as exc:
+        logger.error("Failed to send account exists email (%s)", type(exc).__name__)
+        raise RuntimeError(
+            "Failed to send account exists email due to SMTP error"
         ) from None

@@ -53,6 +53,31 @@ def test_smtp_logs_omit_recipient_and_provider_error(send, caplog, mock_settings
     assert address not in caplog.text
 
 
+@pytest.mark.parametrize("language,catalog", [("ru", "ru"), ("kk", "kz"), (None, "en")])
+def test_account_exists_email_is_localized_and_not_logged(
+    language, catalog, caplog, mock_settings
+):
+    address = "student@example.edu"
+    smtp_settings = mock_settings.model_copy(update={"email_host": "smtp.example.edu"})
+    with (
+        patch.object(mail, "get_settings", return_value=smtp_settings),
+        patch.object(mail.smtplib, "SMTP") as smtp_client,
+        caplog.at_level("INFO", logger=mail.logger.name),
+    ):
+        smtp = smtp_client.return_value.__enter__.return_value
+        mail.send_account_exists_email(address, language)
+        message = smtp.send_message.call_args.args[0]
+        smtp.send_message.side_effect = SMTPRecipientsRefused({address: (550, address)})
+        with pytest.raises(RuntimeError, match="SMTP error"):
+            mail.send_account_exists_email(address, language)
+
+    assert message["To"] == address
+    assert message["Subject"] == mail.t("email.exists.subject", catalog)
+    body = message.get_body(("plain",)).get_content()
+    assert mail.t("email.exists.password", catalog) in body
+    assert address not in caplog.text
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("action", ["Archive", "Restore"])
 async def test_admin_event_action_rechecks_admin_with_stale_state(

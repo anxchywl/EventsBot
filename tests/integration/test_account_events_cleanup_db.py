@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+from aiogram.types import User as TelegramUser
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -27,7 +28,7 @@ from app.services.account_deletion import REMOVED_USER_TELEGRAM_ID
 from app.services.telegram_account_links import (
     LinkOutcome,
     LinkPayload,
-    attach_identity,
+    link_telegram,
 )
 from app.web.main import web_app
 
@@ -230,13 +231,15 @@ async def test_failure_after_moving_events_answers_500_and_commits_nothing(deliv
 @pytest.mark.anyio
 async def test_link_code_for_a_deleted_account_attaches_nothing(db_session, make_user):
     async with db_session() as session:
-        telegram_user = await make_user(session, telegram_id=92001)
+        await make_user(session, telegram_id=92001)
         session.add(ProcessedAccountEvent(id="deleted_uid-dead"))
         await session.flush()
         payload = LinkPayload(issuer=ISSUER, subject="uid-dead", email=None)
 
-        outcome = await attach_identity(
-            session, telegram_user=telegram_user, payload=payload
+        outcome = await link_telegram(
+            session,
+            payload=payload,
+            telegram_user=TelegramUser(id=92001, is_bot=False, first_name="A"),
         )
 
         assert outcome == LinkOutcome.ACCOUNT_DELETED

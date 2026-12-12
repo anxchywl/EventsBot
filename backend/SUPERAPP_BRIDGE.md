@@ -52,7 +52,8 @@ Inside a transaction advisory lock on `firebase:<issuer>:<uid>`:
    address and look for the user with that address and `is_verified` true. The
    new identity is attached to that user only when exactly one exists and it has
    no identity for this issuer yet. This is how a student who verified the same
-   university address through the Telegram flow keeps one account;
+   university address through the Telegram flow keeps one account. A user who was
+   unlinked (`numer_unlinked_at`) is skipped, so an unlink is not undone here;
 3. otherwise create a new user with a negative `telegram_id`, `first_name` from
    the token name, `is_verified` true only for a verified university address,
    and the email stored only when no other user owns it, plus its identity row.
@@ -88,35 +89,66 @@ already use with the bot, so their Telegram events and requests show in NUmer.
 1. `POST /api/flutter/auth/telegram-link` (Firebase sessions only; a native
    token gets 403, a user already on a Telegram account 409, and 503 when the
    bot username is unknown) stores a code at `telegram_link:<code>` in Redis
-   for 600 seconds, holding the token's issuer, uid and verified email, and
+   for 600 seconds, holding the token's issuer, uid, verified email and name, and
    returns `{"url": "https://t.me/<bot>?start=link_<code>", "expires_in": 600}`.
-2. The bot (`app/handlers/telegram_link.py`, private chats) reads the code and
-   asks "Link this Telegram account to the NUmer account a***@nu.edu.kz?" with
-   Link and Cancel buttons. Cancel deletes the code.
-3. Link deletes the code (`GETDEL`, so a code works once) and, under the same
-   `firebase:<issuer>:<uid>` advisory lock as user resolution, answers one of:
-   - `linked`: the identity row is added for the Telegram user, or moved to it
-     from an empty Firebase-provisioned user, which is then deleted. Its
-     moderation history (approvals, moderation and audit log actors, comment
-     and rating deletions, user blocks) and any owned clubs or registered chats
-     move to the Telegram user first, in the same transaction;
+2. The bot (`app/handlers/telegram_link.py`, private chats) reads the code. When
+   it already knows a reason to refuse, it says so. Otherwise it asks one
+   question with Link and Cancel: the name and masked email of the NUmer account,
+   a warning to continue only if the person opened the link themselves, what is
+   shared afterwards, and how many NUmer events will be joined. Cancel deletes
+   the code.
+3. Link deletes the code (`GETDEL`, so a code works once), checks again under
+   locks and answers one of:
+   - `linked`: the identity row is added for the Telegram user, or the NUmer user
+     is joined into them ([Joining](#joining-two-users)). The message says how to
+     undo it and has an Unlink button;
    - `already_linked`: the identity already points at this Telegram user;
-   - `taken`: this Telegram user already has a NUmer identity, or the NUmer
-     identity belongs to another Telegram account;
+   - `telegram_taken`: this Telegram user already has another NUmer identity;
+   - `numer_taken`: the NUmer identity belongs to another Telegram account;
+   - `two_passwords`: both users have a confirmed email and password;
    - `account_deleted`: NUmer already deleted this account (see
-     [Account deletion](#account-deletion)); nothing is linked;
-   - `content_conflict`: the identity belongs to a Firebase-provisioned user
-     with events, favorites, reminders, ratings, comments, friendships, friend
-     requests or friend invites, or with a password. Nothing is merged and
-     both users stay as they were.
+     [Account deletion](#account-deletion)); nothing is linked.
 
-Linking never reads or writes `users.role`, `is_verified` or `email` of either
-user, so a Telegram administrator is not an admin on Flutter routes without
-the claim. `users.superapp_user_id` is left untouched. There is no unlink.
+Texts are in `backend/locales` and follow the person's Telegram language. The
+name is cut to letters, digits, spaces, apostrophes and hyphens, because it is
+free text of whoever made the link.
+
+A Telegram administrator is not an admin on Flutter routes without the claim.
+`users.superapp_user_id` is left untouched.
 
 Accepted risk: the code is a bearer secret. Whoever opens the link within 10
-minutes can attach their own Telegram account to that NUmer identity; the
-confirmation only shows the masked email.
+minutes can attach their own Telegram account to that NUmer identity. The
+question names the account and warns, and either side can unlink.
+
+### Joining two users
+
+`join_accounts` (`app/services/account_join.py`) is the only place that joins two
+users. The bot link and the Mini App login both use it, in one transaction:
+
+- every row that points at the absorbed user moves to the one that stays. A test
+  compares the list with the foreign keys of the models;
+- one row per event stays for favorites, reminders and reviews (a rating and a
+  comment are one review), and the Telegram side wins;
+- the reminder choice of the Telegram side and the moderator lease stay;
+- a block on either side stays. Roles are never joined. A privacy switch stays
+  on only when both sides had it on;
+- a confirmed email and password move when only the absorbed user has them. The
+  email of a NUmer user without a password is not copied;
+- it refuses when both users have a NUmer identity, or both have a confirmed
+  email and password.
+
+Locks are always taken in this order: the NUmer identity, the Telegram id, then
+the user rows by id.
+
+### Unlinking
+
+`/unlink` or the button in the bot, each with one confirmation, or
+`DELETE /api/flutter/auth/telegram-link` from the app. The endpoint needs a
+Firebase session (403 otherwise), answers `{"telegram_linked": false}` and can be
+repeated. The identity row is deleted, everything stays with the user who has the
+Telegram id, and the next NUmer request makes a new empty user. A blocked account
+cannot be unlinked (403), because a new user would leave the block behind. A
+button names one link, so an old message cannot undo a newer one.
 
 ## Account deletion
 
@@ -142,7 +174,9 @@ through `user_identities`
   approvals, clubs and chats;
 - any other user (a Telegram account, including one logged out of the Mini App,
   or an email and password account the identity was attached to): only that
-  identity row is deleted. The account and everything made with it stay.
+  identity row is deleted. The account and everything made with it stay. If it
+  has a Telegram account, the bot tells the person after the commit, and a
+  message that fails changes nothing. The offline restore sends none.
 
 The removed user is one row the `20261128_0001` migration adds: `telegram_id =
 -(2**62)`, `first_name = 'Removed user'`, blocked, unverified, role `user`. Code
@@ -160,10 +194,11 @@ still considers it valid. The check runs before identity resolution, including
 attachment by verified university email. A previously issued Telegram link
 code returns `account_deleted`.
 
-A Telegram user logged out of the Mini App has `telegram_id` set to minus
-their Telegram id. If that Telegram id equals their local `users.id` and they
-have no password, the deletion takes them for a provisioned user and deletes
-them. Telegram ids are far larger than local ids, so this is not expected.
+Logging out of the Mini App or resetting the password sets
+`miniapp_logged_out_at` and keeps `telegram_id`, so reminders still arrive.
+Older versions made `telegram_id` negative. The `20261228_0001` migration repairs
+those users, except where another user already has the Telegram id: that pair is
+left and is joined at the next login.
 
 ## Settings
 
@@ -184,7 +219,8 @@ bridge is enabled without one, or without `ACCOUNT_EVENTS_SECRET` outside
 
 - back up the database;
 - apply the migrations that add `user_identities` (`20261127_0001`) and the
-  account events table with the removed user (`20261128_0001`);
+  account events table with the removed user (`20261128_0001`), and
+  `20261228_0001`, which adds the logout and unlink times;
 - set `FIREBASE_AUTH_ENABLED=true`, `FIREBASE_PROJECT_ID` and
   `ACCOUNT_EVENTS_SECRET` (the value NUmer holds for the `events` module) on
   both the bot and web services, keep `FLUTTER_NATIVE_AUTH_ENABLED` false, and redeploy;

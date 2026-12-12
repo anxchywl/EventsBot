@@ -456,7 +456,7 @@ async def revoke_active_invites_for_pair(
 async def event_friends_going(
     session: AsyncSession, user: User | None, event_id: int
 ) -> list[dict]:
-    if user is None:
+    if user is None or user.is_logged_out:
         return []
     ids = await friend_ids(session, user.id)
     if not ids:
@@ -498,7 +498,7 @@ async def event_friends_going(
 async def bulk_event_friends_going(
     session: AsyncSession, user: User | None, event_ids: list[int]
 ) -> dict[int, list[dict]]:
-    if user is None or not event_ids:
+    if user is None or user.is_logged_out or not event_ids:
         return {event_id: [] for event_id in event_ids}
     ids = await friend_ids(session, user.id)
     if not ids:

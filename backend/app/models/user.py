@@ -86,6 +86,13 @@ class User(TimestampMixin, Base):
         Boolean, default=False, server_default="false"
     )
     nickname: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    miniapp_logged_out_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # without it the next numer request would link the account again by email
+    numer_unlinked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # admin and moderation fields
     role: Mapped[str] = mapped_column(
@@ -153,3 +160,12 @@ class User(TimestampMixin, Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+
+    @property
+    def is_logged_out(self) -> bool:
+        return self.miniapp_logged_out_at is not None
+
+    @property
+    def has_password(self) -> bool:
+        # a password set before the email is confirmed is not a way in yet
+        return self.is_verified and self.password_hash is not None

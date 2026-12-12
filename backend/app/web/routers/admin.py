@@ -461,7 +461,12 @@ async def list_users(
             last_name=u.last_name,
             email=u.email,
             nickname=u.nickname,
-            role=effective_web_role(u, abs(u.telegram_id)),
+            # the stored role counts here even while the user is logged out
+            role=(
+                "admin"
+                if u.role == "admin"
+                else effective_web_role(u, abs(u.telegram_id))
+            ),
             has_nu_account=bool(u.email),
             is_verified=u.is_verified,
             is_blocked=u.is_blocked,

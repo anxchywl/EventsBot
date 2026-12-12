@@ -367,7 +367,9 @@ class TelegramLinkEndpointTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def _bridged(self, telegram_id=-3, email="aruzhan@nu.edu.kz"):
-        claims = valid_claims(PROJECT_ID, "firebase-uid-1", time.time(), email=email)
+        claims = valid_claims(
+            PROJECT_ID, "firebase-uid-1", time.time(), email=email, name="Aruzhan"
+        )
         verified = _run(
             FirebaseVerifier(
                 project_id=PROJECT_ID,
@@ -419,6 +421,7 @@ class TelegramLinkEndpointTest(unittest.TestCase):
                 "issuer": f"https://securetoken.google.com/{PROJECT_ID}",
                 "subject": "firebase-uid-1",
                 "email": "aruzhan@nu.edu.kz",
+                "name": "Aruzhan",
             },
         )
         self.assertEqual(self.redis.set.await_args.kwargs, {"ex": 600, "nx": True})

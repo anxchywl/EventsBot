@@ -140,6 +140,7 @@ async def event_detail(
     verified_comments = [c for c in comments if c.user.is_verified]
 
     # merge one user rating and comment into one review row
+    viewer_id = user.id if user is not None and not user.is_logged_out else None
     can_delete_all = False
     if user is not None and effective_web_role(user, abs(user.telegram_id)) == "admin":
         can_delete_all = True
@@ -154,7 +155,7 @@ async def event_detail(
             "content": None,
             "score": r.score,
             "created_at": r.created_at.isoformat(),
-            "is_own": user is not None and r.user_id == user.id,
+            "is_own": r.user_id == viewer_id,
             "can_delete": can_delete_all,
             "user_id": r.user_id if can_delete_all else None,
         }
@@ -171,7 +172,7 @@ async def event_detail(
                 "content": c.content,
                 "score": None,
                 "created_at": c.created_at.isoformat(),
-                "is_own": user is not None and c.user_id == user.id,
+                "is_own": c.user_id == viewer_id,
                 "can_delete": can_delete_all,
                 "user_id": c.user_id if can_delete_all else None,
             }

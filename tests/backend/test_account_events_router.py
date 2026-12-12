@@ -15,7 +15,8 @@ from numer_identity import AccountEvent  # noqa: E402
 
 from app.config import Settings, get_settings  # noqa: E402
 from app.db.session import get_session  # noqa: E402
-from app.services.account_deletion import handle_account_event  # noqa: E402
+from app.localization import t  # noqa: E402
+from app.services.account_deletion import FormerLink, handle_account_event  # noqa: E402
 from app.web.main import web_app  # noqa: E402
 from app.web.routers import account_events  # noqa: E402
 
@@ -148,7 +149,9 @@ async def test_new_event_is_handled_and_committed(override):
     body = _body()
     with (
         patch.object(account_events, "is_processed", AsyncMock(return_value=False)),
-        patch.object(account_events, "handle_account_event", AsyncMock()) as handle,
+        patch.object(
+            account_events, "handle_account_event", AsyncMock(return_value=None)
+        ) as handle,
     ):
         response = await _post(body, _signature(body, int(time.time())))
     assert response.status_code == 204
@@ -156,6 +159,37 @@ async def test_new_event_is_handled_and_committed(override):
     assert (event.id, event.subject) == ("deleted_uid-1", "uid-1")
     assert handle.await_args.args[0] is session
     session.commit.assert_awaited_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", [None, OSError("no network")])
+async def test_former_telegram_account_is_told_after_the_commit(override, error):
+    session = AsyncMock()
+    override(_settings(), session)
+    body = _body()
+    bot = AsyncMock()
+
+    async def send(*args, **kwargs):
+        session.commit.assert_awaited_once()
+        if error is not None:
+            raise error
+
+    bot.send_message.side_effect = send
+    former = FormerLink(telegram_id=4242, language_code="ru")
+    with (
+        patch.object(account_events, "is_processed", AsyncMock(return_value=False)),
+        patch.object(
+            account_events, "handle_account_event", AsyncMock(return_value=former)
+        ),
+        patch.object(account_events, "get_web_bot", return_value=bot),
+    ):
+        response = await _post(body, _signature(body, int(time.time())))
+    assert response.status_code == 204
+    bot.send_message.assert_awaited_once()
+    assert bot.send_message.await_args.args == (
+        4242,
+        t("unlink.account_deleted", "ru"),
+    )
 
 
 @pytest.mark.anyio

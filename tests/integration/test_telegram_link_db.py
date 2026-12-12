@@ -1,5 +1,4 @@
 import time
-from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -15,15 +14,11 @@ from numer_identity.testing import (
 from sqlalchemy import func, select
 
 from app.handlers import telegram_link
-from app.models.comment import Comment
-from app.models.favorite import Favorite
+from app.localization import t
 from app.models.enums import EventStatus
 from app.models.event import Event
-from app.models.friend import FriendInvite, FriendRequest, Friendship
 from app.models.identity import UserIdentity
 from app.models.moderation import ModerationLog
-from app.models.rating import Rating
-from app.models.reminder import Reminder
 from app.models.user import User
 from app.services.events import update_event_status
 from app.services.telegram_account_links import create_link_code
@@ -140,7 +135,7 @@ async def test_link_attaches_a_numer_user_without_events_row(db_session, redis):
         telegram_user = await session.scalar(
             select(User).where(User.telegram_id == 81001)
         )
-        assert text == "Linked. Your events now show in NUmer."
+        assert text == t("link.linked", "en")
         assert await _identity_owner(session, "uid-fresh") == telegram_user.id
         assert telegram_user.email is None
         assert telegram_user.role == "user"
@@ -161,7 +156,7 @@ async def test_link_moves_identity_of_an_empty_provisioned_user(
 
         text = await _confirm(session, code, 81002)
 
-        assert text == "Linked. Your events now show in NUmer."
+        assert text == t("link.linked", "en")
         assert await _identity_owner(session, "uid-move") == telegram_user.id
         session.expire_all()
         assert await session.get(User, provisioned_id) is None
@@ -187,7 +182,7 @@ async def test_absorbed_moderator_keeps_their_moderation_history(
 
         text = await _confirm(session, await _code(redis, "uid-moderator"), 81021)
 
-        assert text == "Linked. Your events now show in NUmer."
+        assert text == t("link.linked", "en")
         session.expire_all()
         assert await session.get(User, moderator_id) is None
         approved_by = await session.scalar(
@@ -213,14 +208,12 @@ async def test_replayed_code_is_expired_and_changes_nothing(
         first = await make_user(session, telegram_id=81003)
         await make_user(session, telegram_id=81004)
         code = await _code(redis, "uid-replay")
-        assert await _confirm(session, code, 81003) == (
-            "Linked. Your events now show in NUmer."
-        )
+        assert await _confirm(session, code, 81003) == (t("link.linked", "en"))
         users_before = await _user_count(session)
 
         text = await _confirm(session, code, 81004)
 
-        assert text == "This link has expired. Open NUmer and try again."
+        assert text == t("link.expired", "en")
         assert await _identity_owner(session, "uid-replay") == first.id
         assert await _user_count(session) == users_before
 
@@ -234,7 +227,7 @@ async def test_expired_code_is_expired(db_session, redis):
 
         text = await _confirm(session, code, 81005)
 
-        assert text == "This link has expired. Open NUmer and try again."
+        assert text == t("link.expired", "en")
         assert await _identity_owner(session, "uid-expired") is None
         assert await _user_count(session) == users_before
 
@@ -249,9 +242,7 @@ async def test_telegram_account_linked_to_another_numer_account_is_taken(
 
         text = await _confirm(session, await _code(redis, "uid-second"), 81006)
 
-        assert text == (
-            "This Telegram account is already linked to another NUmer account."
-        )
+        assert text == t("link.telegram_taken", "en")
         assert await _identity_owner(session, "uid-first") == telegram_user.id
         assert await _identity_owner(session, "uid-second") is None
 
@@ -267,9 +258,7 @@ async def test_numer_account_held_by_another_telegram_account_is_taken(
 
         text = await _confirm(session, await _code(redis, "uid-held"), 81008)
 
-        assert text == (
-            "This Telegram account is already linked to another NUmer account."
-        )
+        assert text == t("link.numer_taken", "en")
         assert await _identity_owner(session, "uid-held") == holder.id
 
 
@@ -283,95 +272,7 @@ async def test_second_confirm_by_the_same_account_is_already_linked(
 
         text = await _confirm(session, await _code(redis, "uid-again"), 81009)
 
-        assert text == "This Telegram account is already linked to this NUmer account."
-
-
-SOON = datetime.now(UTC) + timedelta(days=1)
-CONTENT_ROWS = {
-    "favorite": lambda h, low, high, e: Favorite(user_id=h.id, event_id=e.id),
-    "reminder": lambda h, low, high, e: Reminder(
-        user_id=h.id,
-        event_id=e.id,
-        remind_at=SOON,
-        offset_minutes=60,
-        reminder_type="before",
-    ),
-    "rating": lambda h, low, high, e: Rating(user_id=h.id, event_id=e.id, score=5),
-    "comment": lambda h, low, high, e: Comment(
-        user_id=h.id, event_id=e.id, content="x"
-    ),
-    "friendship_user": lambda h, low, high, e: Friendship(
-        user_id=h.id, friend_user_id=high.id
-    ),
-    "friendship_friend": lambda h, low, high, e: Friendship(
-        user_id=low.id, friend_user_id=h.id
-    ),
-    "friend_request_requester": lambda h, low, high, e: FriendRequest(
-        requester_id=h.id, recipient_id=low.id, expires_at=SOON
-    ),
-    "friend_request_recipient": lambda h, low, high, e: FriendRequest(
-        requester_id=low.id, recipient_id=h.id, expires_at=SOON
-    ),
-    "friend_invite": lambda h, low, high, e: FriendInvite(
-        owner_id=h.id, token_hash="f" * 64, expires_at=SOON
-    ),
-}
-
-
-@pytest.mark.anyio
-@pytest.mark.parametrize("kind", ["event", *CONTENT_ROWS])
-async def test_provisioned_user_with_content_is_never_merged(
-    db_session, make_user, make_category, make_event, redis, kind
-):
-    async with db_session() as session:
-        low = await make_user(session, telegram_id=81010)
-        telegram_user = await make_user(session, telegram_id=81011)
-        holder = await _provision(session, f"uid-content-{kind}")
-        holder_id = holder.id
-        high = await make_user(session, telegram_id=81012)
-        category = await make_category(session)
-        creator = holder if kind == "event" else low
-        event = await make_event(session, creator, category)
-        if kind != "event":
-            session.add(CONTENT_ROWS[kind](holder, low, high, event))
-        await session.flush()
-        users_before = await _user_count(session)
-
-        text = await _confirm(session, await _code(redis, f"uid-content-{kind}"), 81011)
-
-        assert text == (
-            "This NUmer account already has its own events, favourites or comments "
-            "here, so it was not linked. Your Telegram account is unchanged."
-        )
-        assert await _identity_owner(session, f"uid-content-{kind}") == holder_id
-        assert await _user_count(session) == users_before
-        telegram_user_id = telegram_user.id
-        session.expire_all()
-        assert (await session.get(User, holder_id)).telegram_id == -holder_id
-        stored = await session.get(User, telegram_user_id)
-        assert stored.telegram_id == 81011
-        assert (
-            await session.scalar(
-                select(func.count())
-                .select_from(UserIdentity)
-                .where(UserIdentity.user_id == telegram_user_id)
-            )
-            == 0
-        )
-
-
-@pytest.mark.anyio
-async def test_password_account_is_never_absorbed(db_session, make_user, redis):
-    async with db_session() as session:
-        await make_user(session, telegram_id=81013)
-        holder = await _provision(session, "uid-password")
-        holder.password_hash = "hash"
-        await session.flush()
-
-        text = await _confirm(session, await _code(redis, "uid-password"), 81013)
-
-        assert text.startswith("This NUmer account already has its own events")
-        assert await _identity_owner(session, "uid-password") == holder.id
+        assert text == t("link.already_linked", "en")
 
 
 @pytest.mark.anyio

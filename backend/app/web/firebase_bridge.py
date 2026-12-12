@@ -18,7 +18,8 @@ from app.config import Settings, get_settings
 from app.models.account_event import ProcessedAccountEvent
 from app.models.identity import UserIdentity
 from app.models.user import User
-from app.services.telegram_account_links import advisory_lock, is_account_deleted
+from app.services.account_join import advisory_lock, lock_identity
+from app.services.telegram_account_links import is_account_deleted
 
 NAME_MAX_LENGTH = 255
 EMAIL_MAX_LENGTH = 255
@@ -101,11 +102,14 @@ async def _attach_by_email(
             select(User)
             .where(func.lower(User.email) == email, User.is_verified.is_(True))
             .limit(2)
+            .with_for_update()
         )
     ).all()
     if len(owners) != 1:
         return None
     owner = owners[0]
+    if owner.numer_unlinked_at is not None:
+        return None
     linked = await session.scalar(
         select(UserIdentity.id).where(
             UserIdentity.user_id == owner.id,
@@ -182,7 +186,7 @@ async def resolve_firebase_user(
 async def _provision_user(
     session: AsyncSession, claims: FirebaseClaims, settings: Settings
 ) -> User:
-    await advisory_lock(session, f"firebase:{claims.issuer}:{claims.uid}")
+    await lock_identity(session, claims.issuer, claims.uid)
     if await is_account_deleted(session, claims.uid):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid session")
     user = await _find_by_identity(session, claims)

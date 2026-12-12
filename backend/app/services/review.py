@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,7 +48,7 @@ def remember_moderator(user: User, is_moderator: bool) -> bool:
 
 def moderates() -> ColumnElement[bool]:
     return or_(
-        User.role == "admin",
+        and_(User.role == "admin", User.miniapp_logged_out_at.is_(None)),
         User.moderates_until > datetime.now(UTC),
         User.telegram_id.in_(get_settings().admin_ids),
     )

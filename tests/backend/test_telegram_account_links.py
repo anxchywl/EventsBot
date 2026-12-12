@@ -12,12 +12,16 @@ os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret-at-least-32-bytes")
 
 from app.handlers import telegram_link  # noqa: E402
+from app.localization import t  # noqa: E402
 from app.services.telegram_account_links import (  # noqa: E402
     LINK_TTL_SECONDS,
+    LinkOutcome,
     LinkPayload,
+    LinkPreview,
     create_link_code,
     mask_email,
     peek_link,
+    plain_name,
     take_link,
 )
 
@@ -52,8 +56,10 @@ class FakeRedis:
         self.store.pop(key, None)
 
 
-def _create(redis, email="student@nu.edu.kz"):
-    return _run(create_link_code(redis, issuer=ISSUER, subject="uid-1", email=email))
+def _create(redis, email="student@nu.edu.kz", name=None):
+    return _run(
+        create_link_code(redis, issuer=ISSUER, subject="uid-1", email=email, name=name)
+    )
 
 
 class LinkCodeTest(unittest.TestCase):
@@ -123,27 +129,46 @@ class MaskEmailTest(unittest.TestCase):
         self.assertIsNone(mask_email("no-at-sign"))
 
 
+class PlainNameTest(unittest.TestCase):
+    def test_keeps_names_and_drops_what_telegram_would_link(self):
+        self.assertEqual(plain_name("  Aruzhan  O'Neil-Ким "), "Aruzhan O'Neil-Ким")
+        self.assertEqual(plain_name("see t.me/evil @evil <b>"), "see tmeevil evil b")
+        self.assertIsNone(plain_name("<<>>"))
+        self.assertIsNone(plain_name(None))
+        self.assertEqual(len(plain_name("a" * 300)), 64)
+
+
 class BotStartTest(unittest.TestCase):
     def setUp(self):
         self.redis = FakeRedis()
-        patcher = patch.object(telegram_link, "get_redis", return_value=self.redis)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.message = SimpleNamespace(answer=AsyncMock())
+        self.preview = AsyncMock(return_value=LinkPreview(None))
+        for patcher in (
+            patch.object(telegram_link, "get_redis", return_value=self.redis),
+            patch.object(telegram_link, "preview_link", self.preview),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
-    def _start(self, args):
-        _run(telegram_link.handle_link_start(self.message, SimpleNamespace(args=args)))
-
-    def test_valid_code_asks_for_confirmation_with_masked_email(self):
-        code = _create(self.redis, email="aruzhan@nu.edu.kz")
-        self._start(f"link_{code}")
-
-        text = self.message.answer.await_args.args[0]
-        markup = self.message.answer.await_args.kwargs["reply_markup"]
-        self.assertEqual(
-            text, "Link this Telegram account to the NUmer account a***@nu.edu.kz?"
+    def _start(self, args, language="en"):
+        message = SimpleNamespace(
+            answer=AsyncMock(), from_user=SimpleNamespace(id=5, language_code=language)
         )
-        buttons = markup.inline_keyboard[0]
+        command = SimpleNamespace(args=args)
+        _run(telegram_link.handle_link_start(message, command, object()))
+        message.answer.assert_awaited_once()
+        return message.answer.await_args
+
+    def test_one_question_names_the_account_and_warns(self):
+        code = _create(self.redis, email="aruzhan@nu.edu.kz", name="Aruzhan")
+        answer = self._start(f"link_{code}")
+
+        text = answer.args[0]
+        self.assertIn("NUmer account Aruzhan, a***@nu.edu.kz?", text)
+        self.assertIn("Only continue if you opened this link yourself in NUmer.", text)
+        self.assertIn(t("link.shared", "en"), text)
+        self.assertNotIn("will be joined", text)
+        self.assertNotIn("aruzhan@", text)
+        buttons = answer.kwargs["reply_markup"].inline_keyboard[0]
         self.assertEqual([b.text for b in buttons], ["Link", "Cancel"])
         self.assertEqual(
             [b.callback_data for b in buttons],
@@ -151,17 +176,36 @@ class BotStartTest(unittest.TestCase):
         )
         self.assertIn(f"telegram_link:{code}", self.redis.store)
 
+    def test_question_counts_the_events_that_will_be_joined(self):
+        self.preview.return_value = LinkPreview(None, 3)
+        text = self._start(f"link_{_create(self.redis)}").args[0]
+        self.assertIn("joined with the ones here: 3.", text)
+
     def test_code_without_email_names_your_account(self):
-        code = _create(self.redis, email=None)
-        self._start(f"link_{code}")
-        self.assertEqual(
-            self.message.answer.await_args.args[0],
-            "Link this Telegram account to your NUmer account?",
+        text = self._start(f"link_{_create(self.redis, email=None)}").args[0]
+        self.assertTrue(
+            text.startswith("Link this Telegram account to your NUmer account?")
         )
 
+    def test_a_known_refusal_is_told_without_a_question(self):
+        self.preview.return_value = LinkPreview(LinkOutcome.TELEGRAM_TAKEN)
+        answer = self._start(f"link_{_create(self.redis)}")
+        self.assertEqual(answer.args[0], t("link.telegram_taken", "en"))
+        self.assertNotIn("reply_markup", answer.kwargs)
+
     def test_unknown_code_is_expired(self):
-        self._start("link_missing")
-        self.message.answer.assert_awaited_once_with(telegram_link.EXPIRED_TEXT)
+        self.assertEqual(self._start("link_missing").args[0], t("link.expired", "en"))
+
+    def test_texts_follow_the_telegram_language(self):
+        for code, language in (("ru", "ru"), ("kk", "kz"), ("de", "en")):
+            self.assertEqual(
+                self._start("link_missing", code).args[0], t("link.expired", language)
+            )
+
+    def test_every_outcome_has_a_text(self):
+        for outcome in LinkOutcome:
+            key = f"link.{outcome.value}"
+            self.assertNotEqual(t(key, "en"), key)
 
 
 class BotChoiceTest(unittest.TestCase):
@@ -174,7 +218,8 @@ class BotChoiceTest(unittest.TestCase):
     def _callback(self, data):
         return SimpleNamespace(
             data=data,
-            from_user=SimpleNamespace(id=555),
+            from_user=SimpleNamespace(id=555, language_code="en"),
+            bot=SimpleNamespace(send_message=AsyncMock()),
             message=SimpleNamespace(edit_text=AsyncMock()),
             answer=AsyncMock(),
         )
@@ -185,7 +230,9 @@ class BotChoiceTest(unittest.TestCase):
 
         _run(telegram_link.handle_link_choice(callback, object()))
 
-        callback.message.edit_text.assert_awaited_once_with("Not linked.")
+        callback.message.edit_text.assert_awaited_once_with(
+            "Not linked.", reply_markup=None
+        )
         callback.answer.assert_awaited_once()
         self.assertNotIn(f"telegram_link:{code}", self.redis.store)
 
@@ -195,7 +242,9 @@ class BotChoiceTest(unittest.TestCase):
 
         _run(telegram_link.handle_link_choice(callback, session))
 
-        callback.message.edit_text.assert_awaited_once_with(telegram_link.EXPIRED_TEXT)
+        callback.message.edit_text.assert_awaited_once_with(
+            t("link.expired", "en"), reply_markup=None
+        )
         callback.answer.assert_awaited_once()
         session.commit.assert_not_awaited()
 
@@ -209,7 +258,7 @@ class BotChoiceTest(unittest.TestCase):
         callback.answer.assert_awaited_once()
         self.assertNotIn(f"telegram_link:{code}", self.redis.store)
 
-    def test_inaccessible_message_is_not_edited(self):
+    def test_answer_to_an_inaccessible_message_is_sent_anew(self):
         code = _create(self.redis)
         callback = self._callback(f"tglink:n:{code}")
         callback.message = InaccessibleMessage(
@@ -218,6 +267,9 @@ class BotChoiceTest(unittest.TestCase):
 
         _run(telegram_link.handle_link_choice(callback, object()))
 
+        callback.bot.send_message.assert_awaited_once_with(
+            555, "Not linked.", reply_markup=None
+        )
         callback.answer.assert_awaited_once()
         self.assertNotIn(f"telegram_link:{code}", self.redis.store)
 
@@ -225,14 +277,7 @@ class BotChoiceTest(unittest.TestCase):
         code = _create(self.redis)
         callback = self._callback(f"tglink:y:{code}")
         session = SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock())
-        with (
-            patch.object(
-                telegram_link, "upsert_user_from_telegram", AsyncMock(return_value=1)
-            ),
-            patch.object(
-                telegram_link, "attach_identity", AsyncMock(side_effect=error)
-            ),
-        ):
+        with patch.object(telegram_link, "link_telegram", AsyncMock(side_effect=error)):
             _run(telegram_link.handle_link_choice(callback, session))
         return callback, session
 
@@ -242,7 +287,9 @@ class BotChoiceTest(unittest.TestCase):
 
         session.rollback.assert_awaited_once()
         session.commit.assert_not_awaited()
-        callback.message.edit_text.assert_awaited_once_with(telegram_link.FAILED_TEXT)
+        callback.message.edit_text.assert_awaited_once_with(
+            t("link.failed", "en"), reply_markup=None
+        )
         callback.answer.assert_awaited_once()
 
     def test_other_errors_are_not_swallowed(self):

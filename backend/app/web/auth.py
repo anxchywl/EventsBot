@@ -338,13 +338,35 @@ def effective_web_role(user: User, telegram_id: int) -> str:
         except (TypeError, ValueError):
             continue
     try:
-        # negative telegram_id signals a de-linked account — must not match positive admin ids
         normalized_telegram_id = int(telegram_id)
     except (TypeError, ValueError):
         normalized_telegram_id = 0
-    if normalized_telegram_id in admin_ids or user.role == "admin":
+    if normalized_telegram_id in admin_ids:
+        return "admin"
+    if user.role == "admin" and not user.is_logged_out:
         return "admin"
     return "user"
+
+
+# a logged out user looks like a guest until the next login
+def account_payload(user: User, telegram_id: int) -> dict[str, object]:
+    is_logged_out = user.is_logged_out
+    return {
+        "id": telegram_id,
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": None if is_logged_out else user.email,
+        "nickname": None if is_logged_out else user.nickname,
+        "is_verified": user.is_verified and not is_logged_out,
+        "role": effective_web_role(user, telegram_id),
+        "is_blocked": user.is_blocked,
+        "blocked_reason": user.blocked_reason,
+    }
+
+
+def is_signed_in(user: User) -> bool:
+    return user.is_verified and not user.is_logged_out
 
 
 # sign session payloads with hmac
@@ -405,7 +427,7 @@ async def require_verified_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Your account has been blocked.",
         )
-    if not user.is_verified and not is_admin:
+    if not is_signed_in(user) and not is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Nazarbayev University email verification required",
@@ -426,7 +448,7 @@ async def require_verified_user_allow_blocked(
 
     settings = get_settings()
     is_admin = miniapp_user.id in settings.admin_ids
-    if not user.is_verified and not is_admin:
+    if not is_signed_in(user) and not is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Nazarbayev University email verification required",
