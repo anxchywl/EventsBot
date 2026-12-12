@@ -214,5 +214,13 @@
   "registrationLink": "Тіркелу сілтемесі",
   "placeTaken": "Онда «{title}» өтеді, {time}. Басқа уақыт немесе орын таңдаңыз.",
   "goToEvent": "Бару",
-  "going": "Барамын"
+  "going": "Барамын",
+  "telegram": "Telegram",
+  "linkTelegram": "Telegram-ды байланыстыру",
+  "telegramLinkBody": "Telegram ботында жасаған іс-шараларыңыз бен өтінімдеріңіз осында да көрінеді.",
+  "telegramIsLinked": "Telegram байланыстырылған. Іс-шараларыңыз мұнда да, ботта да бірдей.",
+  "unlink": "Ажырату",
+  "unlinkTelegramTitle": "Telegram-ды ажырату керек пе?",
+  "unlinkTelegramBody": "Барлық іс-шара Telegram аккаунтыңызда қалады, ал мұндағы «Менің іс-шараларым» басынан басталады.",
+  "unlinkUnavailable": "Әзірге ажырату мүмкін емес. Кейінірек қайталап көріңіз."
 }

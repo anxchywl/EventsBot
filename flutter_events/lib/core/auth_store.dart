@@ -23,6 +23,7 @@ class AuthStore {
   static String? _role;
   static String? _firstName;
   static int? _userId;
+  static bool _isTelegramLinked = false;
 
   static ValueListenable<int> get sessionChanges => _sessionRevision;
   static ValueListenable<int> get sessionExpiryChanges => _expiryRevision;
@@ -49,6 +50,8 @@ class AuthStore {
   static String? get firstName => _firstName;
 
   static int? get userId => _userId;
+
+  static bool get isTelegramLinked => _isTelegramLinked;
 
   static Future<void> save({
     required String token,
@@ -95,12 +98,14 @@ class AuthStore {
     required String role,
     String? firstName,
     required int userId,
+    bool isTelegramLinked = false,
   }) async {
     final normalizedRole = role == 'admin' ? 'admin' : 'user';
     _token = null;
     _role = normalizedRole;
     _firstName = firstName;
     _userId = userId;
+    _isTelegramLinked = isTelegramLinked;
     _hostProfileSaved = true;
 
     await Future.wait([
@@ -141,6 +146,7 @@ class AuthStore {
     _role = null;
     _firstName = null;
     _userId = null;
+    _isTelegramLinked = false;
   }
 
   static Future<void> _clearPersistedSession() async {

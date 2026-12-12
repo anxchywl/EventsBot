@@ -131,6 +131,14 @@ Future<Uri> requestTelegramLink() async {
   return Uri.parse(body['url'] as String);
 }
 
+Future<void> unlinkTelegram() async {
+  final response = await _delete(
+    _uri('/api/flutter/auth/telegram-link'),
+    auth: true,
+  );
+  if (!_isOk(response.statusCode)) _throwFor(response);
+}
+
 Future<Uri> requestAddToGroupLink() async {
   final response = await _get(_uri('/api/telegram/add-to-group'));
   if (!_isOk(response.statusCode)) _throwFor(response);

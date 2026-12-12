@@ -1389,6 +1389,54 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'Going'**
   String get going;
+
+  /// No description provided for @telegram.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram'**
+  String get telegram;
+
+  /// No description provided for @linkTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'Link Telegram'**
+  String get linkTelegram;
+
+  /// No description provided for @telegramLinkBody.
+  ///
+  /// In en, this message translates to:
+  /// **'See the events and requests you made in the Telegram bot here too.'**
+  String get telegramLinkBody;
+
+  /// No description provided for @telegramIsLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Telegram account is linked. Your events are the same here and in the bot.'**
+  String get telegramIsLinked;
+
+  /// No description provided for @unlink.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get unlink;
+
+  /// No description provided for @unlinkTelegramTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink Telegram?'**
+  String get unlinkTelegramTitle;
+
+  /// No description provided for @unlinkTelegramBody.
+  ///
+  /// In en, this message translates to:
+  /// **'All events stay with your Telegram account, and My events starts empty here.'**
+  String get unlinkTelegramBody;
+
+  /// No description provided for @unlinkUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlinking is not available yet. Try again later.'**
+  String get unlinkUnavailable;
 }
 
 class _EventsLocalizationsDelegate

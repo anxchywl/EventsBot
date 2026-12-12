@@ -52,10 +52,11 @@ Web flow: auth dependency → route → services and SQLAlchemy → PostgreSQL
   title opens Upcoming, Past and My events, plus Requests and Analytics for
   administrators. Keep initialization lazy.
 - NUmer supplies the reminder implementation for Upcoming and notifications.
-  `initialEventToken` opens a specific event. `requestEventsTelegramLink` and
-  `eventsTelegramLinked` support the host's Telegram icon while Events is mounted;
-  it is passed as `accountAction` and stands in My events. `openLink` opens
-  registration pages.
+  `initialEventToken` opens a specific event. The Telegram icon in My
+  events links and unlinks through the feature's own pop-up; it needs `openLink`,
+  which also opens registration pages. `accountAction` replaces the icon, and
+  `requestEventsTelegramLink` and `eventsTelegramLinked` remain for a host that
+  passes one.
 - Keep `numer_ui` pinned by git tag (`numer-ui-v<version>`) in
   `flutter_events/pubspec.yaml`. Make shared token and component changes in
   the NUmer repository. Follow NUmer's DESIGN.md sections 1 and 9. New UI uses

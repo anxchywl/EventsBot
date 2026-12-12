@@ -720,4 +720,32 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get going => 'Going';
+
+  @override
+  String get telegram => 'Telegram';
+
+  @override
+  String get linkTelegram => 'Link Telegram';
+
+  @override
+  String get telegramLinkBody =>
+      'See the events and requests you made in the Telegram bot here too.';
+
+  @override
+  String get telegramIsLinked =>
+      'Your Telegram account is linked. Your events are the same here and in the bot.';
+
+  @override
+  String get unlink => 'Unlink';
+
+  @override
+  String get unlinkTelegramTitle => 'Unlink Telegram?';
+
+  @override
+  String get unlinkTelegramBody =>
+      'All events stay with your Telegram account, and My events starts empty here.';
+
+  @override
+  String get unlinkUnavailable =>
+      'Unlinking is not available yet. Try again later.';
 }

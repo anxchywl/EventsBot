@@ -14,6 +14,7 @@ import '../coordinator/coordinator_dashboard_screen.dart';
 import '../event_manager/event_manager_screen.dart';
 import '../events/event_sheet.dart';
 import '../my_events/my_event_sheet.dart';
+import '../my_events/telegram_link_sheet.dart';
 import '../submit/event_form_sheet.dart';
 import 'day_strip.dart';
 import 'event_feed.dart';
@@ -43,7 +44,7 @@ class EventsHomeScreen extends StatefulWidget {
   final VoidCallback? onInitialEventHandled;
   final Future<bool> Function(Uri)? openLink;
 
-  // of the host, stands in the header of my events
+  // of the host, stands in the header of my events instead of the telegram link
   final Widget? accountAction;
   final Future<void> Function()? onDevelopmentRoleSwitch;
 
@@ -283,10 +284,28 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     onOpen: _openSearch,
   );
 
+  Widget? _telegramLink() {
+    final open = widget.openLink;
+    if (AuthStore.host == null || open == null) return null;
+    return NumerIconAction(
+      icon: const Icon(Icons.telegram),
+      tooltip: EventsL10n.current.linkTelegram,
+      onPressed: () => unawaited(
+        showTelegramLinkSheet(
+          context,
+          open: open,
+          onChanged: () {
+            if (mounted) unawaited(_mine.refresh(force: true));
+          },
+        ),
+      ),
+    );
+  }
+
   List<Widget> _actions() {
     final strings = EventsL10n.current;
     return [
-      if (_section == _Section.mine) ?widget.accountAction,
+      if (_section == _Section.mine) ?widget.accountAction ?? _telegramLink(),
       if (_section == _Section.upcoming && HostReminders.current != null)
         GoingAction(
           isOn: _onlyGoing,

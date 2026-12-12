@@ -94,11 +94,10 @@ EventsFeature(
   reminders: eventReminders,
   initialEventToken: newsEventToken,
   openLink: openOutside,
-  accountAction: const EventsTelegramLink(),
 )
 ```
 
-The feature draws its own header, which scrolls away with the page: back, a title that opens the sections (Upcoming, Past and My events, plus Requests and Analytics for admins), search and new event. `openLink` opens registration pages, and `accountAction` is a host widget placed in the header of My events.
+The feature draws its own header, which scrolls away with the page: back, a title that opens the sections (Upcoming, Past and My events, plus Requests and Analytics for admins), search and new event. `openLink` opens registration pages and the bot. With a host and `openLink`, the header of My events has a Telegram icon: its pop-up links Telegram through the bot, shows that it is linked and unlinks it after a question. `accountAction` is a host widget that stands there instead.
 
 `reminders` is the host's `EventsReminders` store of the events the person goes to; the feature stores nothing itself. The event pop-up shows "I'm going" for an approved event that has not started and hands the host an `EventReminder` (`eventId`, `publicToken`, `title`, `startsAt` read as UTC+05:00). A second tap takes it out again. When to remind is up to the host. The Going filter in the header lists only the events for which `isSet` is true, those that are over under "Past", so the host keeps answering for past events. `publicToken` is an addition to the D-42 contract, so the host's Upcoming item can reopen the event through `initialEventToken`. The feature keeps the answer in step with the server by comparing `kept`, what the host remembers, with every list and every live update: a new start or title, a missing `publicToken`, or an event that came back, calls `set` again, and an event that is cancelled, deleted or no longer approved calls `markCancelled`. An event that the whole list no longer has is asked for by its id first; only that answer counts, a failed request changes nothing. `clear` is only the person taking the answer back. A store that is also a `Listenable` makes the pages reread it when it notifies; the pop-up also rereads on app resume.
 
