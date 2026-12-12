@@ -53,6 +53,7 @@ async def sync_going(
             if await start_going(session, user, event):
                 changed.append((event, True))
     result = FlutterGoing(
+        user_id=user.id,
         event_ids=await going_ids(session, user),
         events=[_serialize_event(event) for event in await going_events(session, user)],
         reminders_from=user.reminders_from if is_linked else FROM_NUMER,

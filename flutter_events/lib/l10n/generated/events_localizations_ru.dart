@@ -731,4 +731,37 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get going => 'Иду';
+
+  @override
+  String get telegram => 'Telegram';
+
+  @override
+  String get linkTelegram => 'Привязать Telegram';
+
+  @override
+  String get telegramLinkBody =>
+      'Здесь появятся события и заявки, которые вы создали в боте Telegram.';
+
+  @override
+  String get telegramIsLinked =>
+      'Telegram привязан. Ваши события одинаковы здесь и в боте.';
+
+  @override
+  String get unlink => 'Отвязать';
+
+  @override
+  String get unlinkTelegramTitle => 'Отвязать Telegram?';
+
+  @override
+  String get unlinkTelegramBody =>
+      'Все события останутся у вашего Telegram, а «Мои события» здесь начнутся заново.';
+
+  @override
+  String get unlinkUnavailable => 'Отвязать пока нельзя. Попробуйте позже.';
+
+  @override
+  String get remindersFrom => 'Напоминания из';
+
+  @override
+  String get numer => 'NUmer';
 }

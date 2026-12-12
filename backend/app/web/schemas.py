@@ -462,6 +462,8 @@ class FlutterGoingChange(BaseModel):
 
 
 class FlutterGoing(BaseModel):
+    # another one after the account was linked or unlinked
+    user_id: int
     # every event the person goes to, also those that were taken down
     event_ids: list[int]
     events: list[FlutterEventItem]

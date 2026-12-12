@@ -134,13 +134,16 @@ Future<Uri> requestTelegramLink() async {
 // the whole going list as the server has it
 class GoingAnswer {
   GoingAnswer.fromJson(Map<String, dynamic> json)
-    : ids = {...(json['event_ids'] as List<dynamic>).cast<int>()},
+    : userId = json['user_id'] as int,
+      ids = {...(json['event_ids'] as List<dynamic>).cast<int>()},
       events = [
         for (final event in json['events'] as List<dynamic>)
           EventModel.fromJson(event as Map<String, dynamic>),
       ],
       isTelegramReminding = json['reminders_from'] == 'telegram',
       isTelegramLinked = json['telegram_linked'] == true;
+
+  final int userId;
 
   // also those that were taken down
   final Set<int> ids;
@@ -171,6 +174,14 @@ Future<GoingAnswer> sendGoing({
     throw const FormatException('no going list');
   }
   return GoingAnswer.fromJson(body);
+}
+
+Future<void> unlinkTelegram() async {
+  final response = await _delete(
+    _uri('/api/flutter/auth/telegram-link'),
+    auth: true,
+  );
+  if (!_isOk(response.statusCode)) _throwFor(response);
 }
 
 Future<Uri> requestAddToGroupLink() async {

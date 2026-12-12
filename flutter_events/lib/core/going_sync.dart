@@ -80,8 +80,12 @@ class GoingSync {
     // read again, the person may have answered while this was on its way
     final state = _State.read();
     state.removed.removeAll(sent);
-    state.known = answer.ids;
+    final isOtherUser = before.userId != null && before.userId != answer.userId;
+    state.userId = answer.userId;
+    // a link or unlink changed the user, what the other one had says nothing
+    state.known = isOtherUser ? null : answer.ids;
     state.write();
+    if (isOtherUser) return _exchange(remindInTelegram: remindInTelegram);
     isTelegramReminding.value = answer.isTelegramReminding;
     await host.leaveToTelegram(answer.isTelegramReminding);
     for (final id in _coming(host)) {
@@ -105,7 +109,7 @@ class GoingSync {
 }
 
 class _State {
-  _State(this.known, this.removed);
+  _State(this.userId, this.known, this.removed);
 
   factory _State.read() {
     final json = CacheStore.readMap(GoingSync._key);
@@ -113,8 +117,10 @@ class _State {
       final List<dynamic> ids => ids.whereType<int>().toSet(),
       _ => null,
     };
-    return _State(ids('known'), ids('removed') ?? {});
+    return _State(json?['user'] as int?, ids('known'), ids('removed') ?? {});
   }
+
+  int? userId;
 
   // what the server had when it last answered, null before the first answer
   Set<int>? known;
@@ -123,6 +129,7 @@ class _State {
   final Set<int> removed;
 
   void write() => CacheStore.write(GoingSync._key, {
+    'user': ?userId,
     if (known case final known?) 'known': known.toList(),
     'removed': removed.toList(),
   });

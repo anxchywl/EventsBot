@@ -214,5 +214,15 @@
   "registrationLink": "Ссылка на регистрацию",
   "placeTaken": "Там уже «{title}», {time}. Выберите другое время или место.",
   "goToEvent": "Пойду",
-  "going": "Иду"
+  "going": "Иду",
+  "telegram": "Telegram",
+  "linkTelegram": "Привязать Telegram",
+  "telegramLinkBody": "Здесь появятся события и заявки, которые вы создали в боте Telegram.",
+  "telegramIsLinked": "Telegram привязан. Ваши события одинаковы здесь и в боте.",
+  "unlink": "Отвязать",
+  "unlinkTelegramTitle": "Отвязать Telegram?",
+  "unlinkTelegramBody": "Все события останутся у вашего Telegram, а «Мои события» здесь начнутся заново.",
+  "unlinkUnavailable": "Отвязать пока нельзя. Попробуйте позже.",
+  "remindersFrom": "Напоминания из",
+  "numer": "NUmer"
 }

@@ -723,4 +723,38 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get going => 'Барамын';
+
+  @override
+  String get telegram => 'Telegram';
+
+  @override
+  String get linkTelegram => 'Telegram-ды байланыстыру';
+
+  @override
+  String get telegramLinkBody =>
+      'Telegram ботында жасаған іс-шараларыңыз бен өтінімдеріңіз осында да көрінеді.';
+
+  @override
+  String get telegramIsLinked =>
+      'Telegram байланыстырылған. Іс-шараларыңыз мұнда да, ботта да бірдей.';
+
+  @override
+  String get unlink => 'Ажырату';
+
+  @override
+  String get unlinkTelegramTitle => 'Telegram-ды ажырату керек пе?';
+
+  @override
+  String get unlinkTelegramBody =>
+      'Барлық іс-шара Telegram аккаунтыңызда қалады, ал мұндағы «Менің іс-шараларым» басынан басталады.';
+
+  @override
+  String get unlinkUnavailable =>
+      'Әзірге ажырату мүмкін емес. Кейінірек қайталап көріңіз.';
+
+  @override
+  String get remindersFrom => 'Еске салғыштар қайдан';
+
+  @override
+  String get numer => 'NUmer';
 }

@@ -19,6 +19,7 @@ class _Server {
   final List<Map<String, dynamic>> asked = [];
   bool isDown = false;
   bool isTelegram = false;
+  int userId = 7;
   Completer<void>? hold;
 
   late final FakeHttp http = useFakeHttp((request) async {
@@ -32,6 +33,7 @@ class _Server {
       isTelegram = channel == 'telegram';
     }
     final answer = jsonResponse({
+      'user_id': userId,
       'event_ids': ids.toList(),
       'events': [
         for (final id in ids) eventJson(id: id, token: 't$id', title: 'E$id'),
@@ -109,6 +111,18 @@ void main() {
     await running;
     expect(phone.stored, isEmpty);
     expect(server.ids, isEmpty);
+  });
+
+  test('the plans stay on the phone when the account is unlinked', () async {
+    await goHere(1);
+    await GoingSync.instance.sync();
+    // the server made a new user, its list is empty
+    server
+      ..userId = 8
+      ..ids.clear();
+    await GoingSync.instance.sync();
+    expect(phone.stored.keys, {1});
+    expect(server.ids, {1});
   });
 
   test('a phone that lost its list gets it back', () async {

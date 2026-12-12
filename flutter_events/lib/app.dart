@@ -112,7 +112,7 @@ class EventsFeature extends StatefulWidget {
   // opens a registration page, without it the address is copied
   final Future<bool> Function(Uri)? openLink;
 
-  // stands in the header of my events
+  // stands in the header of my events instead of the telegram link
   final Widget? accountAction;
 
   @override
@@ -208,6 +208,7 @@ class _EventsFeatureState extends State<EventsFeature> {
         role: profile.role,
         firstName: profile.firstName,
         userId: profile.userId,
+        isTelegramLinked: profile.telegramLinked,
       );
       if (!mounted || attempt != _attempt) return;
       setState(() => _ready = true);
@@ -260,8 +261,8 @@ class _EventsFeatureState extends State<EventsFeature> {
       return ValueListenableBuilder<int>(
         valueListenable: AuthStore.sessionChanges,
         builder: (context, _, _) => EventsHomeScreen(
-          // one account never shows the lists of another
-          key: ValueKey(AuthStore.userId),
+          // one account never shows the lists of another, a link keeps the account
+          key: ValueKey(AuthStore.host?.accountId ?? AuthStore.userId),
           initialEventToken: _pendingEventToken,
           onInitialEventHandled: () =>
               setState(() => _handledEventToken = widget.initialEventToken),
