@@ -68,7 +68,7 @@ class Event(TimestampMixin, Base):
         Index("ix_events_public_token", "public_token", unique=True),
         Index("ix_events_client_request_id", "client_request_id", unique=True),
         # creator_user_id has no implicit index (Postgres does not index FKs);
-        # list_my_events / get_user_events filter on it, ordered by created_at.
+        # list_my_events filters on it, ordered by created_at.
         Index("ix_events_creator_created", "creator_user_id", "created_at"),
     )
 
