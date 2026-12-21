@@ -9,7 +9,6 @@ from sqlalchemy.orm import selectinload
 from app.config import get_settings
 from app.models.enums import EventStatus, ReminderStatus, ReminderType
 from app.models.event import Event
-from app.models.favorite import Favorite
 from app.models.reminder import Reminder
 from app.models.user import User
 
@@ -52,22 +51,6 @@ async def move_event_reminders(session: AsyncSession, event: Event) -> None:
         )
         .execution_options(synchronize_session=False)
     )
-
-
-# load saved events for reminder selection
-async def get_user_favorites(session: AsyncSession, user: User) -> Sequence[Event]:
-    stmt = (
-        select(Event)
-        .join(Favorite, Favorite.event_id == Event.id)
-        .where(
-            Favorite.user_id == user.id,
-            Event.status == EventStatus.APPROVED.value,
-        )
-        .order_by(Event.event_date, Event.event_time)
-        .options(selectinload(Event.detail_messages))
-    )
-    result = await session.execute(stmt)
-    return result.scalars().all()
 
 
 # schedule a reminder using a preset lead time

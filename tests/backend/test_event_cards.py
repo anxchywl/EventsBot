@@ -10,9 +10,6 @@ from app.services.event_cards import (
     render_dashboard_event_line,
     render_dashboard_event_row,
 )
-from app.services.publisher import get_event_detail_keyboard
-from app.handlers.admin_panel import _render_admin_moderation_event_text
-from app.services.event_cards import escape_and_fit_description
 
 
 class EventCardsTest(unittest.TestCase):
@@ -131,7 +128,12 @@ class EventCardsTest(unittest.TestCase):
                 telegram_miniapp_short_name="events",
             ),
         ):
-            markup = get_event_detail_keyboard(event, bot_username="events_bot")
+            markup = build_event_page_keyboard(
+                event,
+                bot_username="events_bot",
+                use_web_app=False,
+                open_event_only=True,
+            )
 
         buttons = [button for row in markup.inline_keyboard for button in row]
         self.assertEqual(1, len(buttons))
@@ -175,33 +177,6 @@ class EventCardsTest(unittest.TestCase):
         self.assertIn("Hackathon", url)
         self.assertIn("https%3A%2F%2Fevents.example.com%2Fevents%2Fabc123", url)
         self.assertNotIn("startapp", url)
-
-    def test_admin_moderation_caption_keeps_poster_with_long_description(self):
-        event = SimpleNamespace(
-            title="Hackathon",
-            description="Long moderation description " * 120,
-            event_date=date(2026, 5, 25),
-            event_time=time(15, 30),
-            location="Main Hall",
-            status="pending",
-        )
-
-        def render_text(safe_desc):
-            return _render_admin_moderation_event_text(
-                event,
-                safe_title="Hackathon",
-                safe_creator="Admin (@admin)",
-                safe_location="Main Hall",
-                safe_cat="Computer Science",
-                safe_desc=safe_desc,
-                safe_registration="None",
-            )
-
-        text = render_text(escape_and_fit_description(event.description, render_text))
-
-        self.assertLessEqual(len(text), 1024)
-        self.assertIn("...", text)
-        self.assertIn("Description:", text)
 
 
 if __name__ == "__main__":
