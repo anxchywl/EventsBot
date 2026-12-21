@@ -3,8 +3,6 @@ from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
-from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import select
@@ -18,17 +16,13 @@ from app.services.chats import (
     get_chat_by_telegram_id,
     register_chat,
 )
+from app.services.event_sync import sync_chat_cards
 from app.services.rate_limit import check_bot_rate_limit
 from app.services.users import upsert_user_from_telegram
 
 # defines the categories router
 router = Router(name="categories")
 logger = logging.getLogger(__name__)
-
-
-# tracks editing state for categories
-class CategoryStates(StatesGroup):
-    editing = State()
 
 
 # verifies admin permissions for chat management
@@ -162,173 +156,25 @@ async def save_category_selection(
             )
 
 
-# enters category management via command
-# cmd categories
+# opens the chooser again, the buttons keep what is chosen
 @router.message(Command("categories"))
-async def cmd_categories(
-    message: Message, state: FSMContext, session: AsyncSession, bot: Bot
-):
-    # restrict access to admins
+async def cmd_categories(message: Message, session: AsyncSession, bot: Bot):
     if not await check_admin_permission(message, bot):
         return
-
-    # ensure user and chat are registered
+    language = telegram_language(message.from_user.language_code)
     user = await upsert_user_from_telegram(session, message.from_user)
     chat = await register_chat(session, message.chat, user.id, bot_id=bot.id)
     await session.commit()
-
     categories, enabled_ids = await load_category_selection(session, chat.id)
-
-    # store selection state and original command message in fsm
-    await state.set_state(CategoryStates.editing)
-    await state.update_data(
-        chat_id=chat.id,
-        all_categories=[{"id": c.id, "name": c.name} for c in categories],
-        enabled_ids=list(enabled_ids),
-        command_message_id=message.message_id,
-    )
-
-    # prompt for category selection
     await message.answer(
-        "Select which event categories you want to see in this chat.",
-        reply_markup=get_category_settings_keyboard(categories, enabled_ids),
+        t("group.categories", language),
+        reply_markup=get_category_settings_keyboard(categories, enabled_ids, language),
     )
 
 
-# finalizes and saves category changes
-# process categories done
-@router.callback_query(F.data == "categories_done", CategoryStates.editing)
-async def process_categories_done(
-    callback: CallbackQuery, state: FSMContext, session: AsyncSession, bot: Bot
-):
-    # verify permission again before saving
-    if not await check_admin_permission(callback, bot):
-        await callback.answer("Unauthorized.", show_alert=True)
-        return
-
-    # retrieve pending changes from fsm
-    data = await state.get_data()
-    chat_id = data.get("chat_id")
-    enabled_ids = set(data.get("enabled_ids", []))
-    all_categories = data.get("all_categories", [])
-
-    # update database records
-    if chat_id:
-        from collections import namedtuple
-
-        CatProxy = namedtuple("CatProxy", ["id", "name"])
-        categories = [CatProxy(id=c["id"], name=c["name"]) for c in all_categories]
-        await save_category_selection(session, chat_id, enabled_ids, categories)
-
-        await session.commit()
-
-        # cleanup the setup message if it exists, mark categories selected, and auto-create dashboard
-    if chat_id:
-        try:
-            from app.models.chat import Chat
-            from app.services.dashboard import create_or_update_dashboard_message
-
-            chat = await session.get(Chat, chat_id)
-            if chat:
-                chat.categories_selected = True
-
-                if chat.setup_message_id:
-                    try:
-                        await bot.delete_message(
-                            chat_id=callback.message.chat.id,
-                            message_id=chat.setup_message_id,
-                        )
-                    except Exception as e:
-                        logger.warning(f"failed to delete setup message: {e}")
-                    chat.setup_message_id = None
-
-                await session.commit()
-
-                # automatically create or update the dashboard immediately
-                await create_or_update_dashboard_message(
-                    session=session, bot=bot, chat=chat
-                )
-                await session.commit()
-
-            # signal dashboard bus to refresh this chat just in case
-            try:
-                from app.services.dashboard_bus import get_bus
-
-                get_bus().schedule_refresh({chat_id})
-            except Exception:
-                pass
-
-        except Exception as e:
-            logger.warning(f"failed during post-categories setup: {e}")
-
-    # cleanup both the bot message and the original command
-    command_message_id = data.get("command_message_id")
-    try:
-        await callback.message.delete()
-    except Exception:
-        pass
-
-    if command_message_id:
-        try:
-            # bots can only delete user messages in groups/channels if they are admin
-            if callback.message.chat.type != ChatType.PRIVATE:
-                await bot.delete_message(
-                    chat_id=callback.message.chat.id,
-                    message_id=command_message_id,
-                )
-        except Exception as e:
-            logger.warning(f"failed to delete command message: {e}")
-
-    await state.clear()
-    await callback.answer("Settings saved.")
-
-
-# toggles category selection in state
-# process toggle category
-@router.callback_query(F.data.startswith("toggle_cat_"), CategoryStates.editing)
-async def process_toggle_category(callback: CallbackQuery, state: FSMContext, bot: Bot):
-    if not await check_bot_rate_limit(callback.from_user.id, "categories", 120, 3600):
-        await callback.answer("Too many requests. Try again later.", show_alert=True)
-        return
-    # verify permission before toggling
-    if not await check_admin_permission(callback, bot):
-        await callback.answer("Unauthorized.", show_alert=True)
-        return
-
-    # update enabled list in fsm
-    category_id = int(callback.data.split("_")[2])
-    data = await state.get_data()
-    enabled_ids = set(data.get("enabled_ids", []))
-
-    if category_id in enabled_ids:
-        enabled_ids.remove(category_id)
-    else:
-        enabled_ids.add(category_id)
-
-    await state.update_data(enabled_ids=list(enabled_ids))
-
-    # rebuild keyboard from state data
-    from collections import namedtuple
-
-    CatProxy = namedtuple("CatProxy", ["id", "name"])
-    categories = [
-        CatProxy(id=c["id"], name=c["name"]) for c in data.get("all_categories", [])
-    ]
-
-    # refresh the message keyboard
-    try:
-        await callback.message.edit_reply_markup(
-            reply_markup=get_category_settings_keyboard(categories, enabled_ids)
-        )
-    except Exception:
-        pass
-
-    await callback.answer()
-
-
-# process categories done without state
+# the chooser becomes the list
 @router.callback_query(F.data == "categories_done")
-async def process_categories_done_without_state(
+async def process_categories_done(
     callback: CallbackQuery, session: AsyncSession, bot: Bot
 ):
     language = telegram_language(callback.from_user.language_code)
@@ -341,9 +187,12 @@ async def process_categories_done_without_state(
         await callback.answer(t("group.not_registered", language), show_alert=True)
         return
 
-    categories, _ = await load_category_selection(session, chat.id)
+    categories, old_ids = await load_category_selection(session, chat.id)
     enabled_ids = enabled_ids_from_markup(callback)
     await save_category_selection(session, chat.id, enabled_ids, categories)
+    # a new group starts with the list alone, not with a card for every event
+    if chat.categories_selected:
+        await sync_chat_cards(session, chat.id, old_ids ^ enabled_ids)
     chat.categories_selected = True
     chat.setup_message_id = None
 
@@ -379,9 +228,9 @@ async def process_categories_done_without_state(
     await callback.answer(t("group.saved", language))
 
 
-# process toggle category without state
+# process toggle category
 @router.callback_query(F.data.startswith("toggle_cat_"))
-async def process_toggle_category_without_state(
+async def process_toggle_category(
     callback: CallbackQuery, session: AsyncSession, bot: Bot
 ):
     language = telegram_language(callback.from_user.language_code)

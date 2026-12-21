@@ -25,6 +25,7 @@ from app.models.reminder import Reminder  # noqa: E402
 from app.services.dashboard import create_or_update_dashboard_message  # noqa: E402
 from app.services.event_sync import EventSyncWorker, _claim_next_job  # noqa: E402
 from app.services.events import apply_moderation_transition  # noqa: E402
+from app.services.going import start_going  # noqa: E402
 from app.services.reminder_delivery import (  # noqa: E402
     deliver_reminder,
     reminder_text,
@@ -208,14 +209,14 @@ async def test_a_dropped_connection_only_delays_the_reminder(world, db_session):
         bot.send_message.side_effect = DROPPED
         now = datetime.now(UTC)
         assert (await get_due_reminders(session))[0].id == reminder.id
-        await deliver_reminder(bot, reminder, now)
+        await deliver_reminder(bot, session, reminder, now)
         await session.flush()
         assert reminder.status == ReminderStatus.SCHEDULED.value
         assert reminder.next_attempt_at == now + timedelta(minutes=1)
         assert not await get_due_reminders(session)
 
         good = fake_bot()
-        await deliver_reminder(good, reminder, now + timedelta(minutes=1))
+        await deliver_reminder(good, session, reminder, now + timedelta(minutes=1))
         assert reminder.status == ReminderStatus.SENT.value
         text = good.send_message.await_args.args[1]
         assert "<b>C_sharp *night* &lt;b&gt;</b>" in text
@@ -243,7 +244,7 @@ async def test_a_refusal_is_final(world, db_session, error):
         reminder = await world.remind(60)
         bot = fake_bot()
         bot.send_message.side_effect = error
-        await deliver_reminder(bot, reminder, datetime.now(UTC))
+        await deliver_reminder(bot, session, reminder, datetime.now(UTC))
         assert reminder.status == ReminderStatus.FAILED.value
 
 
@@ -252,7 +253,7 @@ async def test_nothing_is_sent_once_the_event_began(world, db_session):
         await world.start(session)
         reminder = await world.remind(60)
         bot = fake_bot()
-        await deliver_reminder(bot, reminder, event_start(world.event))
+        await deliver_reminder(bot, session, reminder, event_start(world.event))
         bot.send_message.assert_not_awaited()
         assert reminder.status == ReminderStatus.FAILED.value
 
@@ -379,3 +380,67 @@ async def test_an_unchanged_list_is_left_alone(world, db_session):
         await refresh()
         assert bot.await_count == 3
         assert bot.pin_chat_message.await_count == 1
+
+
+async def test_changed_categories_bring_and_take_cards(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        chat, other = await world.group(-1), await world.group(-2)
+        setting = await session.scalar(
+            select(ChatCategorySetting).where(ChatCategorySetting.chat_id == chat.id)
+        )
+        setting.is_enabled = False
+        bot = fake_bot()
+
+        async def follow():
+            await event_sync.sync_chat_cards(session, chat.id, {world.category.id})
+            job = await session.scalar(
+                select(EventSyncJob).order_by(EventSyncJob.id.desc()).limit(1)
+            )
+            await world.apply(bot, job)
+            return set(await world.cards())
+
+        await world.sync(bot)
+        assert set(await world.cards()) == {other.id}
+        setting.is_enabled = True
+        await session.flush()
+        assert await follow() == {chat.id, other.id}
+        # the other group is not touched
+        bot.edit_message_text.assert_not_awaited()
+        setting.is_enabled = False
+        await session.flush()
+        assert await follow() == {other.id}
+
+
+async def test_old_jobs_are_forgotten_but_the_newest_stays(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        old = datetime.now(UTC) - event_sync.KEEP_JOBS - timedelta(days=1)
+        for status in ("completed", "failed", "pending", "completed"):
+            session.add(
+                EventSyncJob(
+                    event_id=1, operation="approved", status=status, updated_at=old
+                )
+            )
+            await session.flush()
+        await event_sync.forget_old_jobs(session)
+        left = await session.scalars(
+            select(EventSyncJob.status).order_by(EventSyncJob.id)
+        )
+        assert list(left) == ["pending", "completed"]
+
+
+async def test_someone_who_blocked_the_bot_is_reminded_by_numer(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        world.user.reminders_from = "telegram"
+        await start_going(session, world.user, world.event)
+        due = await session.scalar(select(Reminder).order_by(Reminder.id).limit(1))
+        due.user, due.event = world.user, world.event
+        bot = fake_bot()
+        bot.send_message.side_effect = TelegramForbiddenError(
+            method=None, message="bot was blocked by the user"
+        )
+        await deliver_reminder(bot, session, due, datetime.now(UTC))
+        assert world.user.reminders_from == "numer"
+        assert (await session.scalars(select(Reminder))).all() == []

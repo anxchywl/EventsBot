@@ -5,6 +5,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
 from aiogram.exceptions import (
     TelegramBadRequest,
@@ -17,10 +18,12 @@ from sqlalchemy import delete, func, or_, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import get_settings
 from app.models.chat import Chat, ChatCategorySetting
 from app.models.enums import EventStatus
 from app.models.event import Event, EventDetailMessage
 from app.models.event_sync import EventSyncJob
+from app.services import heartbeat
 from app.services.chats import delete_chat_by_id
 from app.services.event_cards import build_event_page_keyboard, format_event_card_text
 from app.services.telegram_delivery import (
@@ -59,6 +62,7 @@ LONGEST_RETRY = timedelta(hours=1)
 PASSING_ERRORS = (TelegramNetworkError, TelegramRetryAfter, TelegramServerError)
 POLL_SECONDS = 5.0
 PROCESSING_LEASE = timedelta(minutes=5)
+KEEP_JOBS = timedelta(days=30)
 
 
 # mark recoverable delivery failures from telegram
@@ -123,8 +127,11 @@ async def enqueue_event_sync(
     event_id: int | None,
     operation: str,
     snapshot: dict[str, Any] | None = None,
+    chat_id: int | None = None,
 ) -> EventSyncJob:
     payload = {"snapshot": snapshot or {}, "operation": operation}
+    if chat_id is not None:
+        payload["chat_id"] = chat_id
     job = EventSyncJob(
         event_id=event_id,
         operation=operation,
@@ -148,6 +155,38 @@ async def enqueue_event_sync(
         operation,
     )
     return job
+
+
+# cards of coming events follow the categories a group has just changed
+async def sync_chat_cards(
+    session: AsyncSession, chat_id: int, category_ids: set[int]
+) -> None:
+    today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
+    event_ids = await session.scalars(
+        select(Event.id)
+        .where(
+            Event.category_id.in_(category_ids),
+            Event.status.in_(VISIBLE_STATUSES),
+            Event.event_date >= today,
+        )
+        .order_by(Event.event_date, Event.event_time, Event.id)
+    )
+    for event_id in event_ids.all():
+        await enqueue_event_sync(
+            session, event_id=event_id, operation="categories", chat_id=chat_id
+        )
+
+
+# finished jobs are only a log, the newest one is the version open pages compare with
+async def forget_old_jobs(session: AsyncSession) -> None:
+    newest = select(func.max(EventSyncJob.id)).where(EventSyncJob.status == "completed")
+    await session.execute(
+        delete(EventSyncJob).where(
+            EventSyncJob.status.in_(["completed", "failed"]),
+            EventSyncJob.updated_at < datetime.now(UTC) - KEEP_JOBS,
+            EventSyncJob.id < newest.scalar_subquery(),
+        )
+    )
 
 
 # expose sync progress for frontend cache invalidation
@@ -231,6 +270,7 @@ class EventSyncWorker:
     async def _run(self) -> None:
         while True:
             try:
+                heartbeat.beat("cards")
                 await self._reset_stale_processing_jobs()
                 await self._process_pending_jobs()
                 self._wakeup.clear()
@@ -265,6 +305,7 @@ class EventSyncWorker:
 
     async def _process_pending_jobs(self) -> None:
         while True:
+            heartbeat.beat("cards")
             async with self._session_factory() as session:
                 job = await _claim_next_job(session)
                 if job is None:
@@ -346,9 +387,18 @@ class EventSyncWorker:
 
         new_chats = await _matching_chats(session, event)
         new_chat_ids = {chat.id for chat in new_chats}
+        current_details = await _detail_messages_by_chat(session, event.id)
+        only_chat = (job.payload_json or {}).get("chat_id")
+        if only_chat is not None:
+            new_chats = [chat for chat in new_chats if chat.id == only_chat]
+            new_chat_ids &= {only_chat}
+            current_details = {
+                chat_id: detail
+                for chat_id, detail in current_details.items()
+                if chat_id == only_chat
+            }
         affected_chat_ids = old_chat_ids | new_chat_ids
 
-        current_details = await _detail_messages_by_chat(session, event.id)
         obsolete_chat_ids = set(current_details) - new_chat_ids
         for chat_id in obsolete_chat_ids:
             detail = current_details[chat_id]
