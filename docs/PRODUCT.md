@@ -55,6 +55,9 @@ Rules:
 - A cover reference is short-lived, owned by one user, atomically single-use, and redeemed before an event mutation commits.
 - Event dates, times, and location overlaps are validated on the server in `Asia/Almaty`. End time must be after start time on the same event date.
 - Events whose end time has passed cannot be approved.
+- An end before the start is on the next day and may be at 06:00 at the latest. Such an event holds its place until then.
+- A request nobody has answered can still be corrected and stays pending. A decision made in NUmer names the version it was made about, and a request that changed since is refused with `changed_meanwhile`.
+- The moderation note, IT equipment and materials go only to the creator and the coordinators. Anyone else gets no such fields.
 - Only approved, non-deleted events are public in the Mini App, direct detail routes, registration links, Telegram pages, and dashboards.
 - Editing an approved event creates a child draft. The published parent stays visible until an administrator approves the draft, then the draft is merged into the parent and retired.
 - A published event has one edit waiting for approval. In NUmer the pencil opens that edit, or the one sent back for changes, so a second edit contains the first and replaces it. An approved edit is part of the published event and a rejected one is left out, so then the form shows the published event.
@@ -94,7 +97,7 @@ Rules:
 - A group migrated to a supergroup keeps its chat row, category settings and chat analytics under the new Telegram ID. Dashboard and event page message IDs are dropped and the dashboard is posted again.
 - A group must grant the bot the required edit/delete permissions; pin permission is tracked separately because Telegram chat types differ.
 - Category filters determine which approved events appear in each dashboard.
-- An event mutation enqueues a durable sync job; the worker updates event pages, their picture included, and schedules dashboard refreshes. New event pages arrive without a sound.
+- An event mutation enqueues a durable sync job; the worker updates event pages, their picture included, and schedules dashboard refreshes. New event pages arrive without a sound. When a group changes its categories, the pages of coming events follow; its first choice brings the dashboard alone.
 - An unchanged dashboard is written once an hour and pinned only when it is new. A manually deleted one is recreated within that hour, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
 - The bot removes the chat and its chat-scoped analytics on a membership removal update. A pin failure records `can_pin_messages=false` and keeps the newly sent dashboard.
 - Sync jobs use database claiming and a five-minute processing lease so multiple application instances do not process an active job simultaneously. An expired lease is returned to pending after a worker crash.
@@ -156,7 +159,7 @@ Rules:
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
 | `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and development-only standalone native auth |
-| `/api/flutter/events` | approved discovery, submissions, administrator moderation and the updates stream |
+| `/api/flutter/events` | approved discovery (`period=upcoming` or `past`, both without it), submissions, administrator moderation, the count of opens and registrations, and the updates stream. A refusal has a `code` beside its English `detail`, the app words it |
 | `/api/telegram/add-to-group` | public add-to-group deep link, also rendered as the `/add-to-group` page |
 | `/api/flutter/analytics` | authorized event analytics |
 | `/health`, `/health/ready` | liveness and dependency readiness |

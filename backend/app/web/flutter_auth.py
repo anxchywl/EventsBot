@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
 from app.services.review import remember_moderator
+from app.web.errors import ApiError
 from app.web.firebase_bridge import try_firebase_user, verified_email
 
 FLUTTER_JWT_ALGORITHM = "HS256"
@@ -83,7 +84,7 @@ async def require_flutter_user(
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid session")
     if user.is_blocked:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Account suspended")
+        raise ApiError(status.HTTP_403_FORBIDDEN, "suspended", "Account suspended")
     return user
 
 
@@ -114,7 +115,9 @@ async def require_flutter_write_user(
     # native development accounts have no standalone email verification flow
     claims = getattr(user, "firebase_claims", None)
     if claims is not None and verified_email(claims) is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Verified email required")
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN, "unverified", "Verified email required"
+        )
     return user
 
 

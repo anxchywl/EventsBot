@@ -122,6 +122,13 @@ async def acquire_event_submission_lock(
     )
 
 
+# one event at a time claims a place, whatever the day
+async def lock_event_place(session: AsyncSession, location: str) -> None:
+    await acquire_event_submission_lock(
+        session, f"event-place:{normalize_event_location(location)}"
+    )
+
+
 async def get_event_by_client_request_id(
     session: AsyncSession,
     client_request_id: str,
@@ -146,6 +153,12 @@ def _legacy_event_end(event_date: date, start_time: time) -> time:
     return end.time()
 
 
+# an end before the start is on the next morning
+def event_span(day: date, start: time, end: time) -> tuple[datetime, datetime]:
+    last_day = day + timedelta(days=1) if end < start else day
+    return datetime.combine(day, start), datetime.combine(last_day, end)
+
+
 async def find_event_schedule_conflict(
     session: AsyncSession,
     *,
@@ -158,7 +171,10 @@ async def find_event_schedule_conflict(
 ) -> Event | None:
     result = await session.execute(
         select(Event).where(
-            Event.event_date == event_date,
+            # the night before can reach into this day and this one into the next
+            Event.event_date.between(
+                event_date - timedelta(days=1), event_date + timedelta(days=1)
+            ),
             Event.status.in_(_SCHEDULED_EVENT_STATUSES),
         )
     )
@@ -166,16 +182,18 @@ async def find_event_schedule_conflict(
     if exclude_event_id is not None:
         excluded_ids.add(exclude_event_id)
     normalized_location = normalize_event_location(location)
+    starts, ends = event_span(event_date, event_time, event_end_time)
     for candidate in result.scalars().all():
         if candidate.id in excluded_ids:
             continue
         if normalize_event_location(candidate.location) != normalized_location:
             continue
-        candidate_end = candidate.event_end_time or _legacy_event_end(
+        other_starts, other_ends = event_span(
             candidate.event_date,
             candidate.event_time,
+            event_effective_end_time(candidate),
         )
-        if event_time < candidate_end and event_end_time > candidate.event_time:
+        if starts < other_ends and ends > other_starts:
             return candidate
     return None
 
@@ -196,9 +214,10 @@ def event_has_ended(event: Event, *, now: datetime | None = None) -> bool:
     else:
         current = current.astimezone(event_timezone)
 
-    end_time = event_effective_end_time(event)
-    event_end = datetime.combine(event.event_date, end_time, event_timezone)
-    return event_end <= current
+    _, ends = event_span(
+        event.event_date, event.event_time, event_effective_end_time(event)
+    )
+    return ends.replace(tzinfo=event_timezone) <= current
 
 
 def event_effective_end_time(event: Event) -> time:
@@ -206,10 +225,6 @@ def event_effective_end_time(event: Event) -> time:
         event.event_date,
         event.event_time,
     )
-
-
-def event_belongs_to_telegram_user(event: Event, telegram_id: int) -> bool:
-    return event.creator is not None and event.creator.telegram_id == telegram_id
 
 
 # create a pending event with initial moderation history
@@ -455,24 +470,6 @@ async def get_pending_events(
     )
 
 
-# load events owned by one creator
-async def get_user_events(session: AsyncSession, user_id: int) -> Sequence[Event]:
-    """fetch all events created by a specific user."""
-    result = await session.execute(
-        select(Event)
-        .where(
-            Event.creator_user_id == user_id,
-            or_(
-                Event.moderation_note.is_(None),
-                Event.moderation_note != DELETED_EVENT_MARKER,
-            ),
-        )
-        .order_by(Event.event_date.desc(), Event.event_time.desc())
-        .options(selectinload(Event.category))
-    )
-    return result.scalars().all()
-
-
 # hides an event while retaining immutable history and analytics
 async def delete_event_completely(
     session: AsyncSession,
@@ -693,38 +690,6 @@ def _retire_draft_cover(draft: Event, orphaned_covers: list[int] | None) -> None
     if orphaned_covers is not None and draft.poster_storage_message_id:
         orphaned_covers.append(draft.poster_storage_message_id)
     draft.poster_storage_message_id = None
-
-
-# replace a pending parent with its newest submitted draft
-async def cleanup_previous_drafts(
-    session: AsyncSession,
-    parent_event_id: int,
-    new_draft_id: int,
-    orphaned_covers: list[int] | None = None,
-) -> None:
-    """
-    used when the *original* event is still pending (never approved).
-    1. detaches the new draft from its parent (makes it stand-alone)
-    2. deletes the original pending event and all its other draft children
-    so only the latest draft remains as the main event.
-    """
-    new_draft = await session.get(Event, new_draft_id)
-    if new_draft:
-        new_draft.parent_event_id = None
-
-    result = await session.execute(
-        select(Event).where(
-            or_(Event.id == parent_event_id, Event.parent_event_id == parent_event_id),
-            Event.id != new_draft_id,
-        )
-    )
-    for stale_event in result.scalars().all():
-        stale_event.status = EventStatus.CANCELLED.value
-        stale_event.cancelled_at = datetime.now(timezone.utc)
-        stale_event.moderation_note = DELETED_EVENT_MARKER
-        _retire_draft_cover(stale_event, orphaned_covers)
-
-    await session.flush()
 
 
 # keep only the newest pending draft per approved event

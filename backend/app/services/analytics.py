@@ -2,13 +2,41 @@ from __future__ import annotations
 
 import logging
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.redis import get_redis
 from app.models.analytics import EventAnalytics
 from app.models.event import Event
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
+
+NUMER_SOURCE = "numer"
+OPEN_AGAIN_SECONDS = 300
+
+
+# opening the same event again shortly after is the same visit
+async def is_new_open(event_id: int, actor_key: str, source: str) -> bool:
+    try:
+        key = f"analytics:open:{event_id}:{source}:{actor_key}"
+        return bool(await get_redis().set(key, "1", ex=OPEN_AGAIN_SECONDS, nx=True))
+    except Exception:
+        return True
+
+
+async def has_registered(session: AsyncSession, event_id: int, user: User) -> bool:
+    found = await session.scalar(
+        select(EventAnalytics.id)
+        .join(User, EventAnalytics.user_id == User.id)
+        .where(
+            EventAnalytics.event_id == event_id,
+            User.telegram_id == user.telegram_id,
+            EventAnalytics.action == "register_click",
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 # record one event interaction for analytics

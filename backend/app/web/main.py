@@ -16,6 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 import app.models  # noqa: F401
 from app.config import get_settings
 from app.db.redis import close_media_redis, close_redis, get_redis
+from app.web.errors import ApiError, answer_api_error
 from app.web.firebase_bridge import start_firebase_bridge, stop_firebase_bridge
 from app.web.telegram import close_web_bot
 from app.db.session import get_session
@@ -27,6 +28,7 @@ from app.web.auth import (
     verify_init_data,
     verify_session_token,
 )
+from app.web.limiter import limit_name
 from app.web.routers import (
     account_events_router,
     events_router,
@@ -97,6 +99,9 @@ web_app.include_router(flutter_going_router)
 web_app.include_router(flutter_analytics_router)
 web_app.include_router(account_events_router)
 web_app.include_router(telegram_group_router)
+
+
+web_app.add_exception_handler(ApiError, answer_api_error)
 
 
 @web_app.exception_handler(PoolTimeout)
@@ -335,10 +340,11 @@ async def _rl(
     if results[2] < 0:
         await r.expire(key, window)
     if results[0] > limit:
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "rate_limit_exceeded key=%s limit=%d window=%d", key, limit, window
+        logger.warning(
+            "rate_limit_exceeded name=%s limit=%d window=%d",
+            limit_name(key),
+            limit,
+            window,
         )
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,

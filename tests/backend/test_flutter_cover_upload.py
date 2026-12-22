@@ -200,6 +200,18 @@ class StagingTokenTest(unittest.TestCase):
         # the already-sent image must be removed so it does not orphan
         delete_orphan.assert_awaited_once_with(111)
 
+    def test_a_failed_upload_can_be_tried_again_with_the_same_token(self):
+        meta, blobs = FakeRedis(), FakeRedis()
+        p = self._patches(meta, blobs)
+        with p[0], p[1], p[2] as store, p[3], p[4]:
+            token = _run(cover_storage.stage_cover_bytes(b"clean", user_id=7))
+            store.side_effect = CoverUploadError(502, "telegram is away")
+            with self.assertRaises(CoverUploadError):
+                _run(cover_storage.consume_and_store_cover(token, user_id=7))
+            store.side_effect = None
+            again = _run(cover_storage.consume_and_store_cover(token, user_id=7))
+        self.assertEqual(again, "FID")
+
 
 class UploadEndpointTest(unittest.TestCase):
     def _file(self, data=b"data", filename="c.jpg", content_type="image/jpeg"):
@@ -519,29 +531,6 @@ class CoverUrlSerializationTest(unittest.TestCase):
             flutter_events._cover_url(with_poster), "/api/events/tok-1/cover?v=fid"
         )
         self.assertIsNone(flutter_events._cover_url(without))
-
-
-class BotCoverStepDisabledTest(unittest.TestCase):
-    def test_prompt_poster_is_inert_while_disabled(self):
-        import app.handlers.event_submission as es
-
-        message = SimpleNamespace(answer=AsyncMock())
-        state = AsyncMock()
-        bot = AsyncMock()
-
-        with (
-            patch.object(
-                es,
-                "get_settings",
-                return_value=SimpleNamespace(bot_poster_upload_enabled=False),
-            ),
-            patch.object(es, "prompt_registration_link", AsyncMock()) as nxt,
-        ):
-            _run(es.prompt_poster(message, state, bot))
-
-        nxt.assert_awaited_once()
-        message.answer.assert_not_called()
-        state.update_data.assert_awaited_with(poster_file_id=None)
 
 
 if __name__ == "__main__":

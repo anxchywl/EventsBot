@@ -20,6 +20,7 @@ from app.models.identity import UserIdentity
 from app.models.user import User
 from app.services.account_join import advisory_lock, lock_identity
 from app.services.telegram_account_links import is_account_deleted
+from app.web.errors import ApiError
 
 NAME_MAX_LENGTH = 255
 EMAIL_MAX_LENGTH = 255
@@ -216,5 +217,5 @@ async def try_firebase_user(
         ) from exc
     user = await resolve_firebase_user(session, claims, get_settings())
     if user.is_blocked:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Account suspended")
+        raise ApiError(status.HTTP_403_FORBIDDEN, "suspended", "Account suspended")
     return user

@@ -17,7 +17,6 @@ from app.services.events import (  # noqa: E402
     apply_moderation_transition,
     can_moderate_event_status,
     ensure_event_public_token,
-    event_belongs_to_telegram_user,
     event_has_ended,
     find_event_schedule_conflict,
     get_pending_events,
@@ -45,14 +44,6 @@ class TokenHelpersTest(unittest.TestCase):
         minted = ensure_event_public_token(fresh)
         self.assertTrue(minted)
         self.assertEqual(fresh.public_token, minted)
-
-    def test_telegram_ownership_uses_telegram_id_not_internal_user_id(self):
-        event = SimpleNamespace(
-            creator_user_id=2,
-            creator=SimpleNamespace(telegram_id=999),
-        )
-        self.assertFalse(event_belongs_to_telegram_user(event, 2))
-        self.assertTrue(event_belongs_to_telegram_user(event, 999))
 
 
 class FakeScalars:
@@ -184,6 +175,22 @@ class EventScheduleConflictTest(unittest.TestCase):
         )
         self.assertIs(result, existing)
 
+    def test_a_night_event_reaches_into_the_next_day(self):
+        night = _scheduled_event(1, time(22, 0), time(2, 0))
+        taken = {
+            "session": PendingSession([night]),
+            "event_date": date(2099, 5, 2),
+            "location": "Block C",
+        }
+        overlap = find_event_schedule_conflict(
+            **taken, event_time=time(1, 0), event_end_time=time(3, 0)
+        )
+        after = find_event_schedule_conflict(
+            **taken, event_time=time(2, 0), event_end_time=time(3, 0)
+        )
+        self.assertIs(_run(overlap), night)
+        self.assertIsNone(_run(after))
+
     def test_client_request_id_has_a_unique_database_index(self):
         indexes = {index.name: index for index in Event.__table__.indexes}
         self.assertIn("ix_events_client_request_id", indexes)
@@ -234,6 +241,18 @@ class LifecyclePolicyTest(unittest.TestCase):
         after_end = datetime(2026, 7, 19, 7, 1, tzinfo=timezone.utc)
         self.assertFalse(event_has_ended(event, now=before_end))
         self.assertTrue(event_has_ended(event, now=after_end))
+
+    def test_a_night_event_ends_the_next_morning(self):
+        event = SimpleNamespace(
+            event_date=date(2026, 7, 19),
+            event_time=time(22, 0),
+            event_end_time=time(2, 0),
+            timezone="UTC",
+        )
+        during = datetime(2026, 7, 20, 1, 0, tzinfo=timezone.utc)
+        after = datetime(2026, 7, 20, 2, 0, tzinfo=timezone.utc)
+        self.assertFalse(event_has_ended(event, now=during))
+        self.assertTrue(event_has_ended(event, now=after))
 
 
 class FakeScalarOne:
