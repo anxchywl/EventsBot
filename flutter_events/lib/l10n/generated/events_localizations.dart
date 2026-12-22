@@ -1009,7 +1009,7 @@ abstract class EventsLocalizations {
   /// No description provided for @endTimeNotAfterStart.
   ///
   /// In en, this message translates to:
-  /// **'End time must be after start time.'**
+  /// **'End time must be after the start, or by 06:00 the next morning.'**
   String get endTimeNotAfterStart;
 
   /// No description provided for @invalidUrl.
@@ -1449,6 +1449,162 @@ abstract class EventsLocalizations {
   /// In en, this message translates to:
   /// **'NUmer'**
   String get numer;
+
+  /// No description provided for @placeTakenThen.
+  ///
+  /// In en, this message translates to:
+  /// **'Another event is there at this time.'**
+  String get placeTakenThen;
+
+  /// No description provided for @changedMeanwhile.
+  ///
+  /// In en, this message translates to:
+  /// **'It has changed meanwhile. Look at it again.'**
+  String get changedMeanwhile;
+
+  /// No description provided for @eventIsOver.
+  ///
+  /// In en, this message translates to:
+  /// **'This event is over.'**
+  String get eventIsOver;
+
+  /// No description provided for @coverLost.
+  ///
+  /// In en, this message translates to:
+  /// **'The cover did not arrive. Choose it again.'**
+  String get coverLost;
+
+  /// No description provided for @coverTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The cover is too large. Choose a smaller one.'**
+  String get coverTooLarge;
+
+  /// No description provided for @alreadySent.
+  ///
+  /// In en, this message translates to:
+  /// **'This request was already sent.'**
+  String get alreadySent;
+
+  /// No description provided for @noLongerPossible.
+  ///
+  /// In en, this message translates to:
+  /// **'This is no longer possible.'**
+  String get noLongerPossible;
+
+  /// No description provided for @beingDecided.
+  ///
+  /// In en, this message translates to:
+  /// **'A coordinator is deciding on it now. Try again in a minute.'**
+  String get beingDecided;
+
+  /// No description provided for @categoryGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This category is gone. Choose another one.'**
+  String get categoryGone;
+
+  /// No description provided for @accountSuspended.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is suspended in Events.'**
+  String get accountSuspended;
+
+  /// No description provided for @emailNotConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your email first.'**
+  String get emailNotConfirmed;
+
+  /// No description provided for @tooManyTries.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many tries. Wait a little.'**
+  String get tooManyTries;
+
+  /// No description provided for @checkWhatYouEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'Something is filled in wrong. Check it.'**
+  String get checkWhatYouEntered;
+
+  /// No description provided for @categoryComputerScience.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer Science'**
+  String get categoryComputerScience;
+
+  /// No description provided for @categoryBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Business'**
+  String get categoryBusiness;
+
+  /// No description provided for @categoryEngineering.
+  ///
+  /// In en, this message translates to:
+  /// **'Engineering'**
+  String get categoryEngineering;
+
+  /// No description provided for @categoryDesign.
+  ///
+  /// In en, this message translates to:
+  /// **'Design'**
+  String get categoryDesign;
+
+  /// No description provided for @categoryCareer.
+  ///
+  /// In en, this message translates to:
+  /// **'Career'**
+  String get categoryCareer;
+
+  /// No description provided for @categoryHackathons.
+  ///
+  /// In en, this message translates to:
+  /// **'Hackathons'**
+  String get categoryHackathons;
+
+  /// No description provided for @categoryWorkshops.
+  ///
+  /// In en, this message translates to:
+  /// **'Workshops'**
+  String get categoryWorkshops;
+
+  /// No description provided for @categorySport.
+  ///
+  /// In en, this message translates to:
+  /// **'Sport'**
+  String get categorySport;
+
+  /// No description provided for @categoryVolunteering.
+  ///
+  /// In en, this message translates to:
+  /// **'Volunteering'**
+  String get categoryVolunteering;
+
+  /// No description provided for @categoryEntertainment.
+  ///
+  /// In en, this message translates to:
+  /// **'Entertainment'**
+  String get categoryEntertainment;
+
+  /// No description provided for @categoryClubEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'Club Events'**
+  String get categoryClubEvents;
+
+  /// No description provided for @nextDay.
+  ///
+  /// In en, this message translates to:
+  /// **'{time}, next day'**
+  String nextDay(String time);
+
+  /// No description provided for @hasNews.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, new'**
+  String hasNews(String label);
 }
 
 class _EventsLocalizationsDelegate
