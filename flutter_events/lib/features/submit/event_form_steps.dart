@@ -95,7 +95,7 @@ class EventAboutStep extends StatelessWidget {
       children: [
         for (final category in categories)
           NumerWordChoice(
-            label: category.name,
+            label: categoryTitle(category.name),
             isSelected: category.name == form.category,
             onTap: () {
               NumerFeedback.play(NumerTouch.pick);

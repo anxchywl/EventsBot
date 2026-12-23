@@ -8,6 +8,7 @@ import '../../core/cache_store.dart';
 import '../../core/campus_time.dart';
 import '../../core/event_draft_store.dart';
 import '../../core/exceptions.dart';
+import '../../core/refusals.dart';
 import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/category_model.dart';
@@ -272,6 +273,21 @@ class EventForm extends ChangeNotifier {
   }
 
   Future<void> send() async {
+    try {
+      await _sendOnce();
+    } on ApiException catch (error) {
+      final isLost =
+          error.code == RefusalCode.coverExpired ||
+          error.code == RefusalCode.coverFailed;
+      if (!isLost || cover.bytes == null) rethrow;
+      // the server lost the picture, the phone still has it
+      await cover.upload();
+      if (cover.ref == null) rethrow;
+      await _sendOnce();
+    }
+  }
+
+  Future<void> _sendOnce() async {
     final event = editing;
     final body = _body();
     if (event == null) {

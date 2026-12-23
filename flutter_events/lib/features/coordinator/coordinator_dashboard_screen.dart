@@ -329,12 +329,7 @@ class _CoordinatorDashboardScreenState
   Widget _requestCard(EventModel event) {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: EventCard(
-        event: event,
-        hideStatus: true,
-        showCategory: false,
-        onTap: () => _openDetail(event),
-      ),
+      child: EventCard(event: event, onTap: () => _openDetail(event)),
     );
   }
 }

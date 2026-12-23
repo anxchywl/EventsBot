@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:numer_ui/numer_ui.dart';
 
+import '../../l10n/events_formats.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 
@@ -43,7 +44,9 @@ class CategoryChooser extends StatelessWidget {
     children: [
       for (final category in [null, ...categories])
         NumerWordChoice(
-          label: category ?? EventsL10n.current.all,
+          label: category == null
+              ? EventsL10n.current.all
+              : categoryTitle(category),
           isSelected: category == selected,
           onTap: () {
             NumerFeedback.play(NumerTouch.pick);
