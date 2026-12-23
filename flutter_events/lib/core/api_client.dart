@@ -14,6 +14,7 @@ import 'auth_store.dart';
 import 'constants.dart';
 import 'exceptions.dart';
 import 'host_session.dart';
+import 'refusals.dart';
 
 part 'api_request.dart';
 
@@ -73,43 +74,35 @@ class SessionProfile {
 bool _isOk(int code) => code >= 200 && code < 300;
 
 Never _throwFor(http.Response response) {
-  String message;
-  var isFromApi = false;
-  try {
-    final body = jsonDecode(response.body);
-    final detail = body is Map ? body['detail'] : null;
-    if (detail is String) {
-      message = detail;
-      isFromApi = true;
-    } else if (detail is Map && detail['detail'] is String) {
-      message = detail['detail'] as String;
-    } else if (detail is List && detail.isNotEmpty) {
-      final first = detail.first;
-      message = first is Map && first['msg'] != null
-          ? first['msg'].toString()
-          : detail.toString();
-    } else {
-      message = EventsL10n.current.somethingWentWrong;
-    }
-  } catch (_) {
-    message = EventsL10n.current.somethingWentWrong;
-  }
-
+  final (code, isFromApi) = _refusalOf(response.body);
+  final message = refusalText(response.statusCode, code);
   switch (response.statusCode) {
     case 401:
       final requestToken = _requestTokens[response];
       if (requestToken != null) {
         unawaited(AuthStore.expireIfCurrent(requestToken));
       }
-      throw UnauthorizedException(message);
+      throw UnauthorizedException(message, code: code);
     case 403:
-      throw ForbiddenException(message);
+      throw ForbiddenException(message, code: code);
     case 404 when isFromApi:
-      throw NotFoundException(message);
+      throw NotFoundException(message, code: code);
     case 409:
-      throw ConflictException(message);
+      throw ConflictException(message, code: code);
     default:
-      throw ApiException(response.statusCode, message);
+      throw ApiException(response.statusCode, message, code: code);
+  }
+}
+
+// an older server sends no code
+(String?, bool isFromApi) _refusalOf(String body) {
+  try {
+    final answer = jsonDecode(body);
+    if (answer is! Map) return (null, false);
+    final code = answer['code'];
+    return (code is String ? code : null, answer['detail'] is String);
+  } on FormatException {
+    return (null, false);
   }
 }
 
@@ -290,6 +283,19 @@ Future<EventModel> fetchEvent(int id) async {
   return EventModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
 }
 
+// only for the numbers, an older server does not know these
+Future<void> countOpened(int id) => _count('opened', id);
+
+Future<void> countRegister(int id) => _count('register', id);
+
+Future<void> _count(String what, int id) async {
+  try {
+    await _post(_uri('/api/flutter/events/$id/$what'), auth: true);
+  } on Exception catch (error) {
+    debugPrint('$what not counted: ${error.runtimeType}');
+  }
+}
+
 Future<String> uploadCover({
   required List<int> bytes,
   required String filename,
@@ -354,12 +360,17 @@ Future<EventModel> resubmitEvent(int id, Map<String, dynamic> fields) async {
 Future<EventModel> updateEventStatus(
   int id,
   String status,
-  String? comment,
-) async {
+  String? comment, {
+  String? seenVersion,
+}) async {
   final response = await _patch(
     _uri('/api/flutter/events/$id/status'),
     auth: true,
-    body: jsonEncode({'status': status, 'comment': comment}),
+    body: jsonEncode({
+      'status': status,
+      'comment': comment,
+      'seen_version': ?seenVersion,
+    }),
   );
   if (!_isOk(response.statusCode)) _throwFor(response);
   return EventModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
@@ -378,16 +389,6 @@ Future<EventModel> cancelEvent(int id, {String? comment}) async {
 Future<void> deleteEvent(int id) async {
   final response = await _delete(_uri('/api/flutter/events/$id'), auth: true);
   if (!_isOk(response.statusCode)) _throwFor(response);
-}
-
-Future<EventModel> patchEvent(int id, {String? endTime}) async {
-  final response = await _patch(
-    _uri('/api/flutter/events/$id'),
-    auth: true,
-    body: jsonEncode({'event_end_time': endTime}),
-  );
-  if (!_isOk(response.statusCode)) _throwFor(response);
-  return EventModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
 }
 
 List<EventModel> _decodeEventList(String body) {

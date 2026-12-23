@@ -519,9 +519,15 @@ class EventCache extends ChangeNotifier {
   Future<EventModel> updateStatus(
     int id,
     String status,
-    String? comment,
-  ) async {
-    final updated = await updateEventStatus(id, status, comment);
+    String? comment, {
+    String? seenVersion,
+  }) async {
+    final updated = await updateEventStatus(
+      id,
+      status,
+      comment,
+      seenVersion: seenVersion,
+    );
     if (updated.id != id) _removeEvent(id);
     _put(updated);
     if (!_isQueueStatus(updated.status)) {
@@ -568,17 +574,6 @@ class EventCache extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<EventModel> patch(int id, {String? endTime}) async {
-    final updated = await patchEvent(id, endTime: endTime);
-    _put(updated);
-    for (final key in _persistedLists) {
-      if (_lists[key]?.ids.contains(id) ?? false) _markStale(key);
-    }
-    _persistAll();
-    notifyListeners();
-    return updated;
-  }
-
   // ── Internal helpers ────────────────────────────────────────────────────
 
   void _absorb(Iterable<EventModel> events) {
@@ -614,7 +609,7 @@ class EventCache extends ChangeNotifier {
 
   void _put(EventModel event, [Map<int, KeptEvent>? kept]) {
     syncEventReminder(event, kept ?? _kept);
-    _events[event.id] = event;
+    _events[event.id] = event.withNotesOf(_events[event.id]);
   }
 
   void _removeEvent(int id) {
