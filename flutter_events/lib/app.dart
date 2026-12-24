@@ -128,6 +128,9 @@ class _EventsFeatureState extends State<EventsFeature> {
   _StartupFailure? _failure;
   int _attempt = 0;
 
+  // the pages start anew when the person turns out to be someone else
+  int _access = 0;
+
   @override
   void initState() {
     super.initState();
@@ -202,6 +205,15 @@ class _EventsFeatureState extends State<EventsFeature> {
         if (!mounted || attempt != _attempt) return;
         AuthStore.useHost(session);
       }
+      if (!mounted || attempt != _attempt) return;
+      // the saved events are there at once, the server is asked behind them
+      if (AuthStore.restoreHost()) {
+        setState(() {
+          _ready = true;
+          _loading = false;
+        });
+      }
+      final known = (AuthStore.userId, AuthStore.role);
       final profile = await bootstrapSession();
       if (!mounted || attempt != _attempt) return;
       await AuthStore.saveHost(
@@ -211,7 +223,10 @@ class _EventsFeatureState extends State<EventsFeature> {
         isTelegramLinked: profile.telegramLinked,
       );
       if (!mounted || attempt != _attempt) return;
-      setState(() => _ready = true);
+      setState(() {
+        if (_ready && known != (AuthStore.userId, AuthStore.role)) _access++;
+        _ready = true;
+      });
     } on UnauthorizedException {
       if (!mounted || attempt != _attempt) return;
       _showExpired();
@@ -220,7 +235,10 @@ class _EventsFeatureState extends State<EventsFeature> {
       setState(() => _failure = _StartupFailure.offline);
     } on ForbiddenException {
       if (!mounted || attempt != _attempt) return;
-      setState(() => _failure = _StartupFailure.forbidden);
+      setState(() {
+        _ready = false;
+        _failure = _StartupFailure.forbidden;
+      });
     } catch (_) {
       if (!mounted || attempt != _attempt) return;
       setState(() => _failure = _StartupFailure.unavailable);
@@ -262,7 +280,10 @@ class _EventsFeatureState extends State<EventsFeature> {
         valueListenable: AuthStore.sessionChanges,
         builder: (context, _, _) => EventsHomeScreen(
           // one account never shows the lists of another, a link keeps the account
-          key: ValueKey(AuthStore.host?.accountId ?? AuthStore.userId),
+          key: ValueKey((
+            AuthStore.host?.accountId ?? AuthStore.userId,
+            _access,
+          )),
           initialEventToken: _pendingEventToken,
           onInitialEventHandled: () =>
               setState(() => _handledEventToken = widget.initialEventToken),

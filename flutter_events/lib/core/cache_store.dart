@@ -92,10 +92,12 @@ class CacheStore {
 
   // the saved events outlive the process, so whose they are is saved with them
   static Future<void> claim(String owner) async {
-    if (_prefs.getString(_kOwnerKey) == owner) return;
+    if (isOf(owner)) return;
     await clearAll();
     await _prefs.setString(_kOwnerKey, owner);
   }
+
+  static bool isOf(String owner) => _prefs.getString(_kOwnerKey) == owner;
 
   static Future<void> _clearPrefs() async {
     for (final key in _prefs.getKeys().toList()) {
