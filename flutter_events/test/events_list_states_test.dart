@@ -56,14 +56,14 @@ void main() {
     await tester.pumpWidget(eventsTestApp(const EventsHomeScreen()));
     await settle(tester);
 
-    expect(find.text('Events are down'), findsOneWidget);
+    expect(find.text('Something went wrong'), findsOneWidget);
     final before = client.count('/api/flutter/events');
     fail = false;
     await tester.tap(find.text('Retry'));
     await settle(tester);
 
     expect(client.count('/api/flutter/events'), greaterThan(before));
-    expect(find.text('Events are down'), findsNothing);
+    expect(find.text('Something went wrong'), findsNothing);
     expect(find.text('Robotics night'), findsOneWidget);
   });
 

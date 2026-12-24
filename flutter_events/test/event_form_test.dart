@@ -179,7 +179,7 @@ void main() {
 
     answer.complete(jsonResponse({'detail': 'Try later'}, 503));
     await tester.pumpAndSettle();
-    expect(find.text('Try later'), findsOneWidget);
+    expect(find.text('Something went wrong'), findsOneWidget);
     expect(_action(Icons.check_rounded), findsOneWidget);
   });
 
