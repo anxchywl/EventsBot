@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -22,6 +23,9 @@ class EventDraftKeeper with WidgetsBindingObserver {
   bool _isOpening = true;
   Future<void> _writing = Future.value();
 
+  // the one on the phone, a draft is written far more often than a picture
+  Uint8List? _kept;
+
   // true when there was one
   Future<bool> restore() async {
     final userId = _userId;
@@ -31,9 +35,24 @@ class EventDraftKeeper with WidgetsBindingObserver {
     _isOpening = false;
     // typed into before it was read, or closed again
     if (_isDone || draft == null || _form.isChanged) return false;
-    if (_form.restore(draft)) return true;
+    if (_form.restore(draft)) {
+      await _restoreCover(draft, userId);
+      return true;
+    }
     await EventDraftStore.clear(userId, eventId: eventId);
     return false;
+  }
+
+  Future<void> _restoreCover(EventDraft draft, int userId) async {
+    if (draft.cover == DraftCover.removed) return _form.cover.remove();
+    if (draft.cover == null) return;
+    final bytes = await EventDraftStore.loadPicture(
+      userId,
+      eventId: draft.eventId,
+    );
+    if (_isDone || bytes == null || _form.cover.isChanged) return;
+    _kept = bytes;
+    unawaited(_form.cover.restore(bytes));
   }
 
   void _wait() {
@@ -47,6 +66,14 @@ class EventDraftKeeper with WidgetsBindingObserver {
     final userId = _userId;
     if (_isDone || _isOpening || userId == null) return;
     final draft = _form.draftFor(userId);
+    final picture = _form.cover.bytes;
+    if (!identical(picture, _kept)) {
+      _kept = picture;
+      final eventId = _form.editing?.id;
+      _write(
+        () => EventDraftStore.savePicture(picture, userId, eventId: eventId),
+      );
+    }
     _write(
       () => draft == null
           ? EventDraftStore.clear(userId, eventId: _form.editing?.id)

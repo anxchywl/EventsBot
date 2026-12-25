@@ -17,7 +17,7 @@ import 'event_cover.dart';
 import 'event_form_validation.dart';
 
 const _usualLength = 60;
-const _lastMinute = 24 * 60 - 1;
+const _dayLength = 24 * 60;
 
 enum EventField { title, organizer, about, place, link, kit, materials }
 
@@ -56,7 +56,7 @@ class EventForm extends ChangeNotifier {
   String? get category => _category;
   List<CategoryModel>? get categories => _categories;
   bool get hasCategoryFailure => _hasCategoryFailure;
-  bool get isChanged => _snapshot() != _initial;
+  bool get isChanged => _snapshot() != _initial || cover.isChanged;
 
   int? get _categoryId => _categories
       ?.where((category) => category.name == _category)
@@ -118,15 +118,20 @@ class EventForm extends ChangeNotifier {
   void setStart(int minutes) {
     _start = minutes;
     final end = _endBefore;
-    _end = end != null && end > minutes
+    _end = end != null && (end > minutes || endsNextDay(minutes, end))
         ? end
-        : (minutes + _usualLength).clamp(0, _lastMinute);
+        : _usualEnd(minutes);
     _notify();
   }
 
+  static int _usualEnd(int start) => (start + _usualLength) % _dayLength;
+
+  bool get isOvernight =>
+      _start != null && _end != null && endsNextDay(_start!, _end!);
+
   void openEnd() {
     if (_start == null) openStart();
-    if (_end == null) setEnd((_start! + _usualLength).clamp(0, _lastMinute));
+    if (_end == null) setEnd(_usualEnd(_start!));
   }
 
   void setEnd(int minutes) {
@@ -246,23 +251,24 @@ class EventForm extends ChangeNotifier {
 
   // another event in the same place at the same time
   String? get _conflict {
-    final start = _start;
-    final end = _end;
+    final day = _day;
     final place = _text(EventField.place).trim().toLowerCase();
-    if (_day == null || start == null || end == null || place.isEmpty) {
+    if (day == null || _start == null || _end == null || place.isEmpty) {
       return null;
     }
+    final start = campusInstant(day, _start!);
+    final end = campusInstant(isOvernight ? dayAfter(day, 1) : day, _end!);
     for (final other in _others) {
-      final from = minutesOfDay(other.eventTime);
+      final from = eventStartsAt(other);
+      final to = eventEndsAt(other);
       if (other.id == editing?.id ||
           other.id == editing?.parentEventId ||
           from == null ||
-          eventDay(other) != _day ||
+          to == null ||
           other.location.trim().toLowerCase() != place) {
         continue;
       }
-      final to = minutesOfDay(other.eventEndTime) ?? from + _usualLength;
-      if (start < to && end > from) {
+      if (start.isBefore(to) && end.isAfter(from)) {
         return EventsL10n.current.placeTaken(
           other.title,
           timeRange(other.eventTime, other.eventEndTime),
@@ -364,6 +370,9 @@ class EventForm extends ChangeNotifier {
           categoryName: _category,
           eventId: editing?.id,
           base: editing == null ? null : _initial,
+          cover: cover.isChanged
+              ? (cover.removesSaved ? DraftCover.removed : DraftCover.chosen)
+              : null,
         );
 
   // false when the event has changed since the draft was left

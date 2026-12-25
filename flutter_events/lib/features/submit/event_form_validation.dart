@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/campus_time.dart';
 import '../../l10n/events_strings.dart';
 
 abstract final class EventFormLimits {
@@ -112,7 +113,7 @@ String? validateEventEndTime({
   if (startTime == null) return null;
   final startMinutes = startTime.hour * 60 + startTime.minute;
   final endMinutes = endTime.hour * 60 + endTime.minute;
-  if (endMinutes <= startMinutes) {
+  if (endMinutes <= startMinutes && !endsNextDay(startMinutes, endMinutes)) {
     return EventsL10n.current.endTimeNotAfterStart;
   }
   return null;

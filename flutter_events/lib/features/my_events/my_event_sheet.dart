@@ -150,20 +150,16 @@ class _MyEventSheetState extends State<MyEventSheet> {
     );
   }
 
-  // the server lets coordinators decide instead of editing their own
   List<NumerSheetBarAction> _actions(EventModel event) {
     final strings = EventsL10n.current;
-    if (AuthStore.isAdmin) {
-      return [
+    return [
+      if (AuthStore.isAdmin)
         NumerSheetBarAction(
           icon: Icons.fact_check_outlined,
           tooltip: strings.reviewEvent,
-          onPressed: () => openModeration(context, event),
+          onPressed: _isDeleting ? null : () => openModeration(context, event),
         ),
-      ];
-    }
-    return [
-      if (event.isNeedsChanges || event.isApproved)
+      if (event.isUndecided || event.isApproved)
         NumerSheetBarAction(
           icon: Icons.edit_outlined,
           tooltip: strings.editEvent,

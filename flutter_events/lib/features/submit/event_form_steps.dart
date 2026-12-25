@@ -148,7 +148,9 @@ class EventWhenStep extends StatelessWidget {
               ),
               NumerValueRow(
                 title: strings.ends,
-                value: _timeValue(form.end),
+                value: form.isOvernight
+                    ? strings.nextDay(_timeValue(form.end))
+                    : _timeValue(form.end),
                 onTap: onEnd,
               ),
               const SizedBox(height: NumerSpace.sm),

@@ -429,6 +429,53 @@ void main() {
     expect(_action(Icons.delete_outline_rounded), findsNothing);
   });
 
+  testWidgets('a waiting request can be changed', (tester) async {
+    final event = eventJson(status: 'pending', date: campusDate(9));
+    final sent = _serve([event]);
+    await _mine(tester, event);
+    await _tap(tester, _action(Icons.edit_outlined));
+    await _type(tester, 'Name', 'Robotics day');
+    await _tap(tester, _action(Icons.arrow_forward_rounded));
+    await _tap(tester, _action(Icons.arrow_forward_rounded));
+    await _tap(tester, _action(Icons.check_rounded));
+    expect(sent.single.$1, 'POST /api/flutter/events/1/resubmit');
+    expect(sent.single.$2['title'], 'Robotics day');
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('a coordinator reviews, edits and deletes an own event', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => AuthStore.save(token: 'token', role: 'admin', userId: 7),
+    );
+    final event = eventJson();
+    _serve([event]);
+    await _mine(tester, event);
+    expect(_action(Icons.fact_check_outlined), findsOneWidget);
+    expect(_action(Icons.edit_outlined), findsOneWidget);
+    expect(_action(Icons.delete_outline_rounded), findsOneWidget);
+  });
+
+  test('a night event meets the one that starts after midnight', () async {
+    final event = eventJson(date: campusDate(9))
+      ..['event_time'] = '00:30'
+      ..['event_end_time'] = '03:00';
+    useFakeHttp(eventsRoute([event]));
+    final form = EventForm(day: dayAfter(campusToday(), 8));
+    addTearDown(form.dispose);
+    await form.loadOthers();
+    form.texts[EventField.place]!.text = 'Block C';
+    form
+      ..setStart(22 * 60)
+      ..setEnd(60);
+    expect(form.problem(1), contains('Robotics night'));
+    form.setEnd(30);
+    expect(form.problem(1), isNull);
+    form.setEnd(7 * 60);
+    expect(form.problem(1), contains('06:00'));
+  });
+
   test('the end follows the start only when it has to', () {
     final form = EventForm()
       ..openStart()
@@ -438,7 +485,8 @@ void main() {
       ..setEnd(20 * 60)
       ..openStart()
       ..setStart(23 * 60 + 30);
-    expect(form.end, 23 * 60 + 59);
+    expect(form.end, 30);
+    expect(form.isOvernight, isTrue);
     form.setStart(17 * 60);
     expect(form.end, 20 * 60);
     form.dispose();
