@@ -24,6 +24,7 @@ class RealtimeUpdates {
   Timer? _reconnectTimer;
   bool _connecting = false;
   bool _closed = false;
+  bool _isPaused = false;
 
   // Capped exponential backoff so a persistent failure (server down, or a 401
   // from a stale token) does not reconnect in a tight 3 s loop. Reset to 0 once
@@ -37,6 +38,17 @@ class RealtimeUpdates {
     return _controller.stream;
   }
 
+  // nobody looks at the events, what was missed is asked for afterwards
+  Future<void> pause() {
+    _isPaused = true;
+    return disconnect();
+  }
+
+  void resume() {
+    _isPaused = false;
+    ensureConnected();
+  }
+
   void ensureConnected() {
     if (!_connecting &&
         _linesSub == null &&
@@ -46,7 +58,12 @@ class RealtimeUpdates {
   }
 
   Future<void> _connect({String? refreshedAccountId}) async {
-    if (_closed || !AuthStore.isLoggedIn || EventsApi.baseUrl.isEmpty) return;
+    if (_closed ||
+        _isPaused ||
+        !AuthStore.isLoggedIn ||
+        EventsApi.baseUrl.isEmpty) {
+      return;
+    }
     final host = AuthStore.host;
     _connecting = true;
 
@@ -70,6 +87,8 @@ class RealtimeUpdates {
         _scheduleReconnect();
         return;
       }
+
+      if (_isPaused) return await disconnect();
 
       // Connected: clear the backoff so the next drop retries promptly.
       _reconnectAttempts = 0;
@@ -125,7 +144,7 @@ class RealtimeUpdates {
     _linesSub = null;
     _client?.close(force: true);
     _client = null;
-    if (_closed || (_reconnectTimer?.isActive ?? false)) return;
+    if (_closed || _isPaused || (_reconnectTimer?.isActive ?? false)) return;
 
     final backoffMs = (_baseBackoff.inMilliseconds * (1 << _reconnectAttempts))
         .clamp(_baseBackoff.inMilliseconds, _maxBackoff.inMilliseconds);

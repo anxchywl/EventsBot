@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/cache_store.dart';
+import '../../core/watching.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../events/event_card.dart';
@@ -31,18 +32,12 @@ class CoordinatorDashboardScreen extends StatefulWidget {
       _CoordinatorDashboardScreenState();
 }
 
-class _CoordinatorDashboardScreenState
-    extends State<CoordinatorDashboardScreen> {
-  // The queue is time-critical; the poll cadence is retained as an SSE fallback,
-  // but a tick only reaches the network when the (shorter) pending TTL has
-  // elapsed — see [EventCache.pending].
-  static const _pollInterval = Duration(seconds: 20);
-
+class _CoordinatorDashboardScreenState extends State<CoordinatorDashboardScreen>
+    with Watching<CoordinatorDashboardScreen> {
   bool _loading = true;
   String? _error;
   bool _stale = false;
   List<EventModel> _events = [];
-  Timer? _pollTimer;
 
   // When on, the queue shows rejected / needs-changes events instead of pending.
   // Backend fetch also switches to the rejected cache key.
@@ -58,15 +53,16 @@ class _CoordinatorDashboardScreenState
     _loading = cached == null;
     EventCache.instance.addListener(_onCacheChanged);
     _refresh();
-    _pollTimer = Timer.periodic(_pollInterval, (_) => _refresh());
   }
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     EventCache.instance.removeListener(_onCacheChanged);
     super.dispose();
   }
+
+  @override
+  void onWatch() => unawaited(_refresh());
 
   void _onCacheChanged() {
     if (!mounted) return;

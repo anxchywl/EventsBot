@@ -27,6 +27,13 @@ class EventFeed extends ChangeNotifier {
         fetchedAt: EventCache.instance.fetchedAtApproved,
       );
 
+  EventFeed.past()
+    : this(
+        peek: EventCache.instance.peekPast,
+        load: EventCache.instance.past,
+        fetchedAt: EventCache.instance.fetchedAtPast,
+      );
+
   EventFeed.mine()
     : this(
         peek: EventCache.instance.peekMy,

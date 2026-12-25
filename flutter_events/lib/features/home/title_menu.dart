@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:numer_ui/numer_ui.dart';
 
+import '../../l10n/events_strings.dart';
+import 'news_dot.dart';
+
 const _unfold = Duration(milliseconds: 360);
 const _fold = Duration(milliseconds: 260);
 const double _rowHeight = 52;
@@ -12,11 +15,13 @@ Future<int?> showTitleMenu(
   required double top,
   required List<String> labels,
   required int selected,
+  Set<int> marked = const {},
 }) => Navigator.of(context, rootNavigator: true).push(
   _TitleMenuRoute(
     top: top,
     labels: labels,
     selected: selected,
+    marked: marked,
     label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     isStill: MediaQuery.disableAnimationsOf(context),
   ),
@@ -27,6 +32,7 @@ class _TitleMenuRoute extends PopupRoute<int> {
     required this.top,
     required this.labels,
     required this.selected,
+    required this.marked,
     required this.label,
     required this.isStill,
   });
@@ -34,6 +40,9 @@ class _TitleMenuRoute extends PopupRoute<int> {
   final double top;
   final List<String> labels;
   final int selected;
+
+  // rows with something new behind them
+  final Set<int> marked;
   final String label;
   final bool isStill;
 
@@ -108,6 +117,9 @@ class _TitleMenuRoute extends PopupRoute<int> {
         for (final (index, label) in labels.indexed)
           NumerPressable(
             selected: index == selected,
+            semanticLabel: marked.contains(index)
+                ? EventsL10n.current.hasNews(label)
+                : null,
             onTap: () {
               if (!isCurrent) return;
               NumerFeedback.play(NumerTouch.pick);
@@ -116,8 +128,9 @@ class _TitleMenuRoute extends PopupRoute<int> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: _rowHeight),
               child: Row(
+                spacing: NumerSpace.sm,
                 children: [
-                  Expanded(
+                  Flexible(
                     child: Text(
                       label,
                       style: context.text.heading.copyWith(
@@ -126,8 +139,11 @@ class _TitleMenuRoute extends PopupRoute<int> {
                       ),
                     ),
                   ),
-                  if (index == selected)
+                  if (marked.contains(index)) const NewsDot(isShown: true),
+                  if (index == selected) ...[
+                    const Spacer(),
                     Icon(Icons.check_rounded, color: colors.primary),
+                  ],
                 ],
               ),
             ),

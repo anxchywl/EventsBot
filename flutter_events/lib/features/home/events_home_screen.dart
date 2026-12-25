@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:numer_ui/numer_ui.dart';
 
@@ -7,7 +8,10 @@ import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
 import '../../core/campus_time.dart';
 import '../../core/event_reminders.dart';
+import '../../core/event_news.dart';
 import '../../core/exceptions.dart';
+import '../../core/realtime_updates.dart';
+import '../../core/watching.dart';
 import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../coordinator/coordinator_dashboard_screen.dart';
@@ -22,9 +26,11 @@ import 'event_list_skeleton.dart';
 import 'event_lists.dart';
 import 'event_search.dart';
 import 'going_action.dart';
+import 'news_dot.dart';
 import 'title_menu.dart';
 
-const _pollInterval = Duration(seconds: 20);
+// a page opened over this one is no reason to leave the live connection
+const _goneAfter = Duration(minutes: 1);
 const _roleTaps = 5;
 
 enum _Section { upcoming, past, mine, requests, analytics }
@@ -52,13 +58,19 @@ class EventsHomeScreen extends StatefulWidget {
   State<EventsHomeScreen> createState() => _EventsHomeScreenState();
 }
 
-class _EventsHomeScreenState extends State<EventsHomeScreen> {
+class _EventsHomeScreenState extends State<EventsHomeScreen>
+    with Watching<EventsHomeScreen> {
   final _approved = EventFeed.approved();
   final _mine = EventFeed.mine();
+
+  // nobody asks for the past ones before they are shown
+  EventFeed? _past;
   final _searchText = TextEditingController();
   final _searchFocus = FocusNode();
   final _title = GlobalKey();
-  late final Timer _poll;
+  Timer? _leaving;
+  bool _isGone = false;
+  Set<_Section> _news = const {};
   _Section _section = _Section.upcoming;
   DateTime? _day;
   bool _isSearching = false;
@@ -74,8 +86,8 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     super.initState();
     EventCache.instance.attachRealtime();
     _approved.addListener(_openInitialEvent);
-    // changes arrive on their own, this only covers a lost connection
-    _poll = Timer.periodic(_pollInterval, (_) => _refresh());
+    RealtimeUpdates.instance.resume();
+    EventCache.instance.addListener(_lookForNews);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_start());
     });
@@ -91,7 +103,9 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
 
   @override
   void dispose() {
-    _poll.cancel();
+    _leaving?.cancel();
+    EventCache.instance.removeListener(_lookForNews);
+    _past?.dispose();
     _approved.dispose();
     _mine.dispose();
     _searchText.dispose();
@@ -99,7 +113,61 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     super.dispose();
   }
 
+  @override
+  void onWatch() {
+    unawaited(_refresh());
+    // a decision about an own event arrives by itself, a new request does not
+    if (AuthStore.isAdmin) unawaited(_askForNews());
+  }
+
+  @override
+  void onWatchingChanged(bool isWatching) {
+    _leaving?.cancel();
+    if (!isWatching) {
+      if (!isAwake) return _leave();
+      _leaving = Timer(_goneAfter, _leave);
+    } else if (_isGone) {
+      _isGone = false;
+      RealtimeUpdates.instance.resume();
+      unawaited(_refresh(force: true));
+    }
+  }
+
+  void _leave() {
+    _isGone = true;
+    unawaited(RealtimeUpdates.instance.pause());
+  }
+
+  // both lists are asked for quietly, they only matter for the mark
+  Future<void> _askForNews() async {
+    try {
+      await EventCache.instance.my();
+      await EventCache.instance.pending();
+    } on Exception {
+      return;
+    }
+    _lookForNews();
+  }
+
+  void _lookForNews() {
+    if (!mounted) return;
+    final mine = EventCache.instance.peekMy();
+    final requests = EventCache.instance.peekPending();
+    if (_section == _Section.mine) EventNews.markMine(mine);
+    if (_section == _Section.requests) EventNews.markRequests(requests);
+    final news = {
+      if (_section != _Section.mine && EventNews.hasDecision(mine))
+        _Section.mine,
+      if (_section != _Section.requests &&
+          AuthStore.isAdmin &&
+          EventNews.hasRequest(requests))
+        _Section.requests,
+    };
+    if (!setEquals(news, _news)) setState(() => _news = news);
+  }
+
   Future<void> _start() async {
+    unawaited(_askForNews());
     _openInitialEvent();
     final hasAnswer = await _approved.refresh(
       force: widget.initialEventToken != null,
@@ -126,9 +194,18 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
     });
   }
 
-  EventFeed get _feed => _section == _Section.mine ? _mine : _approved;
+  EventFeed get _feed => switch (_section) {
+    _Section.mine => _mine,
+    _Section.past => _pastFeed,
+    _ => _approved,
+  };
 
-  Future<void> _refresh({bool force = false}) => _feed.refresh(force: force);
+  EventFeed get _pastFeed => _past ??= EventFeed.past();
+
+  Future<void> _refresh({bool force = false}) => Future.wait([
+    _feed.refresh(force: force),
+    if (_onlyGoing) _pastFeed.refresh(force: force),
+  ]);
 
   void _open(EventModel event) =>
       unawaited(showEventSheet(context, event, openLink: widget.openLink));
@@ -151,6 +228,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       _onlyGoing = false;
     });
     unawaited(_refresh());
+    _lookForNews();
   }
 
   Future<void> _choose() async {
@@ -164,6 +242,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
           title.localToGlobal(Offset(0, title.size.height / 2)).dy +
           kToolbarHeight / 2,
       labels: [for (final section in sections) _label(section)],
+      marked: {for (final section in _news) sections.indexOf(section)},
       selected: sections.indexOf(_section),
     );
     if (!mounted) return;
@@ -250,6 +329,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
       _ => ListenableBuilder(
         listenable: Listenable.merge([
           _feed,
+          if (_onlyGoing) _pastFeed,
           _searchText,
           HostReminders.changes,
           if (HostReminders.current case final Listenable kept) kept,
@@ -267,11 +347,23 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
 
   Widget _bar() => NumerPageBar(title: _titleButton(), actions: _actions());
 
-  Widget _titleButton() => NumerTitleButton(
-    key: _title,
-    label: _heading,
-    isOpen: _isMenuOpen,
-    onTap: () => unawaited(_choose()),
+  Widget _titleButton() => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: NumerSpace.xs,
+    children: [
+      Flexible(
+        child: NumerTitleButton(
+          key: _title,
+          label: _heading,
+          isOpen: _isMenuOpen,
+          semanticLabel: _news.isEmpty
+              ? null
+              : EventsL10n.current.hasNews(_heading),
+          onTap: () => unawaited(_choose()),
+        ),
+      ),
+      NewsDot(isShown: _news.isNotEmpty),
+    ],
   );
 
   NumerSearch _search() => NumerSearch(
@@ -312,6 +404,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
           onChanged: (isOn) => setState(() {
             _onlyGoing = isOn;
             _day = null;
+            if (isOn) unawaited(_pastFeed.refresh());
           }),
         ),
       NumerIconAction(
@@ -397,7 +490,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen> {
             ...dayGroups(context, events: shown, today: today, onOpen: _open),
             if (_onlyGoing && day == null)
               ...pastGroup(
-                (_feed.items ?? const []).where(_isGoing),
+                (_pastFeed.items ?? const []).where(_isGoing),
                 today: today,
                 onOpen: _open,
               ),

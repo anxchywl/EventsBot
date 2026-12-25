@@ -11,6 +11,7 @@ import '../models/analytics_model.dart';
 import '../models/category_model.dart';
 import '../models/event_model.dart';
 import 'auth_store.dart';
+import 'campus_time.dart';
 import 'constants.dart';
 import 'exceptions.dart';
 import 'host_session.dart';
@@ -217,12 +218,24 @@ Future<List<EventModel>> fetchApprovedEvents({
   String? search,
   String? categorySlug,
 }) async {
-  final query = <String, String>{};
+  // an older server lists the past ones here too
+  final query = <String, String>{'period': 'upcoming'};
   if (search != null && search.isNotEmpty) query['search'] = search;
   if (categorySlug != null && categorySlug.isNotEmpty) {
     query['category_slug'] = categorySlug;
   }
   return _fetchEventPages('/api/flutter/events', query);
+}
+
+// the newest of them, an older server lists everything instead
+Future<List<EventModel>> fetchPastEvents() async {
+  final events = await _fetchEventPage('/api/flutter/events', const {
+    'period': 'past',
+  }, 0);
+  final today = campusToday();
+  return events.any((event) => eventDay(event)?.isAfter(today) ?? false)
+      ? _fetchEventPages('/api/flutter/events', const {})
+      : events;
 }
 
 Future<List<EventModel>> fetchMyEvents() async {
@@ -250,19 +263,28 @@ Future<List<EventModel>> _fetchEventPages(
   String path,
   Map<String, String> baseQuery,
 ) async {
-  const pageSize = 200;
   final events = <EventModel>[];
-  for (var offset = 0; offset <= 10000; offset += pageSize) {
-    final response = await _get(
-      _uri(path, {...baseQuery, 'limit': '$pageSize', 'offset': '$offset'}),
-      auth: true,
-    );
-    if (!_isOk(response.statusCode)) _throwFor(response);
-    final page = _decodeEventList(response.body);
+  for (var offset = 0; offset <= 10000; offset += _pageSize) {
+    final page = await _fetchEventPage(path, baseQuery, offset);
     events.addAll(page);
-    if (page.length < pageSize) break;
+    if (page.length < _pageSize) break;
   }
   return events;
+}
+
+const _pageSize = 200;
+
+Future<List<EventModel>> _fetchEventPage(
+  String path,
+  Map<String, String> query,
+  int offset,
+) async {
+  final response = await _get(
+    _uri(path, {...query, 'limit': '$_pageSize', 'offset': '$offset'}),
+    auth: true,
+  );
+  if (!_isOk(response.statusCode)) _throwFor(response);
+  return _decodeEventList(response.body);
 }
 
 Future<List<CategoryModel>> fetchCategories() async {
