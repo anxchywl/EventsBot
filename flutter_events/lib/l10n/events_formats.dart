@@ -62,6 +62,25 @@ String shortDay(DateTime day, DateTime today) {
       : DateFormat.yMMMd(locale).format(day);
 }
 
+// the categories of the server are english, one it added later stays as it is
+String categoryTitle(String name) {
+  final strings = EventsL10n.current;
+  return switch (name) {
+    'Computer Science' => strings.categoryComputerScience,
+    'Business' => strings.categoryBusiness,
+    'Engineering' => strings.categoryEngineering,
+    'Design' => strings.categoryDesign,
+    'Career' => strings.categoryCareer,
+    'Hackathons' => strings.categoryHackathons,
+    'Workshops' => strings.categoryWorkshops,
+    'Sport' => strings.categorySport,
+    'Volunteering' => strings.categoryVolunteering,
+    'Entertainment' => strings.categoryEntertainment,
+    'Club Events' => strings.categoryClubEvents,
+    _ => name,
+  };
+}
+
 String clockTime(String time) => time.length > 5 ? time.substring(0, 5) : time;
 
 String timeRange(String start, String? end) =>

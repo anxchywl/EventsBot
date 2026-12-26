@@ -63,6 +63,14 @@ class EventCover extends ChangeNotifier {
     await upload();
   }
 
+  // from a draft, its first upload is long gone from the server
+  Future<void> restore(Uint8List bytes) {
+    if (_bytes != null || imageTypeOf(bytes) == null) return Future.value();
+    _bytes = bytes;
+    _isRemoved = false;
+    return upload();
+  }
+
   Future<void> upload() async {
     final bytes = _bytes;
     final type = bytes == null ? null : imageTypeOf(bytes);

@@ -9,6 +9,14 @@ from app.db.redis import get_redis
 logger = logging.getLogger(__name__)
 
 
+# which limit it was, the middle of a key is an address or an email
+def limit_name(key: str) -> str:
+    parts = key.split(":")
+    if parts[1] in {"ip", "email", "user"}:
+        return f"{parts[1]}:{parts[-1]}"
+    return parts[1]
+
+
 async def check_rate_limit(
     key: str,
     limit: int,
@@ -33,7 +41,10 @@ async def check_rate_limit(
         await r.expire(key, window_seconds)
     if count > limit:
         logger.warning(
-            "rate_limit_exceeded key=%s limit=%d window=%d", key, limit, window_seconds
+            "rate_limit_exceeded name=%s limit=%d window=%d",
+            limit_name(key),
+            limit,
+            window_seconds,
         )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

@@ -13,6 +13,9 @@ class AuthStore {
   static const String _kFirstName = 'auth_first_name';
   static const String _kUserId = 'auth_user_id';
 
+  // goes with the saved events, it is of the same account
+  static const String _kHostProfile = 'cache_host_profile';
+
   static late SharedPreferences _prefs;
   static final ValueNotifier<int> _sessionRevision = ValueNotifier<int>(0);
   static final ValueNotifier<int> _expiryRevision = ValueNotifier<int>(0);
@@ -110,10 +113,40 @@ class AuthStore {
 
     await Future.wait([
       _clearPersistedSession(),
-      CacheStore.claim('${_host?.accountId}/$userId/$normalizedRole'),
+      CacheStore.claim(_ownerOf(userId, normalizedRole)),
     ]);
+    CacheStore.write(_kHostProfile, {
+      'account': _host?.accountId,
+      'user_id': userId,
+      'role': normalizedRole,
+      'first_name': firstName,
+      'telegram_linked': isTelegramLinked,
+    });
     CacheStore.reconnectRealtime();
     _sessionRevision.value++;
+  }
+
+  static String _ownerOf(int userId, String role) =>
+      '${_host?.accountId}/$userId/$role';
+
+  // who this account was when it was last here, false when the phone does not know
+  static bool restoreHost() {
+    final saved = CacheStore.readMap(_kHostProfile);
+    final userId = saved?['user_id'];
+    final role = saved?['role'];
+    if (userId is! int ||
+        role is! String ||
+        saved?['account'] != _host?.accountId ||
+        !CacheStore.isOf(_ownerOf(userId, role))) {
+      return false;
+    }
+    _token = null;
+    _userId = userId;
+    _role = role;
+    _firstName = saved?['first_name'] as String?;
+    _isTelegramLinked = saved?['telegram_linked'] == true;
+    _hostProfileSaved = true;
+    return true;
   }
 
   static Future<void> expireHost() async {

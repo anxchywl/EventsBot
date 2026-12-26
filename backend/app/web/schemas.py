@@ -296,6 +296,7 @@ class FriendActionResponse(BaseModel):
 
 _TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 _CLIENT_REQUEST_ID_PATTERN = r"^[a-zA-Z0-9_-]{16,64}$"
+LATEST_NIGHT_END = time(6)
 
 
 def _normalize_single_line(value: object) -> object:
@@ -345,7 +346,8 @@ def validate_event_time_range(
 ) -> tuple[time, time]:
     start_time = _parse_event_time(event_time)
     end_time = _parse_event_time(event_end_time)
-    if end_time <= start_time:
+    # past midnight only until the morning, anything later is a slip
+    if end_time == start_time or LATEST_NIGHT_END < end_time < start_time:
         raise ValueError("End time must be strictly later than start time.")
     return start_time, end_time
 
@@ -453,6 +455,8 @@ class FlutterEventItem(BaseModel):
     submitted_at: str
     # the published event an update draft belongs to
     parent_event_id: int | None = None
+    # what a waiting request says, a decision about an older state is refused
+    version: str | None = None
 
 
 class FlutterGoingChange(BaseModel):
@@ -531,6 +535,7 @@ class FlutterEventPatch(BaseModel):
 class FlutterEventStatusUpdate(BaseModel):
     status: Literal["approved", "rejected", "needs_changes"]
     comment: str | None = Field(default=None, max_length=500)
+    seen_version: str | None = Field(default=None, max_length=16)
 
     _normalize_comment = field_validator("comment", mode="before")(
         _normalize_optional_multiline
@@ -621,11 +626,7 @@ class FlutterEventResubmit(BaseModel):
         if self.event_date is not None and self.event_date < today:
             raise ValueError("Event date cannot be in the past.")
 
-        start_time = end_time = None
-        if self.event_time is not None:
-            start_time = _parse_event_time(self.event_time)
-        if self.event_end_time is not None:
-            end_time = _parse_event_time(self.event_end_time)
+        start_time = _parse_event_time(self.event_time) if self.event_time else None
 
         if (
             self.event_date is not None
@@ -635,8 +636,8 @@ class FlutterEventResubmit(BaseModel):
         ):
             raise ValueError("Event start time has already passed today.")
 
-        if start_time is not None and end_time is not None and end_time <= start_time:
-            raise ValueError("End time must be strictly later than start time.")
+        if self.event_time and self.event_end_time:
+            validate_event_time_range(self.event_time, self.event_end_time)
 
         return self
 

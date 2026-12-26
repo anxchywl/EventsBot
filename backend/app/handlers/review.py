@@ -30,6 +30,7 @@ from app.services.review import (
     review_stamp,
     send_review_card,
 )
+from app.web.errors import ApiError
 from app.web.routers.flutter_events import moderate_event
 from app.web.schemas import FlutterEventStatusUpdate
 
@@ -94,8 +95,10 @@ async def _decide(
             user,
             session,
         )
+    except ApiError as exc:
+        await session.rollback()
+        return t(f"review.refused.{exc.code}", language)
     except HTTPException as exc:
-        # numer shows the same english reason
         await session.rollback()
         return html.escape(str(exc.detail))
     return t(f"review.done.{STATUS_OF[action]}", language)

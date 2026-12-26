@@ -42,6 +42,13 @@ class CoverUploadError(Exception):
         self.status_code = status_code
         self.detail = detail
 
+    @property
+    def code(self) -> str:
+        if self.status_code == 413:
+            return "cover_too_large"
+        # telegram or its settings, trying again can help
+        return "cover_failed" if self.status_code >= 500 else "cover_unsupported"
+
 
 def _extension(filename: str | None) -> str:
     # client filenames are never stored
@@ -158,12 +165,15 @@ async def revalidate_stored_cover(file_id: str) -> bool:
 
 async def stage_cover_bytes(clean: bytes, user_id: int) -> str:
     # delay telegram storage until submit
-    settings = get_settings()
     token = secrets.token_urlsafe(24)
-    ttl = settings.media_cover_staging_ttl
+    await _stage(token, clean, user_id)
+    return token
+
+
+async def _stage(token: str, clean: bytes, user_id: int) -> None:
+    ttl = get_settings().media_cover_staging_ttl
     await get_redis().set(f"{_STAGING_PREFIX}{token}", str(user_id), ex=ttl)
     await get_media_redis().set(f"{_STAGING_BYTES_PREFIX}{token}", clean, ex=ttl)
-    return token
 
 
 async def consume_and_store_cover(
@@ -198,12 +208,17 @@ async def consume_and_store_cover(
         pass
     if not data:
         return None
-    file_id, message_id = await store_cover(data)
-    if not await revalidate_stored_cover(file_id):
-        # the image is in the channel but will never be persisted — remove it
-        # before surfacing the error so it does not orphan
-        await delete_stored_cover_message(message_id)
-        raise CoverUploadError(502, "Cover could not be verified. Please retry.")
+    try:
+        file_id, message_id = await store_cover(data)
+        if not await revalidate_stored_cover(file_id):
+            # the image is in the channel but will never be persisted — remove it
+            # before surfacing the error so it does not orphan
+            await delete_stored_cover_message(message_id)
+            raise CoverUploadError(502, "Cover could not be verified. Please retry.")
+    except Exception:
+        # the same token has to work when the person tries again
+        await _stage(token, data, user_id)
+        raise
     # hand the caller the storage message id so it can clean up if the DB
     # transaction that references this file_id later fails to commit
     if sent_messages is not None:

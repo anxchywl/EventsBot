@@ -23,7 +23,11 @@ from app.models.analytics import EventAnalytics
 from app.models.favorite import Favorite
 from app.models.reminder import Reminder
 from app.models.user import User
-from app.services.analytics import record_event_action_by_ids
+from app.services.analytics import (
+    has_registered,
+    is_new_open,
+    record_event_action_by_ids,
+)
 from app.services.events import (
     ensure_event_public_token,
     get_event_by_public_token,
@@ -310,7 +314,7 @@ async def event_detail(
         "Too many event requests. Try again later.",
     )
     recorded_action: str | None = None
-    if await _should_record_open(event.id, actor_key, source):
+    if await is_new_open(event.id, actor_key, source):
         recorded_action = "open_from_share" if source == "share" else "open"
         await record_event_action_by_ids(
             session,
@@ -352,18 +356,7 @@ async def register_event_click(
     if not event or event.status != EventStatus.APPROVED.value:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event no longer available")
 
-    already_registered = await session.scalar(
-        select(
-            exists()
-            .select_from(EventAnalytics)
-            .join(User, EventAnalytics.user_id == User.id)
-            .where(
-                EventAnalytics.event_id == event.id,
-                User.telegram_id == user.telegram_id,
-                EventAnalytics.action == "register_click",
-            )
-        )
-    )
+    already_registered = await has_registered(session, event.id, user)
     if not already_registered:
         await record_event_action_by_ids(
             session,
@@ -535,14 +528,6 @@ def _split_filter_values(value: str) -> list[str]:
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Too many filter values"
         )
     return items
-
-
-async def _should_record_open(event_id: int, actor_key: str, source: str) -> bool:
-    try:
-        key = f"analytics:open:{event_id}:{source}:{actor_key}"
-        return bool(await get_redis().set(key, "1", ex=300, nx=True))
-    except Exception:
-        return True
 
 
 # anchor date filters to local day boundaries

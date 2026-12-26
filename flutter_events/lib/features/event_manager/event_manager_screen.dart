@@ -229,7 +229,8 @@ class _EventManagerScreenState extends State<EventManagerScreen> {
       selectedValue: _categoryId ?? 0,
       options: [
         SelectionOption(title: EventsL10n.current.allCategories, value: 0),
-        for (final c in cats) SelectionOption(title: c.name, value: c.id),
+        for (final c in cats)
+          SelectionOption(title: categoryTitle(c.name), value: c.id),
       ],
     );
     if (choice == null || !mounted) return; // dismissed: keep current
@@ -591,7 +592,9 @@ class _FilterBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           _FilterPill(
             icon: Icons.category_outlined,
-            label: categoryName ?? EventsL10n.current.allCategories,
+            label: categoryName == null
+                ? EventsL10n.current.allCategories
+                : categoryTitle(categoryName!),
             highlighted: categoryName != null,
             onTap: onPickCategory,
             compact: true,
@@ -2048,7 +2051,7 @@ class _CategoriesBody extends StatelessWidget {
       children: [
         for (var i = 0; i < top.length; i++) ...[
           _BreakdownRow(
-            label: top[i].category,
+            label: categoryTitle(top[i].category),
             value: top[i].eventCount,
             share: top[i].eventCount / maxCount,
             caption: _categoryCaption(top[i]),
@@ -2067,7 +2070,7 @@ class _CategoriesBody extends StatelessWidget {
                   .take(limit)
                   .map(
                     (c) => RankRow(
-                      label: c.category,
+                      label: categoryTitle(c.category),
                       value: '${c.eventCount}',
                       caption: _categoryCaption(c),
                     ),

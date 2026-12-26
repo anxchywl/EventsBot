@@ -11,7 +11,11 @@ import app.web.routers.flutter_events as fe  # noqa: E402
 from app.models.enums import EventStatus  # noqa: E402
 from app.models.event import Event  # noqa: E402
 from app.services.events import apply_moderation_transition  # noqa: E402
-from app.web.schemas import FlutterEventResubmit  # noqa: E402
+from app.web.errors import ApiError  # noqa: E402
+from app.web.schemas import (  # noqa: E402
+    FlutterEventResubmit,
+    FlutterEventStatusUpdate,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -250,3 +254,40 @@ async def test_a_draft_names_its_published_event(db_session, edited):
         mine = await fe.list_my_events(200, 0, edited.user, session)
         parents = {item.id: item.parent_event_id for item in mine}
         assert parents == {edited.parent.id: None, first.id: edited.parent.id}
+
+
+async def test_a_request_nobody_answered_can_be_corrected(
+    db_session, make_user, make_category, make_event
+):
+    async with db_session() as session:
+        user, category = await make_user(session), await make_category(session)
+        event = await make_event(session, user, category)
+        seen = fe.review_stamp(event)
+        with patch.object(fe, "check_rate_limit", AsyncMock()):
+            item = await fe.resubmit_event(
+                event.id, form(event, title="Right title"), user, session
+            )
+        assert (item.id, item.title, item.status) == (
+            event.id,
+            "Right title",
+            EventStatus.PENDING.value,
+        )
+
+        # a coordinator who still sees the old text decides nothing
+        lock = AsyncMock(return_value=True)
+        with (
+            patch.object(fe, "_acquire_moderation_lock", lock),
+            patch.object(fe, "_release_moderation_lock", AsyncMock()),
+            pytest.raises(ApiError) as refused,
+        ):
+            await fe.moderate_event(
+                event.id,
+                FlutterEventStatusUpdate(status="approved", seen_version=seen),
+                user,
+                session,
+            )
+        assert (refused.value.status_code, refused.value.code) == (
+            409,
+            "changed_meanwhile",
+        )
+        assert event.status == EventStatus.PENDING.value

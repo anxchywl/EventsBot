@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:numer_ui/numer_ui.dart';
 
+import '../../core/api_client.dart';
 import '../../core/auth_store.dart';
 import '../../core/cache_store.dart';
 import '../../core/exceptions.dart';
@@ -43,9 +44,9 @@ class _EventSheetState extends State<EventSheet> {
     super.initState();
     EventCache.instance.seed(widget.event);
     unawaited(_refresh());
+    unawaited(countOpened(widget.event.id));
   }
 
-  // the server also counts the view
   Future<void> _refresh() async {
     try {
       await EventCache.instance.event(widget.event.id, force: true);
@@ -55,6 +56,7 @@ class _EventSheetState extends State<EventSheet> {
   }
 
   Future<void> _register(Uri url) async {
+    unawaited(countRegister(widget.event.id));
     final openLink = widget.openLink;
     if (openLink == null) {
       await Clipboard.setData(ClipboardData(text: '$url'));

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +36,7 @@ class CacheTtl {
   static const Duration pending = Duration(seconds: 15);
   static const Duration approved = Duration(seconds: 45);
   static const Duration myEvents = Duration(seconds: 45);
+  static const Duration past = Duration(minutes: 5);
   static const Duration categories = Duration(hours: 6);
   static const Duration analytics = Duration(seconds: 20);
   static const Duration analyticsSelections = Duration(minutes: 2);
@@ -92,10 +94,12 @@ class CacheStore {
 
   // the saved events outlive the process, so whose they are is saved with them
   static Future<void> claim(String owner) async {
-    if (_prefs.getString(_kOwnerKey) == owner) return;
+    if (isOf(owner)) return;
     await clearAll();
     await _prefs.setString(_kOwnerKey, owner);
   }
+
+  static bool isOf(String owner) => _prefs.getString(_kOwnerKey) == owner;
 
   static Future<void> _clearPrefs() async {
     for (final key in _prefs.getKeys().toList()) {
@@ -171,6 +175,8 @@ class _ListState {
 class EventCache extends ChangeNotifier {
   EventCache._();
 
+  static const _longestWait = 3000;
+
   static final EventCache instance = EventCache._();
 
   final Map<int, EventModel> _events = {};
@@ -190,11 +196,13 @@ class EventCache extends ChangeNotifier {
   // Only default (unfiltered) lists survive an app restart. Filtered/searched
   // variants stay in memory only.
   static const String _kApproved = 'approved:';
+  static const String _kPast = 'past';
   static const String _kMy = 'my';
   static const String _kPendingOpen = 'pending:false';
   static const String _kPendingRejected = 'pending:true';
   static const Set<String> _persistedLists = {
     _kApproved,
+    _kPast,
     _kMy,
     _kPendingOpen,
     _kPendingRejected,
@@ -246,10 +254,18 @@ class EventCache extends ChangeNotifier {
 
   Future<void> _patchFromRealtime(int id, String? status) async {
     final generation = CacheStore.generation;
+    // everyone hears of it at the same moment, the server is not asked at once
+    if (status != null && !_isQueueStatus(status)) {
+      await Future<void>.delayed(
+        Duration(milliseconds: Random().nextInt(_longestWait)),
+      );
+      if (generation != CacheStore.generation) return;
+    }
     try {
-      // Fetch only the affected event (de-duplicated) and patch it into the map;
-      // every list containing it updates through the shared reference.
-      await event(id, force: true);
+      // an event the phone has never seen comes with the lists
+      if (_events.containsKey(id) || _kept.containsKey(id)) {
+        await event(id, force: true);
+      }
     } on NotFoundException {
       if (generation == CacheStore.generation) _cancelKept(id);
     } catch (_) {
@@ -275,6 +291,7 @@ class EventCache extends ChangeNotifier {
 
   List<EventModel>? peekApproved({String query = ''}) =>
       _peekList(_approvedKey(query));
+  List<EventModel>? peekPast() => _peekList(_kPast);
   List<EventModel>? peekMy() => _peekList(_kMy);
   List<EventModel>? peekPending({bool includeRejected = false}) =>
       _peekList(_pendingKey(includeRejected));
@@ -303,6 +320,7 @@ class EventCache extends ChangeNotifier {
 
   DateTime? fetchedAtApproved({String query = ''}) =>
       _lists[_approvedKey(query)]?.fetchedAt;
+  DateTime? fetchedAtPast() => _lists[_kPast]?.fetchedAt;
   DateTime? fetchedAtMy() => _lists[_kMy]?.fetchedAt;
   DateTime? fetchedAtPending({bool includeRejected = false}) =>
       _lists[_pendingKey(includeRejected)]?.fetchedAt;
@@ -321,6 +339,14 @@ class EventCache extends ChangeNotifier {
       key,
       () => fetchApprovedEvents(search: query.isEmpty ? null : query),
     );
+  }
+
+  // the newest that are over, asked for when someone looks at them
+  Future<List<EventModel>> past({bool force = false}) {
+    if (!force && (_lists[_kPast]?.isFresh(CacheTtl.past) ?? false)) {
+      return Future.value(_peekList(_kPast)!);
+    }
+    return _refreshList(_kPast, fetchPastEvents);
   }
 
   Future<List<EventModel>> my({bool force = false}) {
@@ -519,9 +545,15 @@ class EventCache extends ChangeNotifier {
   Future<EventModel> updateStatus(
     int id,
     String status,
-    String? comment,
-  ) async {
-    final updated = await updateEventStatus(id, status, comment);
+    String? comment, {
+    String? seenVersion,
+  }) async {
+    final updated = await updateEventStatus(
+      id,
+      status,
+      comment,
+      seenVersion: seenVersion,
+    );
     if (updated.id != id) _removeEvent(id);
     _put(updated);
     if (!_isQueueStatus(updated.status)) {
@@ -568,17 +600,6 @@ class EventCache extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<EventModel> patch(int id, {String? endTime}) async {
-    final updated = await patchEvent(id, endTime: endTime);
-    _put(updated);
-    for (final key in _persistedLists) {
-      if (_lists[key]?.ids.contains(id) ?? false) _markStale(key);
-    }
-    _persistAll();
-    notifyListeners();
-    return updated;
-  }
-
   // ── Internal helpers ────────────────────────────────────────────────────
 
   void _absorb(Iterable<EventModel> events) {
@@ -608,13 +629,15 @@ class EventCache extends ChangeNotifier {
 
   void _removeFromApprovedLists(int id) {
     for (final entry in _lists.entries) {
-      if (entry.key.startsWith('approved:')) entry.value.ids.remove(id);
+      if (entry.key == _kPast || entry.key.startsWith('approved:')) {
+        entry.value.ids.remove(id);
+      }
     }
   }
 
   void _put(EventModel event, [Map<int, KeptEvent>? kept]) {
     syncEventReminder(event, kept ?? _kept);
-    _events[event.id] = event;
+    _events[event.id] = event.withNotesOf(_events[event.id]);
   }
 
   void _removeEvent(int id) {

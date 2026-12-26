@@ -480,7 +480,8 @@ class EventsLocalizationsEn extends EventsLocalizations {
       'Start time must be later than the current time.';
 
   @override
-  String get endTimeNotAfterStart => 'End time must be after start time.';
+  String get endTimeNotAfterStart =>
+      'End time must be after the start, or by 06:00 the next morning.';
 
   @override
   String get invalidUrl => 'Please enter a valid URL.';
@@ -754,4 +755,87 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get numer => 'NUmer';
+
+  @override
+  String get placeTakenThen => 'Another event is there at this time.';
+
+  @override
+  String get changedMeanwhile => 'It has changed meanwhile. Look at it again.';
+
+  @override
+  String get eventIsOver => 'This event is over.';
+
+  @override
+  String get coverLost => 'The cover did not arrive. Choose it again.';
+
+  @override
+  String get coverTooLarge => 'The cover is too large. Choose a smaller one.';
+
+  @override
+  String get alreadySent => 'This request was already sent.';
+
+  @override
+  String get noLongerPossible => 'This is no longer possible.';
+
+  @override
+  String get beingDecided =>
+      'A coordinator is deciding on it now. Try again in a minute.';
+
+  @override
+  String get categoryGone => 'This category is gone. Choose another one.';
+
+  @override
+  String get accountSuspended => 'Your account is suspended in Events.';
+
+  @override
+  String get emailNotConfirmed => 'Confirm your email first.';
+
+  @override
+  String get tooManyTries => 'Too many tries. Wait a little.';
+
+  @override
+  String get checkWhatYouEntered => 'Something is filled in wrong. Check it.';
+
+  @override
+  String get categoryComputerScience => 'Computer Science';
+
+  @override
+  String get categoryBusiness => 'Business';
+
+  @override
+  String get categoryEngineering => 'Engineering';
+
+  @override
+  String get categoryDesign => 'Design';
+
+  @override
+  String get categoryCareer => 'Career';
+
+  @override
+  String get categoryHackathons => 'Hackathons';
+
+  @override
+  String get categoryWorkshops => 'Workshops';
+
+  @override
+  String get categorySport => 'Sport';
+
+  @override
+  String get categoryVolunteering => 'Volunteering';
+
+  @override
+  String get categoryEntertainment => 'Entertainment';
+
+  @override
+  String get categoryClubEvents => 'Club Events';
+
+  @override
+  String nextDay(String time) {
+    return '$time, next day';
+  }
+
+  @override
+  String hasNews(String label) {
+    return '$label, new';
+  }
 }

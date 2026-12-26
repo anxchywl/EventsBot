@@ -524,7 +524,7 @@ void main() {
     );
   });
 
-  test('nested rate-limit errors preserve the server message', () async {
+  test('a rate limit is said in the words of the app', () async {
     setApiClientForTesting(
       MockClient(
         (_) async => http.Response(
@@ -545,7 +545,7 @@ void main() {
         isA<ApiException>().having(
           (error) => error.message,
           'message',
-          'Too many attempts. Try again later.',
+          'Too many tries. Wait a little.',
         ),
       ),
     );

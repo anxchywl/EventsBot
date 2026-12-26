@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import defaultdict
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -174,23 +173,6 @@ def init_bus(bot: "Bot", session_factory: "async_sessionmaker") -> DashboardBus:
     global _bus
     _bus = DashboardBus(bot=bot, session_factory=session_factory)
     return _bus
-
-
-# get chat ids for event
-async def get_chat_ids_for_event(session: "AsyncSession", event_id: int) -> set[int]:
-    """
-    returns the internal db chat ids where a given event has been published
-    (i.e. it has an EventDetailMessage). used to target refresh signals precisely.
-    """
-    from app.models.event import EventDetailMessage
-    from sqlalchemy import select
-
-    result = await session.execute(
-        select(EventDetailMessage.chat_id).where(
-            EventDetailMessage.event_id == event_id
-        )
-    )
-    return set(result.scalars().all())
 
 
 # get all active dashboard chat ids

@@ -38,6 +38,7 @@ async def periodic_dashboard_sweep() -> None:
     even if no user action triggered a refresh.
     """
     from app.services.dashboard_bus import get_all_active_dashboard_chat_ids, get_bus
+    from app.services.event_sync import forget_old_jobs
 
     # initial delay to let the bot settle before first sweep
     await asyncio.sleep(60)
@@ -51,6 +52,8 @@ async def periodic_dashboard_sweep() -> None:
                     logging.getLogger(__name__).debug(
                         "dashboard sweep enqueued %d chats", len(chat_ids)
                     )
+                await forget_old_jobs(session)
+                await session.commit()
         except Exception as exc:
             logging.error(f"error in dashboard sweep: {exc}")
 

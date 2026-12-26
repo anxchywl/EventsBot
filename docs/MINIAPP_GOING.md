@@ -29,13 +29,6 @@ The Kazakh words need a native speaker's check.
 
 Raise the `?v=` value of the changed scripts, phones keep the old ones otherwise.
 
-## Bot, `backend/`
-
-`app/handlers/events.py` ("Added to favorites!", "Your Favorite Events", `/favorites`) and
-`app/handlers/user_events.py` (the "Favorites" button and list) hold the old words, but neither router
-is registered in `app/main.py`, so nobody sees them. Change the words when a router comes back, or
-delete the files.
-
 ## Keep as it is
 
 - the table `favorites`, `/api/events/{token}/favorite`, `favorite_only`, `is_favorite`,

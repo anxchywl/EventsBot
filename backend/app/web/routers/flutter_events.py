@@ -4,7 +4,9 @@ import asyncio
 import json
 import logging
 import secrets
-from datetime import time
+from datetime import date, datetime, time, timedelta
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import (
     APIRouter,
@@ -35,8 +37,14 @@ from app.services.event_sync import (
 )
 from app.services import analytics_dashboard as analytics_service
 from app.services import approved_events
+from app.services.analytics import (
+    NUMER_SOURCE,
+    has_registered,
+    is_new_open,
+    record_event_action_by_ids,
+)
 from app.services.image_processing import run_image_work
-from app.services.review import ask_moderators, moderates
+from app.services.review import ask_moderators, moderates, review_stamp
 from app.services.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
@@ -60,7 +68,7 @@ from app.services.events import (
     get_pending_events,
     get_update_draft,
     get_waiting_update_draft,
-    normalize_event_location,
+    lock_event_place,
     when_and_where,
     update_event_status,
 )
@@ -73,6 +81,7 @@ from app.services.cover_storage import (
     stage_cover_bytes,
     validate_cover_bytes,
 )
+from app.web.errors import ApiError
 from app.web.flutter_auth import (
     is_admin,
     require_flutter_admin,
@@ -92,7 +101,11 @@ from app.web.schemas import (
     validate_event_schedule,
     validate_event_time_range,
 )
-from app.web.realtime import publish_miniapp_event, subscribe_miniapp_events
+from app.web.realtime import (
+    publish_miniapp_event,
+    schedule_analytics_changed,
+    subscribe_miniapp_events,
+)
 from app.web.serializers import event_cover_url
 from app.web.telegram import get_web_bot
 
@@ -185,9 +198,9 @@ def _cover_url(event: Event) -> str | None:
     return event_cover_url(event)
 
 
-# build the shared flutter event payload from a loaded event
-def _serialize_event(event: Event) -> FlutterEventItem:
-    return FlutterEventItem(
+# notes and needs are between the creator and the coordinators, a reader gets no such fields
+def _serialize_event(event: Event, viewer: User | None = None) -> FlutterEventItem:
+    item = FlutterEventItem(
         id=event.id,
         public_token=event.public_token,
         title=event.title,
@@ -202,13 +215,16 @@ def _serialize_event(event: Event) -> FlutterEventItem:
         organizer_name=event.organizer_name,
         status=event.status,
         cover_url=_cover_url(event),
-        it_equipment=event.it_equipment,
-        materials=event.materials,
         registration_url=event.registration_url,
-        moderation_note=event.moderation_note,
         submitted_at=event.created_at.isoformat() if event.created_at else "",
         parent_event_id=event.parent_event_id,
     )
+    if viewer is not None and (event.creator_user_id == viewer.id or is_admin(viewer)):
+        item.it_equipment = event.it_equipment
+        item.materials = event.materials
+        item.moderation_note = event.moderation_note
+        item.version = review_stamp(event)
+    return item
 
 
 _event_list = TypeAdapter(list[FlutterEventItem])
@@ -229,8 +245,10 @@ async def upload_cover(
 
     settings = get_settings()
     if settings.media_storage_chat_id is None:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE, "Cover uploads are not configured."
+        raise ApiError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "cover_failed",
+            "Cover uploads are not configured.",
         )
 
     # read past the limit to reject oversized uploads
@@ -242,11 +260,19 @@ async def upload_cover(
             validate_cover_bytes, raw, file.filename, file.content_type
         )
     except CoverUploadError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+        raise ApiError(exc.status_code, exc.code, exc.detail) from exc
 
     # store in telegram only after event submission
     token = await stage_cover_bytes(clean, user.id)
     return {"cover_ref": token}
+
+
+def _place_taken() -> ApiError:
+    return ApiError(
+        status.HTTP_409_CONFLICT,
+        "place_taken",
+        "This location is already booked during that time",
+    )
 
 
 # redeem a staging token without trusting client file ids. When a mutable
@@ -263,10 +289,12 @@ async def _redeem_cover_ref(
             cover_ref, user_id, sent_messages=sent_messages
         )
     except CoverUploadError as exc:
-        raise HTTPException(exc.status_code, exc.detail) from exc
+        raise ApiError(exc.status_code, exc.code, exc.detail) from exc
     if file_id is None:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "Cover reference is invalid or expired."
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "cover_expired",
+            "Cover reference is invalid or expired.",
         )
     storage_message_id = sent_messages[-1] if sent_messages else None
     return file_id, storage_message_id
@@ -342,15 +370,18 @@ async def list_events(
     category_slug: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=200, ge=1, le=200),
     offset: int = Query(default=0, ge=0, le=10_000),
+    # without one, as an older app asks, all of them
+    period: Literal["upcoming", "past"] | None = None,
     user: User = Depends(require_flutter_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    days = _days_of(period)
     if search:
         return _json_page(
-            await _approved_page(session, search, category_slug, limit, offset)
+            await _approved_page(session, search, category_slug, limit, offset, days)
         )
     # the page is the same for every student, so one request builds it for all
-    key = (category_slug, limit, offset)
+    key = (category_slug, limit, offset, days)
     version = await approved_events.approved_events_version(session)
     page = approved_events.cached_page(version, key)
     if page is None:
@@ -358,9 +389,19 @@ async def list_events(
         async with approved_events.building:
             page = approved_events.cached_page(version, key)
             if page is None:
-                page = await _approved_page(session, None, category_slug, limit, offset)
+                page = await _approved_page(
+                    session, None, category_slug, limit, offset, days
+                )
                 approved_events.keep_page(version, key, page)
     return _json_page(page)
+
+
+# the last night can still be going on, so yesterday is in both
+def _days_of(period: str | None) -> tuple[str, date] | None:
+    if period is None:
+        return None
+    today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
+    return period, today - timedelta(days=1) if period == "upcoming" else today
 
 
 def _json_page(page: bytes) -> Response:
@@ -373,14 +414,25 @@ async def _approved_page(
     category_slug: str | None,
     limit: int,
     offset: int,
+    days: tuple[str, date] | None = None,
 ) -> bytes:
     stmt = (
         select(Event)
         .join(Event.category)
         .where(Event.status == EventStatus.APPROVED.value)
         .options(selectinload(Event.category))
-        .order_by(Event.event_date.asc(), Event.event_time.asc(), Event.id.asc())
     )
+    if days is not None and days[0] == "past":
+        # the latest first, so a page further down is further back
+        stmt = stmt.where(Event.event_date <= days[1]).order_by(
+            Event.event_date.desc(), Event.event_time.desc(), Event.id.desc()
+        )
+    else:
+        if days is not None:
+            stmt = stmt.where(Event.event_date >= days[1])
+        stmt = stmt.order_by(
+            Event.event_date.asc(), Event.event_time.asc(), Event.id.asc()
+        )
 
     if search:
         # escape LIKE metacharacters so a search of "%%" or "____" is treated as
@@ -399,7 +451,7 @@ async def _approved_page(
 
     result = await session.execute(stmt)
     return _event_list.dump_json(
-        [_serialize_event(event) for event in result.scalars()]
+        [_serialize_event(event) for event in result.scalars()], exclude_unset=True
     )
 
 
@@ -424,7 +476,7 @@ async def list_my_events(
         .offset(offset)
         .limit(limit)
     )
-    return [_serialize_event(event) for event in result.scalars().all()]
+    return [_serialize_event(event, user) for event in result.scalars().all()]
 
 
 @router.get("/pending", response_model=list[FlutterEventItem])
@@ -436,7 +488,7 @@ async def list_pending_events(
     session: AsyncSession = Depends(get_session),
 ) -> list[FlutterEventItem]:
     events = await get_pending_events(session, include_rejected=include_rejected)
-    return [_serialize_event(event) for event in events[offset : offset + limit]]
+    return [_serialize_event(event, user) for event in events[offset : offset + limit]]
 
 
 @router.get("/updates")
@@ -478,7 +530,9 @@ async def flutter_event_updates(
     )
 
 
-@router.get("/{event_id}", response_model=FlutterEventItem)
+@router.get(
+    "/{event_id}", response_model=FlutterEventItem, response_model_exclude_unset=True
+)
 async def get_event(
     event_id: int,
     user: User = Depends(require_flutter_user),
@@ -494,7 +548,51 @@ async def get_event(
     if not user_is_admin and not is_approved and not is_owner:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
 
-    return _serialize_event(event)
+    return _serialize_event(event, user)
+
+
+# opens are counted once in a while per person, the lists refresh events on their own
+@router.post("/{event_id}/opened", status_code=status.HTTP_204_NO_CONTENT)
+async def count_open(
+    event_id: int,
+    user: User = Depends(require_flutter_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    if await _is_public(session, event_id) and await is_new_open(
+        event_id, f"user:{user.id}", NUMER_SOURCE
+    ):
+        await _count(session, event_id, user, "open")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{event_id}/register", status_code=status.HTTP_204_NO_CONTENT)
+async def count_registration(
+    event_id: int,
+    user: User = Depends(require_flutter_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    if await _is_public(session, event_id) and not await has_registered(
+        session, event_id, user
+    ):
+        await _count(session, event_id, user, "register_click")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _is_public(session: AsyncSession, event_id: int) -> bool:
+    event = await session.get(Event, event_id)
+    return event is not None and event.status == EventStatus.APPROVED.value
+
+
+async def _count(session: AsyncSession, event_id: int, user: User, action: str) -> None:
+    await record_event_action_by_ids(
+        session,
+        event_id=event_id,
+        user_id=user.id,
+        action=action,
+        source=NUMER_SOURCE,
+    )
+    await session.commit()
+    schedule_analytics_changed(action)
 
 
 @router.post("", response_model=FlutterEventItem, status_code=201)
@@ -524,11 +622,12 @@ async def submit_event(
                 existing.creator_user_id != user.id
                 or existing.client_request_fingerprint != request_fingerprint
             ):
-                raise HTTPException(
+                raise ApiError(
                     status.HTTP_409_CONFLICT,
+                    "request_conflict",
                     "This event request could not be completed",
                 )
-            return _serialize_event(existing)
+            return _serialize_event(existing, user)
 
     settings = get_settings()
     await check_rate_limit(
@@ -540,19 +639,16 @@ async def submit_event(
 
     category = await get_category_by_id(session, payload.category_id)
     if category is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Category not found")
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND, "category_missing", "Category not found"
+        )
 
     event_time, event_end_time = validate_event_schedule(
         payload.event_date,
         payload.event_time,
         payload.event_end_time,
     )
-    await acquire_event_submission_lock(
-        session,
-        "event-schedule:"
-        f"{payload.event_date.isoformat()}:"
-        f"{normalize_event_location(payload.location)}",
-    )
+    await lock_event_place(session, payload.location)
     conflict = await find_event_schedule_conflict(
         session,
         event_date=payload.event_date,
@@ -561,10 +657,7 @@ async def submit_event(
         location=payload.location,
     )
     if conflict is not None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "This location is already booked during that time",
-        )
+        raise _place_taken()
 
     # fail forged tokens before creating the event
     sent_covers: list[int] = []
@@ -600,7 +693,7 @@ async def submit_event(
     await _commit_with_cover_cleanup(session, sent_covers)
 
     created = await get_event_by_id(session, event.id)
-    return _serialize_event(created)
+    return _serialize_event(created, user)
 
 
 _EDITED_FIELDS = (
@@ -665,13 +758,15 @@ async def resubmit_event(
     if event is None or event.creator_user_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
 
-    if event.status not in (
+    if event_is_deleted(event) or event.status not in (
+        EventStatus.PENDING.value,
         EventStatus.NEEDS_CHANGES.value,
         EventStatus.RESUBMITTED.value,
         EventStatus.APPROVED.value,
     ):
-        raise HTTPException(
+        raise ApiError(
             status.HTTP_409_CONFLICT,
+            "wrong_state",
             "This event cannot be resubmitted in its current state.",
         )
 
@@ -705,11 +800,12 @@ async def resubmit_event(
                 or (existing.id != event.id and existing.parent_event_id != event.id)
                 or existing.client_request_fingerprint != request_fingerprint
             ):
-                raise HTTPException(
+                raise ApiError(
                     status.HTTP_409_CONFLICT,
+                    "request_conflict",
                     "This event request could not be completed",
                 )
-            return _serialize_event(existing)
+            return _serialize_event(existing, user)
 
     settings = get_settings()
     await check_rate_limit(
@@ -754,10 +850,7 @@ async def resubmit_event(
         ) from exc
 
     location = payload.location or event.location
-    await acquire_event_submission_lock(
-        session,
-        f"event-schedule:{event_date.isoformat()}:{normalize_event_location(location)}",
-    )
+    await lock_event_place(session, location)
     conflict = await find_event_schedule_conflict(
         session,
         event_date=event_date,
@@ -775,16 +868,15 @@ async def resubmit_event(
         },
     )
     if conflict is not None:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "This location is already booked during that time",
-        )
+        raise _place_taken()
 
     category_id = payload.category_id or event.category_id
     if payload.category_id is not None:
         category = await get_category_by_id(session, category_id)
         if category is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Category not found")
+            raise ApiError(
+                status.HTTP_404_NOT_FOUND, "category_missing", "Category not found"
+            )
 
     sent_covers: list[int] = []
     orphaned_covers: list[int] = []
@@ -842,7 +934,7 @@ async def resubmit_event(
         await _commit_with_cover_cleanup(session, sent_covers)
         await _delete_orphaned_covers(orphaned_covers)
         created = await get_event_by_id(session, draft.id)
-        return _serialize_event(created)
+        return _serialize_event(created, user)
 
     # unpublished corrections remain on the same request row
     if payload.client_request_id is not None:
@@ -880,7 +972,9 @@ async def resubmit_event(
         orphaned_messages=orphaned_covers,
     )
 
-    event.status = EventStatus.RESUBMITTED.value
+    # one nobody has answered yet stays a new request
+    if event.status != EventStatus.PENDING.value:
+        event.status = EventStatus.RESUBMITTED.value
 
     session.add(
         ModerationLog(
@@ -897,7 +991,7 @@ async def resubmit_event(
     await _delete_orphaned_covers(orphaned_covers)
 
     updated = await get_event_by_id(session, event_id)
-    return _serialize_event(updated)
+    return _serialize_event(updated, user)
 
 
 @router.patch("/{event_id}", response_model=FlutterEventItem)
@@ -933,12 +1027,7 @@ async def patch_event(
                 str(exc),
             ) from exc
 
-        await acquire_event_submission_lock(
-            session,
-            "event-schedule:"
-            f"{event.event_date.isoformat()}:"
-            f"{normalize_event_location(event.location)}",
-        )
+        await lock_event_place(session, event.location)
         conflict = await find_event_schedule_conflict(
             session,
             event_date=event.event_date,
@@ -948,10 +1037,7 @@ async def patch_event(
             exclude_event_id=event.id,
         )
         if conflict is not None:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                "This location is already booked during that time",
-            )
+            raise _place_taken()
 
         old_place = when_and_where(event)
         event.event_time = event_time
@@ -982,7 +1068,7 @@ async def patch_event(
     await _commit_with_cover_cleanup(session, sent_covers)
     await _delete_orphaned_covers(orphaned_covers)
     updated = await get_event_by_id(session, event_id)
-    return _serialize_event(updated)
+    return _serialize_event(updated, user)
 
 
 @router.post("/{event_id}/cancel", response_model=FlutterEventItem)
@@ -1005,10 +1091,11 @@ async def cancel_event(
     if current.creator_user_id != user.id and not is_admin(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     if current.status == EventStatus.CANCELLED.value:
-        return _serialize_event(current)
+        return _serialize_event(current, user)
     if current.status not in CREATOR_CANCELLABLE_EVENT_STATUSES:
-        raise HTTPException(
+        raise ApiError(
             status.HTTP_409_CONFLICT,
+            "wrong_state",
             "This event cannot be cancelled in its current state.",
         )
 
@@ -1033,7 +1120,7 @@ async def cancel_event(
 
     await _publish_event_status_change(session, event, previous_status)
     await _notify_creator(event)
-    return _serialize_event(event)
+    return _serialize_event(event, user)
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1048,8 +1135,9 @@ async def delete_event(
     if existing.creator_user_id != user.id and not is_admin(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     if existing.status not in DELETABLE_EVENT_STATUSES:
-        raise HTTPException(
+        raise ApiError(
             status.HTTP_409_CONFLICT,
+            "wrong_state",
             "Cancel the event before deleting it.",
         )
 
@@ -1062,8 +1150,9 @@ async def delete_event(
     if not deleted:
         current = await session.get(Event, event_id)
         if current is not None:
-            raise HTTPException(
+            raise ApiError(
                 status.HTTP_409_CONFLICT,
+                "wrong_state",
                 "This event cannot be deleted in its current state.",
             )
         return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -1088,8 +1177,9 @@ async def moderate_event(
     lock_event_id = existing.parent_event_id or existing.id
 
     if not await _acquire_moderation_lock(lock_event_id):
-        raise HTTPException(
+        raise ApiError(
             status.HTTP_409_CONFLICT,
+            "being_decided",
             "Another moderator is updating this event. Please try again.",
         )
 
@@ -1102,24 +1192,27 @@ async def moderate_event(
         # another decision may have ended while this one waited for the lock
         await session.refresh(current)
         previous_status = current.status
-        if not can_moderate_event_status(previous_status, new_status):
-            raise HTTPException(
+        if payload.seen_version not in (None, review_stamp(current)):
+            raise ApiError(
                 status.HTTP_409_CONFLICT,
+                "changed_meanwhile",
+                "This event has changed since you opened it.",
+            )
+        if not can_moderate_event_status(previous_status, new_status):
+            raise ApiError(
+                status.HTTP_409_CONFLICT,
+                "wrong_state",
                 "This event cannot move to that status.",
             )
 
         if new_status == EventStatus.APPROVED:
             if event_has_ended(current):
-                raise HTTPException(
+                raise ApiError(
                     status.HTTP_409_CONFLICT,
+                    "event_over",
                     "Past events cannot be approved.",
                 )
-            await acquire_event_submission_lock(
-                session,
-                "event-schedule:"
-                f"{current.event_date.isoformat()}:"
-                f"{normalize_event_location(current.location)}",
-            )
+            await lock_event_place(session, current.location)
             excluded_ids = {current.id}
             if current.parent_event_id is not None:
                 excluded_ids.add(current.parent_event_id)
@@ -1132,10 +1225,7 @@ async def moderate_event(
                 exclude_event_ids=excluded_ids,
             )
             if conflict is not None:
-                raise HTTPException(
-                    status.HTTP_409_CONFLICT,
-                    "This location is already booked during that time",
-                )
+                raise _place_taken()
 
         sync_event_id = (
             current.parent_event_id
@@ -1155,7 +1245,7 @@ async def moderate_event(
                 orphaned_covers=orphaned_covers,
             )
         except ValueError as exc:
-            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+            raise ApiError(status.HTTP_409_CONFLICT, "wrong_state", str(exc)) from exc
 
         await enqueue_event_sync(
             session,
@@ -1173,7 +1263,7 @@ async def moderate_event(
         await _publish_event_deleted(session, existing)
     await _publish_event_status_change(session, event, previous_status)
     await _notify_creator(event)
-    return _serialize_event(event)
+    return _serialize_event(event, user)
 
 
 # Redis SET NX idempotency lock mirroring _should_record_open in

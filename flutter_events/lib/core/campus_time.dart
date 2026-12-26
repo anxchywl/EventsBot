@@ -4,6 +4,9 @@ import '../models/event_model.dart';
 const Duration _campusOffset = Duration(hours: 5);
 const Duration _usualLength = Duration(hours: 1);
 
+// a night goes on until six in the morning, the server has the same rule
+const int latestNightEnd = 6 * 60;
+
 // the wall clock on campus, whatever zone the phone is in
 DateTime campusNow([DateTime? now]) {
   final campus = (now ?? DateTime.now()).toUtc().add(_campusOffset);
@@ -38,24 +41,31 @@ int? minutesOfDay(String? time) {
   return hour == null || minute == null ? null : hour * 60 + minute;
 }
 
-DateTime? _instant(EventModel event, String? time) {
+DateTime campusInstant(DateTime day, int minutes) => DateTime.utc(
+  day.year,
+  day.month,
+  day.day,
+  0,
+  minutes,
+).subtract(_campusOffset);
+
+bool endsNextDay(int start, int end) => end < start && end <= latestNightEnd;
+
+DateTime? eventStartsAt(EventModel event) {
   final day = eventDay(event);
-  final minutes = minutesOfDay(time);
-  if (day == null || minutes == null) return null;
-  return DateTime.utc(
-    day.year,
-    day.month,
-    day.day,
-    0,
-    minutes,
-  ).subtract(_campusOffset);
+  final start = minutesOfDay(event.eventTime);
+  return day == null || start == null ? null : campusInstant(day, start);
 }
 
-DateTime? eventStartsAt(EventModel event) => _instant(event, event.eventTime);
-
-DateTime? eventEndsAt(EventModel event) =>
-    _instant(event, event.eventEndTime) ??
-    eventStartsAt(event)?.add(_usualLength);
+DateTime? eventEndsAt(EventModel event) {
+  final day = eventDay(event);
+  final start = minutesOfDay(event.eventTime);
+  final end = minutesOfDay(event.eventEndTime);
+  if (day == null || start == null || end == null) {
+    return eventStartsAt(event)?.add(_usualLength);
+  }
+  return campusInstant(endsNextDay(start, end) ? dayAfter(day, 1) : day, end);
+}
 
 bool isEventOver(EventModel event, [DateTime? now]) =>
     !(eventEndsAt(event)?.isAfter(now ?? DateTime.now()) ?? false);

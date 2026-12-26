@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/flutter/going", tags=["flutter-going"])
 
 
 # takes what the phone changed since it last asked and answers with the whole list
-@router.post("", response_model=FlutterGoing)
+@router.post("", response_model=FlutterGoing, response_model_exclude_unset=True)
 async def sync_going(
     payload: FlutterGoingChange,
     user: User = Depends(require_flutter_write_user),

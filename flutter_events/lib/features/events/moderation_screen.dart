@@ -255,7 +255,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
           _factDivider(),
           _fact(
             AppIcons.users,
-            _event.category,
+            categoryTitle(_event.category),
             iconColor: AppColors.of(context).primary,
             backgroundColor: AppColors.of(context).primaryLight,
           ),
@@ -545,6 +545,8 @@ class _ModerationScreenState extends State<ModerationScreen> {
     required bool commentRequired,
     bool isDestructive = false,
   }) async {
+    // the comment is about what is on the screen now
+    final seenVersion = _event.version;
     final comment = await _promptComment(
       icon: icon,
       iconColor: iconColor,
@@ -559,6 +561,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
     await _moderate(
       status,
       normalizedComment.isEmpty ? null : normalizedComment,
+      seenVersion,
     );
   }
 
@@ -587,16 +590,24 @@ class _ModerationScreenState extends State<ModerationScreen> {
     );
   }
 
-  Future<void> _moderate(String status, String? comment) async {
+  Future<void> _moderate(
+    String status,
+    String? comment,
+    String? seenVersion,
+  ) async {
     setState(() => _moderating = true);
     try {
       final updated = await EventCache.instance.updateStatus(
         _event.id,
         status,
         comment,
+        seenVersion: seenVersion,
       );
       if (!mounted) return;
       setState(() => _event = updated);
+    } on ConflictException catch (e) {
+      _showMessage(e.message);
+      if (mounted) await _refreshEvent();
     } on ApiException catch (e) {
       _showMessage(e.message);
     } catch (_) {

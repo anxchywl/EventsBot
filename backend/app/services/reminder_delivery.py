@@ -19,7 +19,8 @@ from app.models.event_notice import EventNotice
 from app.models.reminder import Reminder
 from app.models.user import User
 from app.services.event_cards import build_event_page_keyboard
-from app.services.going import CANCELLED, MOVED
+from app.services import heartbeat
+from app.services.going import CANCELLED, FROM_NUMER, MOVED, choose_reminders
 from app.services.review import REVIEW, find_moderator, is_waiting, send_review_card
 from app.services.reminders import event_start, get_due_reminders
 from app.services.telegram_delivery import (
@@ -34,6 +35,7 @@ FIRST_RETRY = timedelta(minutes=1)
 LONGEST_RETRY = timedelta(minutes=15)
 
 SENT, REFUSED, LATER = "sent", "refused", "later"
+BLOCKED = "blocked"
 
 
 # says when and where, in the words of the day it is read on
@@ -68,7 +70,10 @@ def _retry_later(reminder: Reminder | EventNotice, now: datetime) -> None:
 async def _deliver(send: Callable[[], Awaitable[object]], context: str) -> str:
     try:
         await call_with_telegram_backoff(send, context=context)
-    except (TelegramForbiddenError, TelegramBadRequest) as exc:
+    except TelegramForbiddenError as exc:
+        logger.info("%s has no chat to go to: %s", context, exc)
+        return BLOCKED
+    except TelegramBadRequest as exc:
         logger.warning("%s refused by telegram: %s", context, exc)
         return REFUSED
     except Exception as exc:
@@ -99,7 +104,9 @@ async def _send(
     return await _deliver(send, f"{type(item).__name__} {item.id}")
 
 
-async def deliver_reminder(bot: Bot, reminder: Reminder, now: datetime) -> None:
+async def deliver_reminder(
+    bot: Bot, session: AsyncSession, reminder: Reminder, now: datetime
+) -> None:
     event, user = reminder.event, reminder.user
     # users who came from numer alone have no chat to write to
     if user.telegram_id <= 0 or now >= event_start(event):
@@ -110,12 +117,15 @@ async def deliver_reminder(bot: Bot, reminder: Reminder, now: datetime) -> None:
     result = await _send(bot, user, text, event, language, reminder)
     if result == LATER:
         _retry_later(reminder, now)
-    elif result == REFUSED:
-        _give_up(reminder)
-    else:
+    elif result == SENT:
         reminder.status = ReminderStatus.SENT.value
         reminder.sent_at = datetime.now(UTC)
         reminder.next_attempt_at = None
+    else:
+        _give_up(reminder)
+        if result == BLOCKED:
+            # numer reminds again once it has asked for the list
+            await choose_reminders(session, user, FROM_NUMER)
 
 
 def notice_text(event: Event, kind: str, language: str, now: datetime) -> str:
@@ -175,6 +185,7 @@ async def deliver_due_notices(
     bot: Bot, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     while True:
+        heartbeat.beat("reminders")
         async with session_factory() as session:
             notice = await get_due_notice(session)
             if notice is None:
@@ -188,11 +199,12 @@ async def deliver_due_reminders(
     bot: Bot, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     while True:
+        heartbeat.beat("reminders")
         async with session_factory() as session:
             due = await get_due_reminders(session)
             if not due:
                 return
-            await deliver_reminder(bot, due[0], datetime.now(UTC))
+            await deliver_reminder(bot, session, due[0], datetime.now(UTC))
             await session.commit()
         await pause_between_telegram_deliveries()
 
@@ -201,6 +213,7 @@ async def run_reminders(
     bot: Bot, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     while True:
+        heartbeat.beat("reminders")
         try:
             await deliver_due_reminders(bot, session_factory)
             await deliver_due_notices(bot, session_factory)

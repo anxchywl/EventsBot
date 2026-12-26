@@ -95,7 +95,7 @@ class EventAboutStep extends StatelessWidget {
       children: [
         for (final category in categories)
           NumerWordChoice(
-            label: category.name,
+            label: categoryTitle(category.name),
             isSelected: category.name == form.category,
             onTap: () {
               NumerFeedback.play(NumerTouch.pick);
@@ -148,7 +148,9 @@ class EventWhenStep extends StatelessWidget {
               ),
               NumerValueRow(
                 title: strings.ends,
-                value: _timeValue(form.end),
+                value: form.isOvernight
+                    ? strings.nextDay(_timeValue(form.end))
+                    : _timeValue(form.end),
                 onTap: onEnd,
               ),
               const SizedBox(height: NumerSpace.sm),

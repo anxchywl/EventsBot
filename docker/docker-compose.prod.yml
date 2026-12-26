@@ -1,3 +1,9 @@
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -14,6 +20,7 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    logging: *logging
     security_opt:
       - no-new-privileges:true
     mem_limit: 1g
@@ -43,6 +50,7 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     restart: unless-stopped
+    logging: *logging
     security_opt:
       - no-new-privileges:true
     mem_limit: 384m
@@ -91,20 +99,19 @@ services:
       # unset disables flutter cover uploads
       MEDIA_STORAGE_CHAT_ID: ${MEDIA_STORAGE_CHAT_ID:-}
       MEDIA_COVER_STAGING_TTL: ${MEDIA_COVER_STAGING_TTL:-3600}
-      # legacy telegram bot cover step
-      BOT_POSTER_UPLOAD_ENABLED: ${BOT_POSTER_UPLOAD_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"from pathlib import Path; data=Path('/proc/1/cmdline').read_text(); raise SystemExit(0 if 'app.main' in data else 1)\""]
+      test: ["CMD", "python", "-m", "app.services.heartbeat"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
-      start_period: 20s
+      start_period: 60s
     restart: unless-stopped
+    logging: *logging
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -121,7 +128,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile.production
     container_name: events_bot_web
-    command: ["uvicorn", "app.web.main:web_app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "app.web.main:web_app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "10"]
     environment:
       APP_ENV: production
       BOT_TOKEN: ${BOT_TOKEN:?BOT_TOKEN must be set}
@@ -158,8 +165,6 @@ services:
       # unset disables flutter cover uploads
       MEDIA_STORAGE_CHAT_ID: ${MEDIA_STORAGE_CHAT_ID:-}
       MEDIA_COVER_STAGING_TTL: ${MEDIA_COVER_STAGING_TTL:-3600}
-      # legacy telegram bot cover step
-      BOT_POSTER_UPLOAD_ENABLED: ${BOT_POSTER_UPLOAD_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -172,6 +177,7 @@ services:
       retries: 6
       start_period: 20s
     restart: unless-stopped
+    logging: *logging
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -211,6 +217,7 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+    logging: *logging
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m

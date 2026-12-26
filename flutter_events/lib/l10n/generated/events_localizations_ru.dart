@@ -484,7 +484,7 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get endTimeNotAfterStart =>
-      'Время окончания должно быть позже времени начала.';
+      'Конец должен быть позже начала или до 06:00 следующего утра.';
 
   @override
   String get invalidUrl => 'Введите корректную ссылку.';
@@ -764,4 +764,87 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get numer => 'NUmer';
+
+  @override
+  String get placeTakenThen => 'В это время там другое событие.';
+
+  @override
+  String get changedMeanwhile => 'Событие изменилось. Посмотрите ещё раз.';
+
+  @override
+  String get eventIsOver => 'Это событие уже прошло.';
+
+  @override
+  String get coverLost => 'Обложка не дошла. Выберите её ещё раз.';
+
+  @override
+  String get coverTooLarge => 'Обложка слишком большая. Выберите поменьше.';
+
+  @override
+  String get alreadySent => 'Эта заявка уже отправлена.';
+
+  @override
+  String get noLongerPossible => 'Это уже нельзя сделать.';
+
+  @override
+  String get beingDecided =>
+      'Координатор решает прямо сейчас. Попробуйте через минуту.';
+
+  @override
+  String get categoryGone => 'Этой категории больше нет. Выберите другую.';
+
+  @override
+  String get accountSuspended => 'Ваш аккаунт заблокирован в событиях.';
+
+  @override
+  String get emailNotConfirmed => 'Сначала подтвердите почту.';
+
+  @override
+  String get tooManyTries => 'Слишком много попыток. Подождите немного.';
+
+  @override
+  String get checkWhatYouEntered => 'Что-то заполнено неверно. Проверьте.';
+
+  @override
+  String get categoryComputerScience => 'Информатика';
+
+  @override
+  String get categoryBusiness => 'Бизнес';
+
+  @override
+  String get categoryEngineering => 'Инженерия';
+
+  @override
+  String get categoryDesign => 'Дизайн';
+
+  @override
+  String get categoryCareer => 'Карьера';
+
+  @override
+  String get categoryHackathons => 'Хакатоны';
+
+  @override
+  String get categoryWorkshops => 'Мастер-классы';
+
+  @override
+  String get categorySport => 'Спорт';
+
+  @override
+  String get categoryVolunteering => 'Волонтёрство';
+
+  @override
+  String get categoryEntertainment => 'Развлечения';
+
+  @override
+  String get categoryClubEvents => 'События клубов';
+
+  @override
+  String nextDay(String time) {
+    return '$time, на следующий день';
+  }
+
+  @override
+  String hasNews(String label) {
+    return '$label, есть новое';
+  }
 }

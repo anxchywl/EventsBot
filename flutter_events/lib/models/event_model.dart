@@ -34,6 +34,12 @@ class EventModel {
   // the published event an edit belongs to, null from an older server
   final int? parentEventId;
 
+  // what a waiting request says, a decision about an older state is refused
+  final String? version;
+
+  // the server leaves notes and equipment out for people who may not see them
+  final bool isWhole;
+
   const EventModel({
     required this.id,
     required this.publicToken,
@@ -53,6 +59,8 @@ class EventModel {
     this.moderationNote,
     this.submittedAt,
     this.parentEventId,
+    this.version,
+    this.isWhole = true,
   });
 
   factory EventModel.fromJson(Map<String, dynamic> json) {
@@ -75,8 +83,36 @@ class EventModel {
       moderationNote: json['moderation_note'] as String?,
       submittedAt: json['submitted_at'] as String?,
       parentEventId: json['parent_event_id'] as int?,
+      version: json['version'] as String?,
+      isWhole: json.containsKey('moderation_note'),
     );
   }
+
+  // a shared list says nothing about them, what was known before stays
+  EventModel withNotesOf(EventModel? known) => isWhole || known == null
+      ? this
+      : EventModel(
+          id: id,
+          publicToken: publicToken,
+          title: title,
+          description: description,
+          eventDate: eventDate,
+          eventTime: eventTime,
+          eventEndTime: eventEndTime,
+          location: location,
+          category: category,
+          organizerName: organizerName,
+          status: status,
+          coverUrl: coverUrl,
+          itEquipment: known.itEquipment,
+          materials: known.materials,
+          registrationUrl: registrationUrl,
+          moderationNote: known.moderationNote,
+          submittedAt: submittedAt,
+          parentEventId: parentEventId,
+          version: known.version,
+          isWhole: known.isWhole,
+        );
 
   /// Serialises back to the same JSON shape [fromJson] consumes, so a cached
   /// event round-trips through SharedPreferences. [coverUrl] is stored already
@@ -98,9 +134,10 @@ class EventModel {
     'it_equipment': itEquipment,
     'materials': materials,
     'registration_url': registrationUrl,
-    'moderation_note': moderationNote,
+    if (isWhole) 'moderation_note': moderationNote,
     'submitted_at': submittedAt,
     'parent_event_id': parentEventId,
+    'version': version,
   };
 
   bool get isApproved => status == 'approved';

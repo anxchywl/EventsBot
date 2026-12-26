@@ -1,7 +1,7 @@
 from aiogram.types import User as TelegramUser
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from datetime import datetime
+from datetime import UTC, datetime
 
 from app.models.user import User
 
@@ -33,7 +33,7 @@ async def upsert_user_from_telegram(
     user.last_name = telegram_user.last_name
     user.language_code = telegram_user.language_code
     user.is_bot = telegram_user.is_bot
-    user.last_active_at = datetime.now()
+    user.last_active_at = datetime.now(UTC)
 
     await session.flush()
     return user

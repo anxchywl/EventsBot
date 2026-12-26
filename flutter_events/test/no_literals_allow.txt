@@ -1,7 +1,7 @@
 --:--
 $day
 $rank
-${event.category} · ${formatIsoDate(event.eventDate)}
+${categoryTitle(event.category)} · ${formatIsoDate(event.eventDate)}
 $total
 @${review.username}
 —

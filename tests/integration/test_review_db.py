@@ -221,7 +221,7 @@ async def test_a_refused_decision_keeps_the_buttons(world, db_session):
         await world.submit(status=EventStatus.APPROVED.value, title="In the way")
         with patch.object(session, "rollback", AsyncMock()):
             card, _ = await world.press("approve")
-        assert "already booked" in card.reply.await_args.args[0]
+        assert card.reply.await_args.args[0] == "This place is taken at that time."
         card.edit_reply_markup.assert_not_awaited()
 
 

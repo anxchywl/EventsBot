@@ -1,7 +1,10 @@
+import 'package:events_feature/core/campus_time.dart';
 import 'package:events_feature/models/analytics_model.dart';
 import 'package:events_feature/models/category_model.dart';
 import 'package:events_feature/models/event_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'events_test_support.dart';
 
 Map<String, dynamic> _eventJson({
   String? coverUrl,
@@ -30,6 +33,16 @@ Map<String, dynamic> _eventJson({
 }
 
 void main() {
+  test('an event past midnight is over in the morning', () {
+    final event = EventModel.fromJson(
+      eventJson(date: '2027-03-05', time: '22:00')
+        ..['event_end_time'] = '02:00',
+    );
+    expect(eventEndsAt(event), DateTime.utc(2027, 3, 5, 21));
+    expect(isEventOver(event, DateTime.utc(2027, 3, 5, 20, 59)), isFalse);
+    expect(isEventOver(event, DateTime.utc(2027, 3, 5, 21)), isTrue);
+  });
+
   group('EventModel', () {
     test('parses core fields from backend json', () {
       final event = EventModel.fromJson(_eventJson());

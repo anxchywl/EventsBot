@@ -21,6 +21,7 @@ from app.web.schemas import (  # noqa: E402
     FlutterEventPatch,
     FlutterEventResubmit,
     FlutterEventStatusUpdate,
+    validate_event_time_range,
 )
 
 
@@ -150,6 +151,13 @@ class EventPayloadValidationTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 FlutterEventStatusUpdate(status=value, comment="   ")
 
+    def test_an_event_may_end_after_midnight_until_the_morning(self):
+        self.assertEqual(validate_event_time_range("22:00", "02:00")[1], time(2))
+        validate_event_time_range("22:00", "06:00")
+        for end in ("22:00", "21:00", "06:01"):
+            with self.subTest(end=end), self.assertRaises(ValueError):
+                validate_event_time_range("22:00", end)
+
     def test_lifecycle_comments_are_normalized(self):
         status_update = FlutterEventStatusUpdate(
             status="needs_changes",
@@ -198,6 +206,25 @@ class SerializeEventTest(unittest.TestCase):
     def test_missing_end_time_serializes_none(self):
         item = fe._serialize_event(_event(event_end_time=None))
         self.assertIsNone(item.event_end_time)
+
+    def test_notes_and_needs_are_only_for_the_creator_and_coordinators(self):
+        event = _event(
+            creator_user_id=7,
+            moderation_note="Too loud",
+            it_equipment="Projector",
+            materials=None,
+        )
+        private = {"moderation_note", "it_equipment", "materials", "version"}
+        with patch.object(fe, "is_admin", lambda user: user.id == 9):
+            reader, creator, coordinator = (
+                fe._serialize_event(event, SimpleNamespace(id=id)) for id in (8, 7, 9)
+            )
+        sent = set(reader.model_dump(exclude_unset=True))
+        self.assertFalse(private & sent)
+        for item in (creator, coordinator):
+            self.assertEqual(item.moderation_note, "Too loud")
+            # an empty one is sent too, a missing one means it is not for the reader
+            self.assertLessEqual(private, set(item.model_dump(exclude_unset=True)))
 
 
 class CreatorStatusMessageTest(unittest.TestCase):
@@ -451,7 +478,7 @@ class ModerationLockTest(unittest.TestCase):
 
 class ModerateEventTest(unittest.TestCase):
     def _payload(self, status=EventStatus.APPROVED.value, comment="looks good"):
-        return SimpleNamespace(status=status, comment=comment)
+        return SimpleNamespace(status=status, comment=comment, seen_version=None)
 
     def test_concurrent_moderator_is_rejected_with_409(self):
         admin = SimpleNamespace(id=1, role="admin")

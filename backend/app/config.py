@@ -170,10 +170,6 @@ class Settings(BaseSettings):
         default=None, alias="MEDIA_STORAGE_CHAT_ID"
     )
     media_cover_staging_ttl: int = Field(default=3600, alias="MEDIA_COVER_STAGING_TTL")
-    # legacy bot cover step stays off for flutter covers
-    bot_poster_upload_enabled: bool = Field(
-        default=False, alias="BOT_POSTER_UPLOAD_ENABLED"
-    )
 
     @field_validator("media_storage_chat_id", mode="before")
     @classmethod

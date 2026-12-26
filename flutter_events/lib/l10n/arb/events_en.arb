@@ -168,7 +168,7 @@
   },
   "eventDateInPast": "Event date cannot be in the past.",
   "startTimeNotLater": "Start time must be later than the current time.",
-  "endTimeNotAfterStart": "End time must be after start time.",
+  "endTimeNotAfterStart": "End time must be after the start, or by 06:00 the next morning.",
   "invalidUrl": "Please enter a valid URL.",
   "peakSummary": "Peak: {count}, {date}",
   "@peakSummary": {
@@ -338,5 +338,45 @@
   "unlinkTelegramBody": "All events stay with your Telegram account, and My events starts empty here.",
   "unlinkUnavailable": "Unlinking is not available yet. Try again later.",
   "remindersFrom": "Reminders from",
-  "numer": "NUmer"
+  "numer": "NUmer",
+  "placeTakenThen": "Another event is there at this time.",
+  "changedMeanwhile": "It has changed meanwhile. Look at it again.",
+  "eventIsOver": "This event is over.",
+  "coverLost": "The cover did not arrive. Choose it again.",
+  "coverTooLarge": "The cover is too large. Choose a smaller one.",
+  "alreadySent": "This request was already sent.",
+  "noLongerPossible": "This is no longer possible.",
+  "beingDecided": "A coordinator is deciding on it now. Try again in a minute.",
+  "categoryGone": "This category is gone. Choose another one.",
+  "accountSuspended": "Your account is suspended in Events.",
+  "emailNotConfirmed": "Confirm your email first.",
+  "tooManyTries": "Too many tries. Wait a little.",
+  "checkWhatYouEntered": "Something is filled in wrong. Check it.",
+  "categoryComputerScience": "Computer Science",
+  "categoryBusiness": "Business",
+  "categoryEngineering": "Engineering",
+  "categoryDesign": "Design",
+  "categoryCareer": "Career",
+  "categoryHackathons": "Hackathons",
+  "categoryWorkshops": "Workshops",
+  "categorySport": "Sport",
+  "categoryVolunteering": "Volunteering",
+  "categoryEntertainment": "Entertainment",
+  "categoryClubEvents": "Club Events",
+  "nextDay": "{time}, next day",
+  "@nextDay": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "hasNews": "{label}, new",
+  "@hasNews": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  }
 }
