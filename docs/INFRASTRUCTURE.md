@@ -2,7 +2,7 @@
 
 Technical architecture, configuration, deployment, and recovery reference. Product rules are in [PRODUCT.md](./PRODUCT.md).
 
-> **A push to Events `main` deploys to production after CI passes.** [GitHub Actions deploy job](../.github/workflows/ci.yml#L264-L286)
+> **A push to Events `main` deploys to production** once every check passed, when something outside `flutter_events/` and the docs changed and the repository variable `DEPLOY_ENABLED` is `true`. [Workflow](../.github/workflows/ci.yml)
 
 ## Runtime map
 
@@ -84,7 +84,9 @@ Reconcile any mismatched deletions acknowledged before this behavior was introdu
 
 ## Deployment
 
-The GitHub Actions deployment connects to the configured server checkout and runs [deploy/deploy.sh](../deploy/deploy.sh). The script:
+The checks run only for the part that changed: the server (`backend/`, `frontend/`, `docker/`, `deploy/`, `scripts/`, `tests/`) or the app package (`flutter_events/`). A change to the package alone never touches the server. After a failure outside the code, start the workflow by hand on `main` to deploy again.
+
+The deploy job connects to the configured server checkout, takes the exact commit the checks ran on and runs [deploy/deploy.sh](../deploy/deploy.sh). The host has one deploy lock for all modules, so two never build at once. The script:
 
 1. checks migration safety and validates Compose configuration
 2. fetches/builds the target application images
