@@ -84,7 +84,7 @@ rollback() {
         err "Rollback skipped because no different deployed ref is available"
     fi
 
-    local healthcheck
+    # not local, linux drops a local before the exit trap reads it
     healthcheck=$(mktemp)
     trap 'rm -f -- "${healthcheck}"' EXIT
     cp deploy/deploy-healthcheck.sh "${healthcheck}"
