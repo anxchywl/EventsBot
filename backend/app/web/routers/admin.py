@@ -14,9 +14,12 @@ from app.models.event import Event
 from app.config import get_settings
 from app.models.audit import AuditLog
 from app.models.chat import Chat
-from app.services.chats import connected_group_status
-from app.services.events import get_event_by_public_token
-from app.services.reviews import invalidate_review_caches, permanently_delete_review
+from app.services.telegram.chats import connected_group_status
+from app.services.catalog.events import get_event_by_public_token
+from app.services.social.reviews import (
+    invalidate_review_caches,
+    permanently_delete_review,
+)
 from app.web.realtime import publish_review_deleted
 from app.web.auth import effective_web_role, require_admin
 from app.web.limiter import check_rate_limit

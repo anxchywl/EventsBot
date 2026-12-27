@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.redis import get_media_redis
 from app.db.session import get_session
-from app.services.events import get_event_by_public_token
-from app.services.image_processing import process_image_queued
+from app.services.catalog.events import get_event_by_public_token
+from app.services.catalog.image_processing import process_image_queued
 from app.web.auth import MiniAppUser, get_real_ip, require_current_miniapp_user
 from app.web.limiter import check_rate_limit
 from app.web.routers.events import validate_public_token

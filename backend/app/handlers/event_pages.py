@@ -7,20 +7,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enums import ReminderType
 from app.models.event import Event
-from app.services.analytics import record_event_action
-from app.services.event_cards import (
+from app.services.catalog.analytics import record_event_action
+from app.services.telegram.event_cards import (
     build_event_page_keyboard,
     build_event_share_url,
     format_event_card_text,
     render_private_events_list,
 )
-from app.services.events import (
+from app.services.catalog.events import (
     get_approved_upcoming_events,
     get_available_event_by_public_token,
 )
 from app.services.reminders import schedule_reminder
-from app.services.telegram_links import build_event_deep_link, build_miniapp_event_url
-from app.services.users import upsert_user_from_telegram
+from app.services.accounts.telegram_links import (
+    build_event_deep_link,
+    build_miniapp_event_url,
+)
+from app.services.accounts.users import upsert_user_from_telegram
 from app.config import get_settings
 
 router = Router(name="event_pages")

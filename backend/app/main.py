@@ -37,8 +37,11 @@ async def periodic_dashboard_sweep() -> None:
     a dashboard message. this ensures expired events are removed automatically
     even if no user action triggered a refresh.
     """
-    from app.services.dashboard_bus import get_all_active_dashboard_chat_ids, get_bus
-    from app.services.event_sync import forget_old_jobs
+    from app.services.telegram.dashboard_bus import (
+        get_all_active_dashboard_chat_ids,
+        get_bus,
+    )
+    from app.services.telegram.event_sync import forget_old_jobs
 
     # initial delay to let the bot settle before first sweep
     await asyncio.sleep(60)
@@ -78,8 +81,8 @@ async def main() -> None:
     )
 
     # initialize the dashboard bus before routers so handlers can call get_bus()
-    from app.services.dashboard_bus import init_bus
-    from app.services.event_sync import (
+    from app.services.telegram.dashboard_bus import init_bus
+    from app.services.telegram.event_sync import (
         EventSyncWorker,
         listen_for_event_sync_notifications,
     )

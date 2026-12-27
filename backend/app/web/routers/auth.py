@@ -21,20 +21,20 @@ from app.models.password_reset import PasswordResetCode
 from app.models.rating import Rating
 from app.models.comment import Comment
 from app.models.audit import AuditLog, UserActivityLog
-from app.services.account_join import JoinRefusal
-from app.services.email import (
+from app.services.accounts.account_join import JoinRefusal
+from app.services.accounts.email import (
     send_account_exists_email,
     send_password_reset_email,
     send_verification_email,
 )
-from app.services.miniapp_accounts import leave_account, sign_in
-from app.services.security import (
+from app.services.accounts.miniapp_accounts import leave_account, sign_in
+from app.services.accounts.security import (
     hash_password,
     verify_password,
     validate_password_format,
     validate_nickname_format,
 )
-from app.services.friends import friend_ids
+from app.services.social.friends import friend_ids
 from app.web.realtime import publish_miniapp_event
 from app.web.auth import (
     MiniAppUser,

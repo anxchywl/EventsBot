@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings, get_settings
 from app.db.session import get_session
 from app.localization import t, telegram_language
-from app.services.account_deletion import (
+from app.services.accounts.account_deletion import (
     ACCOUNT_DELETED,
     FormerLink,
     firebase_issuer,

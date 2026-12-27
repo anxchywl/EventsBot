@@ -15,13 +15,13 @@ from app.models.user import User
 from app.models.reminder import Reminder
 from app.models.rating import Rating
 from app.models.comment import Comment
-from app.services.favorites import get_favorite_event_ids, is_event_favorite
-from app.services.friends import (
+from app.services.social.favorites import get_favorite_event_ids, is_event_favorite
+from app.services.social.friends import (
     avatar_payload,
     bulk_event_friends_going,
     event_friends_going,
 )
-from app.services.telegram_links import build_telegram_share_link
+from app.services.accounts.telegram_links import build_telegram_share_link
 from app.web.auth import effective_web_role
 from app.web.schemas import EventDetail, EventListItem, ReviewDetail
 

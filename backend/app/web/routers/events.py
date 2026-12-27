@@ -23,17 +23,17 @@ from app.models.analytics import EventAnalytics
 from app.models.favorite import Favorite
 from app.models.reminder import Reminder
 from app.models.user import User
-from app.services.analytics import (
+from app.services.catalog.analytics import (
     has_registered,
     is_new_open,
     record_event_action_by_ids,
 )
-from app.services.events import (
+from app.services.catalog.events import (
     ensure_event_public_token,
     get_event_by_public_token,
 )
-from app.services.event_sync import latest_completed_sync_version
-from app.services.telegram_links import (
+from app.services.telegram.event_sync import latest_completed_sync_version
+from app.services.accounts.telegram_links import (
     build_public_miniapp_event_url,
     build_telegram_miniapp_direct_link,
 )

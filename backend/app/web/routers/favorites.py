@@ -11,11 +11,11 @@ from app.db.session import get_session
 from app.models.enums import EventStatus
 from app.models.event import Event
 from app.models.user import User
-from app.services.analytics import record_event_action_by_ids
-from app.services.events import get_event_by_public_token
-from app.services.favorites import get_user_favorite_events
-from app.services.friends import friend_ids, public_user_summary
-from app.services.going import start_going, stop_going
+from app.services.catalog.analytics import record_event_action_by_ids
+from app.services.catalog.events import get_event_by_public_token
+from app.services.social.favorites import get_user_favorite_events
+from app.services.social.friends import friend_ids, public_user_summary
+from app.services.social.going import start_going, stop_going
 from app.web.auth import MiniAppUser, require_current_miniapp_user, upsert_miniapp_user
 from app.web.limiter import check_rate_limit
 from app.web.realtime import publish_miniapp_event, schedule_analytics_changed

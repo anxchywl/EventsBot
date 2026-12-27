@@ -11,7 +11,7 @@ from app.models.password_reset import PasswordResetCode
 from app.models.reminder import Reminder
 from app.models.user import User
 from app.services.reminders import get_due_reminders
-from app.services.security import hash_password
+from app.services.accounts.security import hash_password
 from app.web.auth import MiniAppUser, account_payload, require_verified_user
 from app.web.routers import auth
 from app.web.schemas import (

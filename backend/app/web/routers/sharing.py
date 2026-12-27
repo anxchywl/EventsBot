@@ -5,9 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.session import get_session
-from app.services.analytics import record_event_action_by_ids
-from app.services.events import get_available_event_by_public_token
-from app.services.telegram_links import (
+from app.services.catalog.analytics import record_event_action_by_ids
+from app.services.catalog.events import get_available_event_by_public_token
+from app.services.accounts.telegram_links import (
     build_public_miniapp_event_url,
     build_telegram_miniapp_direct_link,
     build_telegram_share_link,

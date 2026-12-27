@@ -23,9 +23,9 @@ from app.localization import t
 from app.models.event import Event
 from app.models.identity import UserIdentity
 from app.models.user import User
-from app.services.account_deletion import FormerLink, apply_account_deletion
-from app.services.review import find_moderator
-from app.services.telegram_account_links import LinkPayload, preview_link
+from app.services.accounts.account_deletion import FormerLink, apply_account_deletion
+from app.services.catalog.review import find_moderator
+from app.services.accounts.telegram_account_links import LinkPayload, preview_link
 from app.web.routers.flutter_auth import delete_telegram_link, session_profile
 
 pytestmark = pytest.mark.anyio

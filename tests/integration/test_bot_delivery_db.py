@@ -15,17 +15,17 @@ from aiogram.exceptions import (  # noqa: E402
 )
 from sqlalchemy import select  # noqa: E402
 
-import app.services.event_sync as event_sync  # noqa: E402
+import app.services.telegram.event_sync as event_sync  # noqa: E402
 import app.web.routers.flutter_events as fe  # noqa: E402
 from app.models.chat import Chat, ChatCategorySetting  # noqa: E402
 from app.models.enums import EventStatus, ReminderStatus  # noqa: E402
 from app.models.event import EventDetailMessage  # noqa: E402
 from app.models.event_sync import EventSyncJob  # noqa: E402
 from app.models.reminder import Reminder  # noqa: E402
-from app.services.dashboard import create_or_update_dashboard_message  # noqa: E402
-from app.services.event_sync import EventSyncWorker, _claim_next_job  # noqa: E402
-from app.services.events import apply_moderation_transition  # noqa: E402
-from app.services.going import start_going  # noqa: E402
+from app.services.telegram.dashboard import create_or_update_dashboard_message  # noqa: E402
+from app.services.telegram.event_sync import EventSyncWorker, _claim_next_job  # noqa: E402
+from app.services.catalog.events import apply_moderation_transition  # noqa: E402
+from app.services.social.going import start_going  # noqa: E402
 from app.services.reminder_delivery import (  # noqa: E402
     deliver_reminder,
     reminder_text,

@@ -7,7 +7,7 @@ from sqlalchemy import select  # noqa: E402
 
 from app.models.analytics import EventAnalytics  # noqa: E402
 from app.models.chat import Chat, ChatCategorySetting, DashboardMessage  # noqa: E402
-from app.services.chats import get_chat_by_telegram_id, migrate_chat  # noqa: E402
+from app.services.telegram.chats import get_chat_by_telegram_id, migrate_chat  # noqa: E402
 
 OLD_ID = -4001
 NEW_ID = -1004001

@@ -16,8 +16,8 @@ from app.models.moderation import ModerationLog
 from app.models.rating import Rating
 from app.models.reminder import Reminder
 from app.models.user import User
-from app.services import account_join
-from app.services.account_join import JoinRefusal, join_accounts, lock_users
+from app.services.accounts import account_join
+from app.services.accounts.account_join import JoinRefusal, join_accounts, lock_users
 
 SOON = datetime.now(UTC) + timedelta(days=1)
 ISSUER = "https://securetoken.google.com/numer-test"

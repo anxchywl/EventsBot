@@ -15,9 +15,12 @@ from app.models.event import Event
 from app.models.enums import EventStatus
 from app.models.rating import Rating
 from app.models.comment import Comment
-from app.services.events import get_event_by_public_token
-from app.services.friends import avatar_payload
-from app.services.reviews import invalidate_review_caches, permanently_delete_review
+from app.services.catalog.events import get_event_by_public_token
+from app.services.social.friends import avatar_payload
+from app.services.social.reviews import (
+    invalidate_review_caches,
+    permanently_delete_review,
+)
 from app.web.realtime import publish_review_deleted, schedule_analytics_changed
 from app.web.auth import (
     MiniAppUser,

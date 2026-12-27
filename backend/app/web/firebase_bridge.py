@@ -18,8 +18,8 @@ from app.config import Settings, get_settings
 from app.models.account_event import ProcessedAccountEvent
 from app.models.identity import UserIdentity
 from app.models.user import User
-from app.services.account_join import advisory_lock, lock_identity
-from app.services.telegram_account_links import is_account_deleted
+from app.services.accounts.account_join import advisory_lock, lock_identity
+from app.services.accounts.telegram_account_links import is_account_deleted
 from app.web.errors import ApiError
 
 NAME_MAX_LENGTH = 255

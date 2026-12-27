@@ -12,13 +12,13 @@ from app.config import get_settings
 from app.localization import t, telegram_language
 from app.models.chat import ChatCategorySetting
 from app.models.event import EventCategory
-from app.services.chats import (
+from app.services.telegram.chats import (
     get_chat_by_telegram_id,
     register_chat,
 )
-from app.services.event_sync import sync_chat_cards
+from app.services.telegram.event_sync import sync_chat_cards
 from app.services.rate_limit import check_bot_rate_limit
-from app.services.users import upsert_user_from_telegram
+from app.services.accounts.users import upsert_user_from_telegram
 
 # defines the categories router
 router = Router(name="categories")
@@ -221,7 +221,7 @@ async def process_categories_done(
         )
     await session.commit()
 
-    from app.services.dashboard import create_or_update_dashboard_message
+    from app.services.telegram.dashboard import create_or_update_dashboard_message
 
     await create_or_update_dashboard_message(session=session, bot=bot, chat=chat)
     await session.commit()

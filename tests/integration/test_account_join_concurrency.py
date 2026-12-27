@@ -10,9 +10,9 @@ from sqlalchemy.pool import NullPool
 
 from app.models.identity import UserIdentity
 from app.models.user import User
-from app.services.account_join import join_accounts, lock_users
-from app.services.miniapp_accounts import sign_in
-from app.services.telegram_account_links import (
+from app.services.accounts.account_join import join_accounts, lock_users
+from app.services.accounts.miniapp_accounts import sign_in
+from app.services.accounts.telegram_account_links import (
     LinkOutcome,
     LinkPayload,
     link_telegram,

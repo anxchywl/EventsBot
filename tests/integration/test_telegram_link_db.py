@@ -20,8 +20,8 @@ from app.models.event import Event
 from app.models.identity import UserIdentity
 from app.models.moderation import ModerationLog
 from app.models.user import User
-from app.services.events import update_event_status
-from app.services.telegram_account_links import create_link_code
+from app.services.catalog.events import update_event_status
+from app.services.accounts.telegram_account_links import create_link_code
 from app.web import firebase_bridge
 from app.web.flutter_auth import require_flutter_admin, require_flutter_user
 from app.web.routers.flutter_auth import create_telegram_link, session_profile

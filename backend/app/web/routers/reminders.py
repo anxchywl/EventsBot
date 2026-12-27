@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
 from app.models.reminder import Reminder
-from app.services.events import get_available_event_by_public_token
+from app.services.catalog.events import get_available_event_by_public_token
 from app.services.reminders import (
     cancel_reminder,
     get_user_scheduled_reminders,

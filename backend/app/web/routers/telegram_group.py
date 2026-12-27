@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 
 from app.localization import t, telegram_language
-from app.services.telegram_links import build_add_to_group_link
+from app.services.accounts.telegram_links import build_add_to_group_link
 from app.web.auth import get_real_ip
 from app.web.limiter import check_rate_limit
 from app.web.schemas import AddToGroupLinkResponse

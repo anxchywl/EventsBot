@@ -30,22 +30,22 @@ from app.models.enums import EventStatus, ModerationAction
 from app.models.event import Event, EventCategory
 from app.models.moderation import ModerationLog
 from app.models.user import User
-from app.services.event_sync import (
+from app.services.telegram.event_sync import (
     acquire_event_lock,
     capture_event_snapshot,
     enqueue_event_sync,
 )
-from app.services import analytics_dashboard as analytics_service
-from app.services import approved_events
-from app.services.analytics import (
+from app.services.catalog import analytics_dashboard as analytics_service
+from app.services.catalog import approved_events
+from app.services.catalog.analytics import (
     NUMER_SOURCE,
     has_registered,
     is_new_open,
     record_event_action_by_ids,
 )
-from app.services.image_processing import run_image_work
-from app.services.review import ask_moderators, moderates, review_stamp
-from app.services.events import (
+from app.services.catalog.image_processing import run_image_work
+from app.services.catalog.review import ask_moderators, moderates, review_stamp
+from app.services.catalog.events import (
     CREATOR_CANCELLABLE_EVENT_STATUSES,
     DELETED_EVENT_MARKER,
     DELETABLE_EVENT_STATUSES,
@@ -73,7 +73,7 @@ from app.services.events import (
     update_event_status,
 )
 from app.config import get_settings
-from app.services.cover_storage import (
+from app.services.catalog.cover_storage import (
     CoverUploadError,
     bust_cover_cache,
     consume_and_store_cover,

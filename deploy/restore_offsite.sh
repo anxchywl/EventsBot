@@ -176,7 +176,7 @@ SQL
         postgres pg_restore --dbname="$candidate" --no-owner --exit-on-error --single-transaction \
             < "$scratch/backup.dump"
         compose run --rm --no-deps -T --pull never events-web \
-            python -m app.services.restore_account_deletions "$candidate" < "$work/deletions.json"
+            python -m app.services.accounts.restore_account_deletions "$candidate" < "$work/deletions.json"
 
         postgres psql -X --dbname=postgres --set=ON_ERROR_STOP=1 --single-transaction --file=- \
             --set=live="$live" --set=candidate="$candidate" --set=previous="$previous" <<'SQL'

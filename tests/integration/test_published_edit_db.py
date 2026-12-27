@@ -10,7 +10,7 @@ os.environ.setdefault("SESSION_SECRET", "test-session-secret")
 import app.web.routers.flutter_events as fe  # noqa: E402
 from app.models.enums import EventStatus  # noqa: E402
 from app.models.event import Event  # noqa: E402
-from app.services.events import apply_moderation_transition  # noqa: E402
+from app.services.catalog.events import apply_moderation_transition  # noqa: E402
 from app.web.errors import ApiError  # noqa: E402
 from app.web.schemas import (  # noqa: E402
     FlutterEventResubmit,

@@ -28,7 +28,7 @@ from app.models.moderation import ModerationLog
 from app.models.rating import Rating
 from app.models.reminder import Reminder
 from app.models.user import User
-from app.services.account_deletion import REMOVED_USER_TELEGRAM_ID
+from app.services.accounts.account_deletion import REMOVED_USER_TELEGRAM_ID
 from app.web.main import web_app
 from app.web.routers.events import event_cache
 

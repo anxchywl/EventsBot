@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db.redis import get_redis
 from app.db.session import get_session
 from app.models.user import User
-from app.services.telegram_account_links import (
+from app.services.accounts.telegram_account_links import (
     LINK_TTL_SECONDS,
     UnlinkOutcome,
     create_link_code,

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.redis import get_redis
 from app.localization import t, telegram_language
 from app.models.identity import UserIdentity
-from app.services.telegram_account_links import (
+from app.services.accounts.telegram_account_links import (
     LinkOutcome,
     LinkPayload,
     LinkPreview,

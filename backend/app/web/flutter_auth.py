@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
-from app.services.review import remember_moderator
+from app.services.catalog.review import remember_moderator
 from app.web.errors import ApiError
 from app.web.firebase_bridge import try_firebase_user, verified_email
 

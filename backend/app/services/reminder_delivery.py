@@ -18,12 +18,17 @@ from app.models.event import Event
 from app.models.event_notice import EventNotice
 from app.models.reminder import Reminder
 from app.models.user import User
-from app.services.event_cards import build_event_page_keyboard
+from app.services.telegram.event_cards import build_event_page_keyboard
 from app.services import heartbeat
-from app.services.going import CANCELLED, FROM_NUMER, MOVED, choose_reminders
-from app.services.review import REVIEW, find_moderator, is_waiting, send_review_card
+from app.services.social.going import CANCELLED, FROM_NUMER, MOVED, choose_reminders
+from app.services.catalog.review import (
+    REVIEW,
+    find_moderator,
+    is_waiting,
+    send_review_card,
+)
 from app.services.reminders import event_start, get_due_reminders
-from app.services.telegram_delivery import (
+from app.services.telegram.telegram_delivery import (
     call_with_telegram_backoff,
     pause_between_telegram_deliveries,
 )

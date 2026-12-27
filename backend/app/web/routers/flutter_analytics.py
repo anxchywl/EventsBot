@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_session
 from app.models.enums import EventStatus
 from app.models.event import Event
-from app.services import analytics_dashboard as svc
+from app.services.catalog import analytics_dashboard as svc
 from app.web.cache import TTLCache
 from app.web.flutter_auth import is_admin, require_flutter_admin, require_flutter_user
 from app.web.limiter import check_rate_limit

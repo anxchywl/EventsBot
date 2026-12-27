@@ -18,9 +18,9 @@ from app.models.enums import EventStatus
 from app.models.event import Event
 from app.models.moderation import ModerationLog
 from app.models.user import User
-from app.services.events import get_event_by_id, get_pending_events
+from app.services.catalog.events import get_event_by_id, get_pending_events
 from app.services.rate_limit import check_bot_rate_limit
-from app.services.review import (
+from app.services.catalog.review import (
     APPROVE,
     CALLBACK_PREFIX,
     CHANGES,

@@ -18,7 +18,7 @@ from app.handlers.categories import (
 )
 from app.localization import t, telegram_language
 from app.models.chat import Chat
-from app.services.chats import (
+from app.services.telegram.chats import (
     get_chat_by_telegram_id,
     lock_chat,
     migrate_chat,
@@ -26,10 +26,10 @@ from app.services.chats import (
     register_chat,
     sync_chat_telegram_metadata,
 )
-from app.services.dashboard import create_or_update_dashboard_message
+from app.services.telegram.dashboard import create_or_update_dashboard_message
 from app.services.rate_limit import check_bot_rate_limit
-from app.services.telegram_links import ADD_TO_GROUP_PAYLOAD
-from app.services.users import upsert_user_from_telegram
+from app.services.accounts.telegram_links import ADD_TO_GROUP_PAYLOAD
+from app.services.accounts.users import upsert_user_from_telegram
 
 router = Router(name="group_setup")
 

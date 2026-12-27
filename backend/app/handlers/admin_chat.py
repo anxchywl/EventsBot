@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.chat import Chat
-from app.services.chats import (
+from app.services.telegram.chats import (
     delete_chat_data,
     get_chat_by_telegram_id,
     lock_chat,
@@ -15,8 +15,8 @@ from app.services.chats import (
     register_chat,
     sync_chat_telegram_metadata,
 )
-from app.services.dashboard import create_or_update_dashboard_message
-from app.services.users import upsert_user_from_telegram
+from app.services.telegram.dashboard import create_or_update_dashboard_message
+from app.services.accounts.users import upsert_user_from_telegram
 
 router = Router(name="admin_chat")
 logger = logging.getLogger(__name__)

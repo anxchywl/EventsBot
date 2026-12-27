@@ -15,7 +15,7 @@ from app.models.enums import EventStatus
 from app.models.event import Event
 from app.models.friend import FriendInvite, FriendRequest, Friendship, PrivacySettings
 from app.models.user import User
-from app.services.friends import (
+from app.services.social.friends import (
     accept_friend_request,
     create_friend_invite,
     create_friend_request,
@@ -29,7 +29,7 @@ from app.services.friends import (
     revoke_active_invites_for_pair,
     display_name,
 )
-from app.services.telegram_links import (
+from app.services.accounts.telegram_links import (
     build_telegram_miniapp_invite_link,
     build_telegram_share_link,
 )

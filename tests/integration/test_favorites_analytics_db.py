@@ -6,12 +6,12 @@ import pytest  # noqa: E402
 
 from app.models.enums import EventStatus  # noqa: E402
 from app.models.rating import Rating  # noqa: E402
-from app.services.analytics_dashboard import AnalyticsFilters, compute_summary  # noqa: E402
-from app.services.favorites import (  # noqa: E402
+from app.services.catalog.analytics_dashboard import AnalyticsFilters, compute_summary  # noqa: E402
+from app.services.social.favorites import (  # noqa: E402
     get_favorite_event_ids,
     is_event_favorite,
 )
-from app.services.going import start_going, stop_going  # noqa: E402
+from app.services.social.going import start_going, stop_going  # noqa: E402
 from app.web.serializers import rating_summaries  # noqa: E402
 
 

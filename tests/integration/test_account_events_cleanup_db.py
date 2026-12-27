@@ -23,9 +23,9 @@ from app.models.event import Event, EventCategory
 from app.models.event_sync import EventSyncJob
 from app.models.identity import UserIdentity
 from app.models.user import User
-from app.services import account_deletion
-from app.services.account_deletion import REMOVED_USER_TELEGRAM_ID
-from app.services.telegram_account_links import (
+from app.services.accounts import account_deletion
+from app.services.accounts.account_deletion import REMOVED_USER_TELEGRAM_ID
+from app.services.accounts.telegram_account_links import (
     LinkOutcome,
     LinkPayload,
     link_telegram,
@@ -253,7 +253,7 @@ async def test_link_code_for_a_deleted_account_attaches_nothing(db_session, make
 
 @pytest.mark.anyio
 async def test_offline_restore_replays_account_deletions_idempotently(db_session):
-    from app.services.restore_account_deletions import replay_deletions
+    from app.services.accounts.restore_account_deletions import replay_deletions
 
     async with db_session() as session:
         account = await _provisioned(session, "recovery-user")

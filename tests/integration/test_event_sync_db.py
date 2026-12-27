@@ -7,7 +7,7 @@ from sqlalchemy import select  # noqa: E402
 
 from app.models.enums import EventStatus  # noqa: E402
 from app.models.event_sync import EventSyncJob  # noqa: E402
-from app.services.event_sync import (  # noqa: E402
+from app.services.telegram.event_sync import (  # noqa: E402
     MAX_ATTEMPTS,
     _claim_next_job,
     capture_event_snapshot,

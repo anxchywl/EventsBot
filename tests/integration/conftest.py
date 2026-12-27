@@ -105,7 +105,7 @@ def make_event():
         client_request_id=None,
         client_request_fingerprint=None,
     ):
-        from app.services.events import create_pending_event
+        from app.services.catalog.events import create_pending_event
 
         event = await create_pending_event(
             session,

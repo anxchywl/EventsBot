@@ -16,11 +16,11 @@ import app.web.routers.flutter_going as router  # noqa: E402
 from app.models.enums import EventStatus, ReminderStatus  # noqa: E402
 from app.models.event_notice import EventNotice  # noqa: E402
 from app.models.reminder import Reminder  # noqa: E402
-from app.services.events import (  # noqa: E402
+from app.services.catalog.events import (  # noqa: E402
     apply_moderation_transition,
     delete_event_completely,
 )
-from app.services.going import going_ids, start_going  # noqa: E402
+from app.services.social.going import going_ids, start_going  # noqa: E402
 from app.services.reminder_delivery import (  # noqa: E402
     deliver_notice,
     get_due_notice,

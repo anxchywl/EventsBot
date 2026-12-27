@@ -10,7 +10,7 @@ from app.models.enums import EventStatus, ModerationAction  # noqa: E402
 from app.models.event import Event  # noqa: E402
 from app.models.event_sync import EventSyncJob  # noqa: E402
 from app.models.moderation import ModerationLog  # noqa: E402
-from app.services.events import (  # noqa: E402
+from app.services.catalog.events import (  # noqa: E402
     DELETED_EVENT_MARKER,
     DELETABLE_EVENT_STATUSES,
     apply_moderation_transition,

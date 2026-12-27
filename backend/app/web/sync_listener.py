@@ -4,7 +4,7 @@ import asyncio
 import logging
 
 from app.config import get_settings
-from app.services.event_sync import listen_for_event_sync_notifications
+from app.services.telegram.event_sync import listen_for_event_sync_notifications
 from app.web.routers.events import event_cache
 
 logger = logging.getLogger(__name__)

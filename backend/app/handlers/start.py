@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.handlers.message_cleanup import delete_messages_fast
 from app.services.rate_limit import check_bot_rate_limit
-from app.services.users import upsert_user_from_telegram
+from app.services.accounts.users import upsert_user_from_telegram
 
 router = Router(name="start")
 

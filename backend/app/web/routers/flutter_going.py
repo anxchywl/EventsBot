@@ -8,7 +8,7 @@ from app.db.session import get_session
 from app.models.enums import EventStatus
 from app.models.event import Event
 from app.models.user import User
-from app.services.going import (
+from app.services.social.going import (
     FROM_NUMER,
     FROM_TELEGRAM,
     choose_reminders,

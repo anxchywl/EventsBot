@@ -14,7 +14,7 @@ echo "== Backend =="
     .venv/bin/python -m compileall -q app ../scripts ../tests/backend ../tests/integration
     .venv/bin/ruff check app ../scripts ../tests/backend ../tests/integration --select E9,F63,F7,F82
     .venv/bin/ruff format --check --diff app ../scripts ../tests/backend ../tests/integration
-    .venv/bin/mypy app/web/auth.py app/services/security.py app/services/telegram_links.py app/services/telegram_account_links.py --ignore-missing-imports --check-untyped-defs
+    .venv/bin/mypy app/web/auth.py app/services/accounts/security.py app/services/accounts/telegram_links.py app/services/accounts/telegram_account_links.py --ignore-missing-imports --check-untyped-defs
     .venv/bin/bandit -q -r app -x ../tests/backend --skip B104,B105,B110
     .venv/bin/pytest ../tests/backend --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=30 -q
 )

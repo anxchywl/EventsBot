@@ -19,7 +19,7 @@ from app.config import get_settings
 from app.models.account_event import ProcessedAccountEvent
 from app.models.event import Event, EventCategory
 from app.models.user import User
-from app.services.account_deletion import REMOVED_USER_TELEGRAM_ID
+from app.services.accounts.account_deletion import REMOVED_USER_TELEGRAM_ID
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
 
@@ -157,7 +157,7 @@ def test_restore_migrates_and_replays_only_in_the_candidate(recovery_database):
         [
             sys.executable,
             "-m",
-            "app.services.restore_account_deletions",
+            "app.services.accounts.restore_account_deletions",
             target_url.database,
         ],
         env={

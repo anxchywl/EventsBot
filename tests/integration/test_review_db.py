@@ -18,7 +18,7 @@ from app.services.reminder_delivery import (  # noqa: E402
     deliver_notice,
     get_due_notice,
 )
-from app.services.review import (  # noqa: E402
+from app.services.catalog.review import (  # noqa: E402
     ask_moderators,
     find_moderator,
     remember_moderator,
