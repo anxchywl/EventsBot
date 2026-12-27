@@ -14,3 +14,4 @@ flutter_events/.dart_tool/
 flutter_events/.flutter-plugins
 flutter_events/.flutter-plugins-dependencies
 .runtime/
+.vscode/
