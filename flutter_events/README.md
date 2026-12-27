@@ -119,7 +119,7 @@ The feature awaits `idToken()` for every request and never stores the token. It 
 
 Realtime connections follow the same rule. If the retry after a successful refresh also returns 401, Events expires the session.
 
-The backend accepts the token only when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. See [the backend bridge reference](../backend/SUPERAPP_BRIDGE.md) for the token contract, role rule and cutover checklist.
+The backend accepts the token only when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. See [the backend bridge reference](../docs/IDENTITY_BRIDGE.md) for the token contract, role rule and cutover checklist.
 
 ## Verification
 

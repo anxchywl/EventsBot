@@ -8,6 +8,7 @@ package manifest. The Telegram bot and Mini App also run independently.
 **Sources of truth:**
 
 - Product rules and features: `docs/PRODUCT.md`
+- Parts, folders and data flow: `docs/ARCHITECTURE.md`
 - Infrastructure and ops: `docs/INFRASTRUCTURE.md`
 - This file: agent coding rules (mandatory)
 
@@ -15,30 +16,13 @@ package manifest. The Telegram bot and Mini App also run independently.
 
 ## Architecture
 
-```text
-backend/app/
-  handlers/        # bot commands and callbacks — thin, delegate to services
-  models/          # SQLAlchemy models
-  services/        # business logic — events, chats, dashboards
-  web/
-    routers/       # FastAPI route handlers
-    schemas.py     # Pydantic request/response models
-    auth.py        # Mini App session validation
-  db/              # async engine and session setup
-  middlewares/     # aiogram middleware
-  config.py        # all env settings — no hardcoded values elsewhere
-  localization.py  # shared bot text
-  main.py          # bot entrypoint
-backend/alembic/   # migrations — run after every model change
-frontend/static/   # Mini App static assets
-flutter_events/    # Events feature and standalone development host
-tests/backend/     # backend tests
-tests/frontend/    # frontend tests
-tests/integration/ # real PostgreSQL tests
-```
+The folders and the way a request travels are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Data flow: `Handler → Service → SQLAlchemy model → PostgreSQL`  
-Web flow: auth dependency → route → services and SQLAlchemy → PostgreSQL
+- Handlers and routers stay thin and call a service.
+- A new service goes into the folder of its subject under `backend/app/services/`; its tests go
+  into the folder of the same name under `tests/backend/`.
+- Every setting is read in `backend/app/config.py`.
+- A model change comes with a migration in `backend/alembic/`.
 
 ---
 
@@ -88,7 +72,7 @@ Web flow: auth dependency → route → services and SQLAlchemy → PostgreSQL
   identity, private data and unpublished submissions. Previously published
   events keep their organizer and move to the “Removed user” row. A linked
   Telegram or password account keeps its data and loses only the NUmer
-  identity. See the [deletion rules](backend/SUPERAPP_BRIDGE.md#account-deletion).
+  identity. See the [deletion rules](docs/IDENTITY_BRIDGE.md#account-deletion).
 
 ## Verification
 

@@ -24,20 +24,9 @@ flowchart TB
 
 `web` serves the Mini App and API. `bot` runs Telegram polling, the event sync worker, dashboard sweeps, and reminder processing. Both use async SQLAlchemy against PostgreSQL and shared Redis. PostgreSQL is durable; Redis is recoverable support state.
 
-NUmer mounts the Flutter package outside Docker. The Events API receives Firebase ID tokens from the NUmer module and native Flutter tokens from the standalone debug host. Production Compose defaults the Firebase bridge to off. See the [production configuration](#production-configuration) and [Firebase bridge](../backend/SUPERAPP_BRIDGE.md).
+NUmer mounts the Flutter package outside Docker. The Events API receives Firebase ID tokens from the NUmer module and native Flutter tokens from the standalone debug host. Production Compose defaults the Firebase bridge to off. See the [production configuration](#production-configuration) and [Firebase bridge](IDENTITY_BRIDGE.md).
 
-## Repository layout
-
-```text
-backend/         FastAPI, aiogram, services, models, and Alembic
-frontend/        Telegram Mini App static assets
-flutter_events/  Flutter feature and standalone host
-docker/          development and production Compose definitions
-deploy/          deployment and health-check scripts
-tests/           backend and frontend checks
-```
-
-Python dependencies are defined by `backend/pyproject.toml` and locked in `backend/uv.lock`. Run backend tests with the backend virtual environment.
+The folders are described in [ARCHITECTURE.md](ARCHITECTURE.md#the-server). Python dependencies are defined by `backend/pyproject.toml` and locked in `backend/uv.lock`.
 
 ## Local setup
 
@@ -79,19 +68,19 @@ Before the first deploy of this release, check the production `.env`. Replace `E
 
 Only the exact value `APP_ENV=development` enables development settings. An unset, empty or unrecognized value uses production guards. `LOG_LEVEL` controls logging verbosity.
 
-With `FIREBASE_AUTH_ENABLED=true`, startup requires `FIREBASE_PROJECT_ID` and, outside development, `ACCOUNT_EVENTS_SECRET`. The production setup script checks both. Apply revisions `20261127_0001` to `20261228_0001` before enabling the bridge. Follow the [cutover checklist](../backend/SUPERAPP_BRIDGE.md#cutover-checklist).
+With `FIREBASE_AUTH_ENABLED=true`, startup requires `FIREBASE_PROJECT_ID` and, outside development, `ACCOUNT_EVENTS_SECRET`. The production setup script checks both. Apply revisions `20261127_0001` to `20261228_0001` before enabling the bridge. Follow the [cutover checklist](IDENTITY_BRIDGE.md#cutover-checklist).
 
 Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, verification codes, reset codes, or personal data in source, CI output, or issue reports.
 
 ## Account events
 
-NUmer sends signed account events to the web service's account events endpoint at `POST /internal/v1/account-events`. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It requires an `X-Numer-Signature` header signed with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and a timestamp within five minutes of server time. A missing, wrong or expired signature returns 401. An unset secret returns 503, and a failed transaction returns 500. The [account deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion) cover successful delivery and which data is removed.
+NUmer sends signed account events to the web service's account events endpoint at `POST /internal/v1/account-events`. It takes no user session, is left out of the API description and skips the `/api/` rate limits. It requires an `X-Numer-Signature` header signed with `ACCOUNT_EVENTS_SECRET` (the value NUmer keeps as `ACCOUNT_EVENTS_SECRET_EVENTS`) and a timestamp within five minutes of server time. A missing, wrong or expired signature returns 401. An unset secret returns 503, and a failed transaction returns 500. The [account deletion rules](IDENTITY_BRIDGE.md#account-deletion) cover successful delivery and which data is removed.
 
 The web service caps request bodies at 150,000 bytes, including on the account events endpoint. Flutter cover uploads allow `MEDIA_MAX_UPLOAD_BYTES` plus 16,384 bytes for multipart overhead. The service returns 413 as soon as the body exceeds its limit. CORS preflight requests are answered before the service reads the body.
 
 An `account.deleted` event for another issuer returns 503 without a processed record. The warning `account deletion ignored for another issuer: <event id>` identifies the delivery to check against `FIREBASE_PROJECT_ID`. NUmer retries failed deliveries for 72 hours and alerts if they remain undelivered.
 
-Reconcile any mismatched deletions acknowledged before this behavior was introduced. Use the warning's `deleted_<uid>` event ID to find the `user_identities` row with that subject under the correct issuer and apply the [account deletion rules](../backend/SUPERAPP_BRIDGE.md#account-deletion). Follow the [deletion replay runbook](#replay-numer-account-deletions) after every restore.
+Reconcile any mismatched deletions acknowledged before this behavior was introduced. Use the warning's `deleted_<uid>` event ID to find the `user_identities` row with that subject under the correct issuer and apply the [account deletion rules](IDENTITY_BRIDGE.md#account-deletion). Follow the [deletion replay runbook](#replay-numer-account-deletions) after every restore.
 
 ## Deployment
 

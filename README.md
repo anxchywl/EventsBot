@@ -21,58 +21,6 @@ The NUmer module uses the host's Firebase identity. See the [production configur
 
 Public discovery shows approved, non-deleted events. Flutter users can also view their own submissions. Ordinary event deletion retains moderation, audit and analytics records through soft retirement.
 
-## System map
-
-```mermaid
-flowchart LR
-    Student["Student"] --> MiniApp["Telegram Mini App"]
-    Student --> EmailAuth["NU email authentication"]
-    Student --> NUmer["NUmer Events module"]
-    Coordinator["Administrator"] --> NUmer
-    Flutter["Standalone Flutter development host"]
-    GroupAdmin["Telegram group administrator"] --> Bot["Telegram bot"]
-    Admin["Administrator"] --> AdminWeb["Mini App admin interface"]
-
-    MiniApp --> TelegramAuth["Telegram initData or session token"]
-    EmailAuth --> SessionAuth["Email session"]
-    Flutter --> NativeDevAuth["Debug-only native Flutter token"]
-    Bot --> BotAuth["Telegram identity and role checks"]
-    AdminWeb --> SessionAuth
-
-    TelegramAuth --> API["FastAPI routes"]
-    SessionAuth --> API
-    NativeDevAuth --> API
-    BotAuth --> Handlers["aiogram handlers"]
-
-    API --> Services["Validation, authorization, and services"]
-    Handlers --> Services
-    Services --> PostgreSQL["PostgreSQL source of truth"]
-    Services --> Redis["Redis sessions, limits, cache, SSE, staged covers"]
-
-    PostgreSQL --> SyncWorker["Event synchronization worker"]
-    PostgreSQL --> ReminderWorker["Reminder worker"]
-    SyncWorker --> Telegram["Telegram event pages and dashboards"]
-    ReminderWorker --> Telegram
-    API --> SMTP["SMTP verification and reset delivery"]
-    Redis --> MiniApp
-
-    NUmer -->|"Firebase ID token"| API
-```
-
-End-to-end state flow:
-
-```text
-client or Telegram update
-  -> authentication and authorization
-  -> FastAPI route or bot handler
-  -> schema validation and rate limiting
-  -> service and transaction
-  -> PostgreSQL
-  -> Redis invalidation or realtime signal
-  -> worker and Telegram delivery when required
-  -> refreshed client or Telegram-visible result
-```
-
 ## Telegram group setup
 
 Students add the bot from NUmer's Events menu or the public `/add-to-group` page. Both open
@@ -107,30 +55,22 @@ Current bot commands:
 
 Bot text for groups and the public page lives in `backend/locales/` (`en`, `ru`, `kz`).
 
-Event submission and moderation bot routers remain in the repository for historical compatibility but are not registered at startup. The active management surface is Flutter.
+Events are submitted and moderated in NUmer, and moderators can also decide on requests in the bot.
 
-## Architecture
-
-| Layer | Technology |
-| --- | --- |
-| Bot | aiogram 3 |
-| API and web | FastAPI and Uvicorn |
-| Database | PostgreSQL, async SQLAlchemy, Alembic |
-| Ephemeral state | Redis |
-| Mini App | Vanilla JavaScript and CSS |
-| Events feature | Flutter with the NUmer `numer_ui` package |
-| Runtime | Docker Compose |
+## Repository layout
 
 ```text
-events_bot/
-  backend/         Python application and Alembic migrations
-  frontend/        Telegram Mini App assets
-  flutter_events/  Flutter feature and standalone development host
-  docs/            canonical product and infrastructure references
-  docker/          development and production containers
-  deploy/          deployment and health-check scripts
-  tests/           backend and frontend tests
+backend/         the server and the bot: FastAPI, aiogram, Alembic migrations
+flutter_events/  the Events feature NUmer mounts, and its development host
+frontend/        the Telegram Mini App
+docker/          development and production containers
+deploy/          deployment, backups and health checks
+scripts/         checks and local data
+tests/           server, database and Mini App tests
+docs/            product, architecture and infrastructure
 ```
+
+How the parts work together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Local development
 
@@ -154,6 +94,7 @@ PYTHONPATH=backend backend/.venv/bin/uvicorn app.web.main:web_app --reload --por
 Detailed references:
 
 - [Product behavior and business rules](./docs/PRODUCT.md)
+- [Architecture: the parts, the folders and the data flow](./docs/ARCHITECTURE.md)
 - [Infrastructure, deployment, and recovery](./docs/INFRASTRUCTURE.md)
 - [Flutter development and host integration](./flutter_events/README.md)
 - [Repository rules](./AGENTS.md)

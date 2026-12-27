@@ -18,7 +18,7 @@ Every Flutter endpoint goes through `require_flutter_user`
 
 1. **Firebase bridge** (`app/web/firebase_bridge.py`): when
    `FIREBASE_AUTH_ENABLED=true`, the web lifespan builds one verifier from the
-   shared `numer_identity` library (NUmer repository, tag `identity-v0.1.0`).
+   shared `numer_identity` library (NUmer repository, tag `identity-v0.2.0`).
    A token that does not verify as a Firebase token falls through to step 2.
    If Google's signing keys cannot be loaded the request is answered with 503.
 2. **Native Flutter token**: accepted only when the development-only
@@ -122,7 +122,7 @@ question names the account and warns, and either side can unlink.
 
 ### Joining two users
 
-`join_accounts` (`app/services/account_join.py`) is the only place that joins two
+`join_accounts` (`app/services/accounts/account_join.py`) is the only place that joins two
 users. The bot link and the Mini App login both use it, in one transaction:
 
 - every row that points at the absorbed user moves to the one that stays. A test
@@ -159,7 +159,7 @@ raw body with `numer_identity.verify_account_event` and `ACCOUNT_EVENTS_SECRET`.
 It returns 503 without a secret and 401 for an invalid, missing or expired
 signature. Under the `firebase:<issuer>:<uid>` advisory lock it finds the user
 through `user_identities`
-(`app/services/account_deletion.py`):
+(`app/services/accounts/account_deletion.py`):
 
 - no identity: nothing to delete;
 - a user the bridge provisioned (`telegram_id = -id`, no password): their
@@ -186,7 +186,7 @@ with their own organizer name.
 `account.disabled` only records the event. Each handled event id is stored in
 `processed_account_events` in the same transaction as the deletion. Successful
 delivery and redelivery both return 204. See the [account events operations
-guide](../docs/INFRASTRUCTURE.md#account-events) for issuer mismatch and retries.
+guide](INFRASTRUCTURE.md#account-events) for issuer mismatch and retries.
 
 Once `deleted_<uid>` is recorded, the Firebase bridge checks it under the same
 advisory lock and returns 401 for any token for that uid, even if Firebase
