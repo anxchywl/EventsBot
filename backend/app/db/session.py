@@ -15,6 +15,8 @@ engine = create_async_engine(
     max_overflow=0,
     # below the 10 s the app waits, so no work is done for a request it gave up
     pool_timeout=8,
+    # a stuck query must not hold its connection for ever
+    connect_args={"server_settings": {"statement_timeout": "30000"}},
 )
 
 # builds sessions used by handlers and services
