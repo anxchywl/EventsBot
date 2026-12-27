@@ -241,7 +241,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
         children: [
           _fact(
             AppIcons.calendar,
-            '${formatIsoDate(_event.eventDate)} · ${_timeRange()}',
+            '${formatIsoDate(_event.eventDate)}, ${_timeRange()}',
             iconColor: AppColors.of(context).blue,
             backgroundColor: AppColors.of(context).blueLight,
           ),

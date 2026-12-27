@@ -415,7 +415,7 @@ class _EventTile extends StatelessWidget {
         ).bodyLarge.copyWith(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        '${categoryTitle(event.category)} · ${formatIsoDate(event.eventDate)}',
+        '${categoryTitle(event.category)}, ${formatIsoDate(event.eventDate)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: AppTextStyles.of(

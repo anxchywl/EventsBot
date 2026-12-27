@@ -53,9 +53,9 @@ class _CategoriesBody extends StatelessWidget {
   }
 
   static String _categoryCaption(AnalyticsCategory c) =>
-      '${EventsL10n.current.eventViews} ${_compact(c.views)}  ·  '
+      '${EventsL10n.current.eventViews} ${_compact(c.views)}, '
       '${EventsL10n.current.approvalShare(formatDecimal(c.approvalRate * 100, digits: 0))}'
-      '${c.averageRating != null ? '  ·  ★ ${formatDecimal(c.averageRating!)}' : ''}';
+      '${c.averageRating != null ? ', ★ ${formatDecimal(c.averageRating!)}' : ''}';
 }
 
 class _OrganizersBody extends StatelessWidget {
@@ -116,9 +116,9 @@ class _OrganizersBody extends StatelessWidget {
   }
 
   static String _organizerCaption(AnalyticsOrganizer o) =>
-      '${EventsL10n.current.eventViews} ${_compact(o.views)}  ·  '
+      '${EventsL10n.current.eventViews} ${_compact(o.views)}, '
       '${EventsL10n.current.approvalShare(formatDecimal(o.approvalRate * 100, digits: 0))}'
-      '${o.averageRating != null ? '  ·  ★ ${formatDecimal(o.averageRating!)}' : ''}';
+      '${o.averageRating != null ? ', ★ ${formatDecimal(o.averageRating!)}' : ''}';
 }
 
 /// A labelled bar with a value and a small caption line — used for the
