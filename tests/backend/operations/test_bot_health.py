@@ -13,6 +13,8 @@ def test_the_bot_is_alive_only_while_every_loop_beats(tmp_path):
         heartbeat.beat("cards")
         assert not heartbeat.is_alive(now)
         heartbeat.beat("reminders")
+        assert not heartbeat.is_alive(now)
+        heartbeat.beat("polling")
         assert heartbeat.is_alive(now)
         long_ago = now - heartbeat.SILENCE_SECONDS - 1
         os.utime(heartbeat.FOLDER / "cards", (long_ago, long_ago))

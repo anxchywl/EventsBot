@@ -5,7 +5,7 @@ import tempfile
 import time
 from pathlib import Path
 
-LOOPS = ("cards", "reminders")
+LOOPS = ("cards", "reminders", "polling")
 FOLDER = Path(tempfile.gettempdir()) / "events-bot"
 # a long delivery beats between two messages, silence this long is a stuck loop
 SILENCE_SECONDS = 600

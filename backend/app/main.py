@@ -20,6 +20,7 @@ from app.handlers import (
 )
 from app.middlewares import DatabaseSessionMiddleware
 from app.services.reminder_delivery import run_reminders
+from app.services.telegram.patient_session import PatientSession
 
 
 # configures process logging
@@ -77,6 +78,7 @@ async def main() -> None:
 
     bot = Bot(
         token=settings.bot_token.get_secret_value(),
+        session=PatientSession(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
 
