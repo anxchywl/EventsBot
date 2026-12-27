@@ -37,6 +37,17 @@ compose() {
     docker compose "${COMPOSE_ARGS[@]}" "$@"
 }
 
+# a stale ghcr.io login of another project on this host fails even anonymous
+# pulls, so the build reads no shared registry credentials
+build_images() {
+    build_config=$(mktemp -d)
+    if ! DOCKER_CONFIG="${build_config}" compose build; then
+        rm -rf -- "${build_config}"
+        return 1
+    fi
+    rm -rf -- "${build_config}"
+}
+
 record_deployed_ref() {
     local pending_ref
     pending_ref=$(mktemp "${DEPLOYED_REF_FILE}.XXXXXX")
@@ -91,7 +102,7 @@ rollback() {
     log "Rolling back to ${PREVIOUS_REF}..."
     git checkout --quiet "${PREVIOUS_REF}"
     export EVENTS_IMAGE_REF="$PREVIOUS_REF"
-    compose build
+    build_images
     compose up -d --remove-orphans
     bash "${healthcheck}" --skip-alembic </dev/null
     record_deployed_ref "${PREVIOUS_REF}"
@@ -110,7 +121,7 @@ log "Pulling base images..."
 compose pull --ignore-buildable --quiet 2>/dev/null || true
 
 log "Building application images..."
-compose build
+build_images
 
 log "Backing up PostgreSQL before migrations..."
 compose run --rm -T backup once
