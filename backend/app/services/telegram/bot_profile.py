@@ -1,0 +1,68 @@
+import logging
+
+from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeAllChatAdministrators,
+    BotCommandScopeAllPrivateChats,
+    MenuButtonWebApp,
+    WebAppInfo,
+)
+
+from app.localization import t
+
+logger = logging.getLogger(__name__)
+
+# telegram shows the first entry to every language that has no own one
+TELEGRAM_LANGUAGES = {None: "en", "ru": "ru", "kk": "kz"}
+PRIVATE_COMMANDS = ("start", "unlink")
+GROUP_COMMANDS = ("settings", "categories", "dashboard")
+
+
+def _commands(names: tuple[str, ...], language: str) -> list[BotCommand]:
+    return [
+        BotCommand(command=name, description=t(f"bot.command.{name}", language))
+        for name in names
+    ]
+
+
+def events_menu_button(miniapp_url: str, language: str) -> MenuButtonWebApp:
+    return MenuButtonWebApp(
+        text=t("start.menu", language), web_app=WebAppInfo(url=miniapp_url)
+    )
+
+
+# what telegram shows before the first message, kept in code so a new bot gets it too
+async def update_bot_profile(bot: Bot, miniapp_url: str | None) -> None:
+    try:
+        for code, language in TELEGRAM_LANGUAGES.items():
+            description = t("bot.description", language)
+            # each setter has a daily limit, a restart must not use it up
+            current = await bot.get_my_description(language_code=code)
+            if current.description != description:
+                await bot.set_my_description(
+                    description=description, language_code=code
+                )
+            short = t("bot.short", language)
+            current_short = await bot.get_my_short_description(language_code=code)
+            if current_short.short_description != short:
+                await bot.set_my_short_description(
+                    short_description=short, language_code=code
+                )
+            await bot.set_my_commands(
+                _commands(PRIVATE_COMMANDS, language),
+                scope=BotCommandScopeAllPrivateChats(),
+                language_code=code,
+            )
+            await bot.set_my_commands(
+                _commands(GROUP_COMMANDS, language),
+                scope=BotCommandScopeAllChatAdministrators(),
+                language_code=code,
+            )
+        if miniapp_url:
+            await bot.set_chat_menu_button(
+                menu_button=events_menu_button(miniapp_url, "en")
+            )
+    except TelegramAPIError as error:
+        logger.warning("bot profile not updated: %s", error)

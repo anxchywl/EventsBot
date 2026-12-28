@@ -1,21 +1,28 @@
+import logging
+
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import CommandObject, CommandStart, StateFilter
 from aiogram.filters import Filter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     Message,
-    MenuButtonWebApp,
-    ReplyKeyboardRemove,
     WebAppInfo,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.handlers.message_cleanup import delete_messages_fast
+from app.localization import t, telegram_language
 from app.services.rate_limit import check_bot_rate_limit
+from app.services.accounts.telegram_links import build_add_to_group_link
 from app.services.accounts.users import upsert_user_from_telegram
+from app.services.telegram.bot_profile import events_menu_button
 
 router = Router(name="start")
+logger = logging.getLogger(__name__)
 
 
 # filter main menu active callbacks
@@ -77,35 +84,54 @@ last_welcome_messages: dict[int, int] = {}
 _MAX_WELCOME_CACHE = 5000
 
 
-# send main menu
+def start_keyboard(
+    miniapp_url: str | None, bot_username: str | None, language: str
+) -> InlineKeyboardMarkup | None:
+    rows = []
+    if miniapp_url:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("start.button.open", language),
+                    web_app=WebAppInfo(url=miniapp_url),
+                )
+            ]
+        )
+    group_link = build_add_to_group_link(bot_username=bot_username)
+    if group_link:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=t("start.button.group", language), url=group_link
+                )
+            ]
+        )
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
 async def send_main_menu(
     message: Message, session: AsyncSession, state: FSMContext | None = None
 ) -> None:
     if not await check_bot_rate_limit(message.from_user.id, "start", 20, 60):
         return
     user = await upsert_user_from_telegram(session, message.from_user)
-    settings = get_settings()
+    language = telegram_language(message.from_user.language_code)
+    miniapp_url = get_settings().miniapp_base_url
 
-    # set chat menu button to default base mini app url
-    if settings.miniapp_base_url:
+    # an event page points the menu button of this chat at that event
+    if miniapp_url:
         try:
             await message.bot.set_chat_menu_button(
                 chat_id=message.chat.id,
-                menu_button=MenuButtonWebApp(
-                    text="Launch App", web_app=WebAppInfo(url=settings.miniapp_base_url)
-                ),
+                menu_button=events_menu_button(miniapp_url, language),
             )
-        except Exception as e:
-            import logging
+        except TelegramAPIError as error:
+            logger.warning("chat menu button not set: %s", error)
 
-            logging.error(f"Failed to set default chat menu button: {e}")
-
-    # telegram keeps old reply keyboards unless they are explicitly removed
+    me = await message.bot.me()
     msg = await message.answer(
-        "Welcome to NU Events Bot. I am here to help you stay updated with university life. "
-        "Press the Launch App button to see the latest events in the Mini App.",
-        reply_markup=ReplyKeyboardRemove(),
-        parse_mode="Markdown",
+        t("start.welcome", language),
+        reply_markup=start_keyboard(miniapp_url, me.username, language),
     )
     if len(last_welcome_messages) >= _MAX_WELCOME_CACHE:
         try:
@@ -151,9 +177,13 @@ async def handle_main_menu_unknown_text(
     if warning_ids:
         await delete_messages_fast(message.bot, message.chat.id, warning_ids)
 
+    language = telegram_language(message.from_user.language_code)
+    me = await message.bot.me()
     sent = await message.answer(
-        "Press the Launch App button to continue in the Mini App.",
-        reply_markup=ReplyKeyboardRemove(),
+        t("start.hint", language),
+        reply_markup=start_keyboard(
+            get_settings().miniapp_base_url, me.username, language
+        ),
     )
     await state.update_data(
         main_menu_warning_ids=[message.message_id, sent.message_id],

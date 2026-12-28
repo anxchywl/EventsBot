@@ -25,6 +25,7 @@ from app.services.accounts.telegram_links import (
 )
 from app.services.accounts.users import upsert_user_from_telegram
 from app.config import get_settings
+from app.localization import t, telegram_language
 
 router = Router(name="event_pages")
 
@@ -57,7 +58,11 @@ async def send_event_page_from_token(
             await bot.set_chat_menu_button(
                 chat_id=message.chat.id,
                 menu_button=MenuButtonWebApp(
-                    text="Open Event", web_app=WebAppInfo(url=miniapp_url)
+                    text=t(
+                        "start.open_event",
+                        telegram_language(message.from_user.language_code),
+                    ),
+                    web_app=WebAppInfo(url=miniapp_url),
                 ),
             )
         except Exception as e:

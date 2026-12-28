@@ -48,12 +48,17 @@ Current bot commands:
 
 ```text
 /start          open the bot menu in a private chat, or the setup panel in a group
+/unlink         disconnect the NUmer account in a private chat
 /settings       open a group's setup panel as an administrator
+/categories     choose the event categories of a group
 /dashboard      recreate a connected group's dashboard
 /register_chat  register a group manually as an administrator
 ```
 
 Bot text for groups and the public page lives in `backend/locales/` (`en`, `ru`, `kz`).
+The bot sets its own description, command list and menu button from there at every start
+(`backend/app/services/telegram/bot_profile.py`); only its name, picture and the Mini App short name
+are set in BotFather.
 
 Events are submitted and moderated in NUmer, and moderators can also decide on requests in the bot.
 

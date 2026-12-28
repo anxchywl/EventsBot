@@ -106,5 +106,18 @@
   "email.exists.subject": "You already have an account",
   "email.exists.intro": "Someone tried to register in NU Events with this email, but it already has an account.",
   "email.exists.password": "If it was you, open the login page in the Mini App and tap \"Forgot password?\" to set a password.",
-  "email.exists.ignore": "If it was not you, ignore this email. Nothing has changed."
+  "email.exists.ignore": "If it was not you, ignore this email. Nothing has changed.",
+  "start.welcome": "<b>NU Events</b>\nEverything on at NU. Save what you like and I will remind you.",
+  "start.hint": "Tap the button below.",
+  "start.button.open": "Open events",
+  "start.button.group": "Add to a group",
+  "start.menu": "Events",
+  "start.open_event": "Open event",
+  "bot.short": "Events at Nazarbayev University",
+  "bot.description": "Events at Nazarbayev University, with reminders.",
+  "bot.command.start": "Open events",
+  "bot.command.unlink": "Disconnect the NUmer account",
+  "bot.command.settings": "Set up the bot in this group",
+  "bot.command.categories": "Choose event categories",
+  "bot.command.dashboard": "Show the list of events again"
 }

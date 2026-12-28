@@ -20,6 +20,7 @@ from app.handlers import (
 )
 from app.middlewares import DatabaseSessionMiddleware
 from app.services.reminder_delivery import run_reminders
+from app.services.telegram.bot_profile import update_bot_profile
 from app.services.telegram.patient_session import PatientSession
 
 
@@ -116,6 +117,7 @@ async def main() -> None:
     try:
         # telegram keeps what people did while the bot was down
         await bot.delete_webhook(drop_pending_updates=False)
+        await update_bot_profile(bot, settings.miniapp_base_url)
         logging.getLogger(__name__).info("bot polling started")
 
         # start background tasks
