@@ -232,6 +232,7 @@ async def handle_open(callback: CallbackQuery, bot: Bot, session: AsyncSession) 
     language = _language(callback)
     categories, enabled_ids = await load_category_selection(session, chat.id)
     await bot.send_message(
+        chat_id=callback.message.chat.id,
         text=settings_text(chat, language),
         reply_markup=settings_keyboard(categories, enabled_ids, language),
         ephemeral_message_parameters=EphemeralMessageParameters(

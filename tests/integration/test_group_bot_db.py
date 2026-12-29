@@ -1,12 +1,13 @@
 import os
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, create_autospec, patch
 
 import pytest
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret")
 
+from aiogram import Bot  # noqa: E402
 from aiogram.enums import ChatMemberStatus  # noqa: E402
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError  # noqa: E402
 from sqlalchemy import select  # noqa: E402
@@ -65,7 +66,8 @@ class Group:
         async def sent(**_kwargs):
             return SimpleNamespace(message_id=next(ids))
 
-        self.bot = AsyncMock()
+        # the real signatures, a missing chat id must fail here and not in telegram
+        self.bot = create_autospec(Bot, instance=True)
         self.bot.id = 1
         self.bot.me.return_value = SimpleNamespace(username="nu_events_bot")
         self.bot.send_rich_message.side_effect = sent

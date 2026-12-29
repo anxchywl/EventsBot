@@ -1,9 +1,10 @@
 from datetime import date, time, timedelta
 from html.parser import HTMLParser
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, create_autospec, patch
 
 import pytest
+from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 
 from app.handlers.dashboard_events import handle_dashboard_event, render_event_card
@@ -129,7 +130,7 @@ def found():
 
 
 def bot(**fields):
-    mock = AsyncMock(**fields)
+    mock = create_autospec(Bot, instance=True, **fields)
     mock.me.return_value = SimpleNamespace(username="events_bot")
     return mock
 

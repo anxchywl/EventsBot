@@ -83,6 +83,7 @@ async def handle_dashboard_event(
     username = (await bot.me()).username
     try:
         await bot.send_rich_message(
+            chat_id=callback.message.chat.id,
             rich_message=render_event_card(
                 event, bot_username=username, language=language
             ),

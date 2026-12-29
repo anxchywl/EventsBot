@@ -1,13 +1,14 @@
 import os
 from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, create_autospec, patch
 
 import pytest
 
 os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 os.environ.setdefault("SESSION_SECRET", "test-session-secret")
 
+from aiogram import Bot  # noqa: E402
 from aiogram.exceptions import (  # noqa: E402
     TelegramBadRequest,
     TelegramForbiddenError,
@@ -42,7 +43,7 @@ DROPPED = TelegramNetworkError(method=None, message="dropped")
 
 
 def fake_bot() -> AsyncMock:
-    bot = AsyncMock()
+    bot = create_autospec(Bot, instance=True)
     bot.id = 1
     bot.me.return_value = SimpleNamespace(username="nu_events_bot")
     bot.get_me.return_value = SimpleNamespace(username="nu_events_bot")
