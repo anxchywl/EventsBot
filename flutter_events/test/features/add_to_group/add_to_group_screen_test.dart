@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:events_feature/core/api_client.dart';
-import 'package:events_feature/core/exceptions.dart';
 import 'package:events_feature/events_host.dart';
 import 'package:events_feature/l10n/events_strings.dart';
 import 'package:flutter/material.dart';
