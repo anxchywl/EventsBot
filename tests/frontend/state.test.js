@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 async function loadState() {
   vi.resetModules();
-  return import("../../frontend/static/js/state.js?v=20260721-timeline-v7");
+  return import("../../frontend/static/js/state.js?v=20261229-numer-v1");
 }
 
 describe("frontend state", () => {

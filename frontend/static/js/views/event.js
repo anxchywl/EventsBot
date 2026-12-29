@@ -1,6 +1,7 @@
-import { coverStyle, escapeAttr, escapeHtml, status, formatDisplayName } from "../components/events.js?v=20260721-timeline-v7";
-import { formatEventDate, t } from "../i18n.js?v=20260721-timeline-v7";
-import { state } from "../state.js?v=20260721-timeline-v7";
+import { renderNumerLink } from "./ratings.js?v=20261229-numer-v1";
+import { coverStyle, escapeAttr, escapeHtml, status, formatDisplayName } from "../components/events.js?v=20261229-numer-v1";
+import { formatEventDate, t } from "../i18n.js?v=20261229-numer-v1";
+import { state } from "../state.js?v=20261229-numer-v1";
 
 // build event meta badges
 function meta(label, value, copyable = false) {
@@ -140,30 +141,7 @@ function renderSubmitReviewForm(event) {
     return ""; // keep event details read-only after review submission
   }
 
-  const isVerified = state.user && state.user.is_verified;
-  if (!isVerified) {
-    return `
-      <form class="review-form unauth-review-form" id="review-verify-btn" style="cursor: pointer;">
-        <h3 class="review-form-title">${escapeHtml(t("rateTheEvent"))}</h3>
-        
-        <div class="star-rating-selector" style="pointer-events: none;">
-          <span class="star-btn">★</span>
-          <span class="star-btn">★</span>
-          <span class="star-btn">★</span>
-          <span class="star-btn">★</span>
-          <span class="star-btn">★</span>
-        </div>
-
-        <div class="form-group" style="pointer-events: none;">
-          <textarea class="auth-input review-textarea" readonly placeholder="${escapeAttr(t("reviewPlaceholder"))}" style="cursor: pointer;"></textarea>
-        </div>
-        
-        <div class="review-form-actions" style="pointer-events: none;">
-          <button class="action primary submit-review-btn" type="button">${escapeHtml(t("submitReview"))}</button>
-        </div>
-      </form>
-    `;
-  }
+  if (!state.user?.is_verified && state.user?.role !== "admin") return renderNumerLink();
 
   return `
     <form id="event-review-form" class="review-form">

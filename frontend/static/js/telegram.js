@@ -1,4 +1,4 @@
-import { currentTheme, setTheme } from "./state.js?v=20260721-timeline-v7";
+import { currentTheme, setTheme } from "./state.js?v=20261229-numer-v1";
 
 export const tg = window.Telegram?.WebApp || null;
 

@@ -69,17 +69,6 @@ export const state = {
     reminders: 0,
     calendar: 0,
   },
-
-  // reset-password state survives auth sheet rerenders
-  forgotStep: null,
-  forgotEmail: "",
-  forgotCode: "",
-  forgotResendCooldown: 0,
-
-  // preserve auth errors across language and theme rerenders
-  authErrorMsg: "",
-  forgotErrorMsg: "",
-  nicknameErrorMsg: "",
 };
 
 // provide stable defaults for route and sheet filters

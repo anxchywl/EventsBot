@@ -1,5 +1,5 @@
-import { authHeaders, setSession, state } from "./state.js?v=20260721-timeline-v7";
-import { initData } from "./telegram.js?v=20260721-timeline-v7";
+import { authHeaders, setSession, state } from "./state.js?v=20261229-numer-v1";
+import { initData } from "./telegram.js?v=20261229-numer-v1";
 
 let authInFlight = null;
 
@@ -139,40 +139,12 @@ export function registerEvent(token) {
   return request(`/api/events/${encodeURIComponent(token)}/register`, { method: "POST" });
 }
 
-// account and profile endpoints
-export function register(email, password) {
-  return request("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
+export function createNumerLink() {
+  return request("/api/auth/numer-link", { method: "POST" });
 }
 
-// complete email verification
-export async function verifyCode(email, code) {
-  const payload = await request("/api/auth/verify", {
-    method: "POST",
-    body: JSON.stringify({ email, code }),
-  });
-  setSession(payload.token, payload.user);
-  return payload;
-}
-
-// resend email verification code
-export function resendCode(email) {
-  return request("/api/auth/resend", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  });
-}
-
-// link email account to current telegram identity
-export async function login(email, password) {
-  const payload = await request("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-  setSession(payload.token, payload.user);
-  return payload;
+export function unlinkNumer() {
+  return request("/api/auth/numer-link", { method: "DELETE" });
 }
 
 // load profile history and social state
@@ -185,37 +157,6 @@ export function updateNickname(nickname) {
   return request("/api/auth/profile/nickname", {
     method: "PUT",
     body: JSON.stringify({ nickname }),
-  });
-}
-
-// unlink current telegram session from profile
-export async function logout() {
-  await request("/api/auth/profile/logout", { method: "POST" }).catch(() => null);
-  setSession("", null);
-  await authenticate();
-}
-
-// call reset endpoints before a verified email session exists
-export function forgotPasswordRequest(email) {
-  return request("/api/auth/forgot-password/request", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  });
-}
-
-// verify reset code before showing new password fields
-export function forgotPasswordVerify(email, code) {
-  return request("/api/auth/forgot-password/verify", {
-    method: "POST",
-    body: JSON.stringify({ email, code }),
-  });
-}
-
-// consume reset code and update password
-export function forgotPasswordReset(email, code, newPassword) {
-  return request("/api/auth/forgot-password/reset", {
-    method: "POST",
-    body: JSON.stringify({ email, code, new_password: newPassword }),
   });
 }
 

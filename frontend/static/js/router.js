@@ -12,20 +12,14 @@ import {
   registerEvent,
   removeFavorite,
   shareEvent,
-  register,
-  verifyCode,
-  resendCode,
-  login,
+  createNumerLink,
+  unlinkNumer,
   fetchProfile,
   updateNickname,
-  logout,
   submitReview,
   deleteReview,
   adminDeleteReview,
   request,
-  forgotPasswordRequest,
-  forgotPasswordVerify,
-  forgotPasswordReset,
   fetchFriends,
   fetchFriendRequests,
   sendFriendRequest,
@@ -40,19 +34,19 @@ import {
   revokeFriendInvite,
   fetchPrivacySettings,
   updatePrivacySettings,
-} from "./api.js?v=20260721-timeline-v7";
-import { coverStyle, loadingScreen, resetFallbackCoverStyles, startCountdowns } from "./components/events.js?v=20260721-timeline-v7";
-import { closeFilterSheet, openFilterSheet } from "./components/filterSheet.js?v=20260721-timeline-v7";
-import { fetchAdminStats, fetchAdminUsers, fetchConnectedGroups, renderAdminPanel, renderAdminUsersList, renderConnectedGroupsList, blockUser, unblockUser, adminStatusLabel, adminSortLabel } from "./views/admin.js?v=20260721-timeline-v7";
-import { closeSheet, openReminderSheet } from "./components/sheets.js?v=20260721-timeline-v7";
-import { t, translateError } from "./i18n.js?v=20260721-timeline-v7";
-import { currentTheme, nextLang, normalizeEventFilters, rememberScroll, restoreScroll, setEventFilters, setLang, setTheme, state, toggleTheme } from "./state.js?v=20260721-timeline-v7";
-import { configureBackButton, haptic, initTelegram, openLink, openTelegramLink, sanitizeStartPayload, startParam, tg } from "./telegram.js?v=20260721-timeline-v7";
-import { renderEvent, renderEventUnavailable, renderEventSkeleton } from "./views/event.js?v=20260721-timeline-v7";
-import { renderEventResults, renderFilterBar, renderMenu, renderPlaceholder } from "./views/menu.js?v=20260721-timeline-v7";
-import { renderReminders } from "./views/reminders.js?v=20260721-timeline-v7";
-import { renderCalendarInner, attachCalendarInteractions, refreshCalendarMonthPanels } from "./views/calendar.js?v=20260721-timeline-v7";
-import { renderAuthSection, renderRatingsTab, renderForgotPasswordCard, renderProfileInner, renderFriendSearchResults } from "./views/ratings.js?v=20260721-timeline-v7";
+} from "./api.js?v=20261229-numer-v1";
+import { coverStyle, loadingScreen, resetFallbackCoverStyles, startCountdowns } from "./components/events.js?v=20261229-numer-v1";
+import { closeFilterSheet, openFilterSheet } from "./components/filterSheet.js?v=20261229-numer-v1";
+import { fetchAdminStats, fetchAdminUsers, fetchConnectedGroups, renderAdminPanel, renderAdminUsersList, renderConnectedGroupsList, blockUser, unblockUser, adminStatusLabel, adminSortLabel } from "./views/admin.js?v=20261229-numer-v1";
+import { closeSheet, openReminderSheet } from "./components/sheets.js?v=20261229-numer-v1";
+import { t, translateError } from "./i18n.js?v=20261229-numer-v1";
+import { currentTheme, nextLang, normalizeEventFilters, rememberScroll, restoreScroll, setEventFilters, setLang, setTheme, state, toggleTheme } from "./state.js?v=20261229-numer-v1";
+import { configureBackButton, haptic, initTelegram, openLink, openTelegramLink, sanitizeStartPayload, startParam, tg } from "./telegram.js?v=20261229-numer-v1";
+import { renderEvent, renderEventUnavailable, renderEventSkeleton } from "./views/event.js?v=20261229-numer-v1";
+import { renderEventResults, renderFilterBar, renderMenu, renderPlaceholder } from "./views/menu.js?v=20261229-numer-v1";
+import { renderReminders } from "./views/reminders.js?v=20261229-numer-v1";
+import { renderCalendarInner, attachCalendarInteractions, refreshCalendarMonthPanels } from "./views/calendar.js?v=20261229-numer-v1";
+import { renderAuthSection, renderNumerLink, renderFriendSearchResults } from "./views/ratings.js?v=20261229-numer-v1";
 
 
 const app = document.getElementById("app");
@@ -467,6 +461,7 @@ export async function boot() {
       renderCurrent();
     }
   });
+  tg?.onEvent?.("activated", refreshSession);
   window.addEventListener("hashchange", () => loadFromLocation());
   document.addEventListener("pointerdown", onPointerDown, { passive: true });
   document.addEventListener("touchstart", onPointerDown, { passive: true });
@@ -493,6 +488,7 @@ export async function boot() {
   authenticate()
     .then(async () => {
       await initialNavigation.catch(() => null);
+      startReviewUpdates();
       startMiniappUpdates();
     })
     .catch(() => null);
@@ -534,7 +530,49 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   startEventSyncPolling();
+  refreshSession();
 });
+
+function canUseAccount() {
+  return state.user?.is_verified || state.user?.role === "admin";
+}
+
+async function refreshSession({ unlinked = false } = {}) {
+  const previous = state.user;
+  const payload = await authenticate({ force: true }).catch(() => null);
+  if (!payload && !unlinked) return;
+  if (!payload) {
+    state.user = { ...previous, is_verified: false, email: null, nickname: null, role: "user" };
+  }
+  const user = state.user;
+  if (previous?.is_verified === user.is_verified && previous?.email === user.email && previous?.id === user.id) return;
+
+  cachedMenuHTML = null;
+  state.prefetchedRatings = null;
+  state.currentEvent = null;
+  state.currentFriendInvite = null;
+  state.cachedRatingsProfile = null;
+  state.friends = { total: 0, friends: [] };
+  state.friendRequests = { incoming: [], outgoing: [] };
+  state.friendSearch = { query: "", results: [], page: 1, hasMore: false, loading: false };
+  state.events = [];
+  state.favorites = [];
+  state.reminders = [];
+  if (canUseAccount()) {
+    startReviewUpdates();
+    startMiniappUpdates();
+  } else {
+    miniappUpdatesSource?.close();
+    miniappUpdatesSource = null;
+    reviewUpdatesSource?.close();
+    reviewUpdatesSource = null;
+    setEventFilters({ ...state.eventFilters, favoritesOnly: false });
+  }
+  if (document.querySelector(".auth-sheet-backdrop:not(.admin-sheet-backdrop)")) {
+    closeAuthSheet();
+  }
+  await renderRoute({ quiet: true });
+}
 
 // check event sync version
 async function checkEventSyncVersion() {
@@ -553,7 +591,7 @@ async function checkEventSyncVersion() {
 
 // start review updates
 async function startReviewUpdates() {
-  if (!window.EventSource || reviewUpdatesSource || reviewUpdatesConnecting || !state.session) return;
+  if (!canUseAccount() || !window.EventSource || reviewUpdatesSource || reviewUpdatesConnecting || !state.session) return;
   reviewUpdatesConnecting = true;
   let ticket;
   try {
@@ -587,7 +625,7 @@ async function startReviewUpdates() {
 
 // start miniapp updates
 async function startMiniappUpdates() {
-  if (!window.EventSource || miniappUpdatesSource || miniappUpdatesConnecting || !state.session) return;
+  if (!canUseAccount() || !window.EventSource || miniappUpdatesSource || miniappUpdatesConnecting || !state.session) return;
   miniappUpdatesConnecting = true;
   let ticket;
   try {
@@ -669,7 +707,7 @@ async function refreshFriendsState({ rerenderProfile = false } = {}) {
   state.friendRequests = requests || { incoming: [], outgoing: [] };
   state.privacySettings = privacy || state.privacySettings;
   if (rerenderProfile) {
-    updateAuthSectionDOM({ skipTransition: true });
+    updateAuthSectionDOM();
   }
 }
 
@@ -1182,6 +1220,7 @@ async function renderRoute({ quiet = false, prefetched = false } = {}) {
         }
         state.currentEvent = await fetchEvent(state.token);
       }
+      if (!state.session) await authenticate().catch(() => null);
       app.innerHTML = renderEvent(state.currentEvent);
       applyQuietRender(quiet);
       initEventReviewsHandlers();
@@ -1207,42 +1246,12 @@ async function renderRoute({ quiet = false, prefetched = false } = {}) {
       if (!state.session) {
         await authenticate().catch(() => null);
       }
-      if (!state.user || !state.user.is_verified) {
-        // not logged in redirect to events and show the login popup sheet
-        state.route = "events";
-        document.documentElement.setAttribute("data-current-route", "events");
-        if (!state.events || state.events.length === 0) {
-          try {
-            await ensureEventFilterOptions();
-            state.events = await fetchEvents(state.eventFilters);
-          } catch (_) {}
-        }
-        app.innerHTML = renderMenu(state.events || []);
-        applyQuietRender(quiet);
-        initRatingsHandlers();
-        openAuthSheet();
-        return;
-      }
-      if (state.user && state.user.is_verified) {
-        try {
-          if (!state.cachedRatingsProfile) {
-            const [profile] = await Promise.all([
-              fetchProfile(),
-              refreshFriendsState(),
-            ]);
-            state.cachedRatingsProfile = profile;
-          } else {
-            await Promise.all([
-              refreshFriendsState(),
-            ]);
-          }
-        } catch (_) {}
-      }
-      if (!state.events || state.events.length === 0) {
-        try {
-          await ensureEventFilterOptions();
-          state.events = await fetchEvents(state.eventFilters);
-        } catch (_) {}
+      if (state.user?.is_verified) {
+        const [profile] = await Promise.all([
+          state.cachedRatingsProfile || fetchProfile(),
+          refreshFriendsState(),
+        ]);
+        state.cachedRatingsProfile = profile;
       }
       app.innerHTML = renderMenu(state.events || []);
       applyQuietRender(quiet);
@@ -1295,16 +1304,6 @@ function renderCurrent({ quiet = false } = {}) {
     return;
   }
   if (state.route === "profile") {
-    if (!state.user || !state.user.is_verified) {
-      // not logged in stay on events and show the auth sheet
-      state.route = "events";
-      document.documentElement.setAttribute("data-current-route", "events");
-      app.innerHTML = renderMenu(state.events || []);
-      applyQuietRender(quiet);
-      initRatingsHandlers();
-      openAuthSheet();
-      return;
-    }
     app.innerHTML = renderMenu(state.events || []);
     applyQuietRender(quiet);
     initRatingsHandlers();
@@ -1365,14 +1364,8 @@ function syncHash(route, token) {
 function renderFriendInviteScreen(payload = {}) {
   const inviter = payload.inviter;
   const stateName = payload.state || "not_found";
-  const message = stateName === "requires_start"
-    ? t("inviteRequiresStart")
-    : stateName === "requires_verification"
-      ? t("inviteRequiresVerification")
-      : stateName === "not_found"
-        ? t("inviteNotFound")
-        : "";
-        
+  const message = stateName === "requires_start" ? t("authRequired") : t("inviteNotFound");
+
   const profileCardHtml = inviter ? `
     <div class="invite-profile-card" style="margin-bottom: 16px;">
       ${renderInlineFriendAvatar(inviter)}
@@ -1391,10 +1384,8 @@ function renderFriendInviteScreen(payload = {}) {
       <main class="content">
         <section class="panel friend-invite-card">
           ${profileCardHtml}
-          ${stateName !== "ready" ? `
-            <p class="description" style="text-align: center; margin-bottom: 8px;">${escapeSheetHtml(message)}</p>
-            ${stateName === "requires_verification" ? `<button class="action primary" type="button" data-action="open-profile-auth" style="margin-top: 10px;">${escapeSheetHtml(t("verifyAccountBtn"))}</button>` : ""}
-            ${stateName === "requires_start" ? `<button class="action primary" type="button" data-action="open-profile-auth" style="margin-top: 10px;">${escapeSheetHtml(t("loginRegisterBtn"))}</button>` : ""}
+          ${stateName === "requires_verification" ? renderNumerLink() : stateName !== "ready" ? `
+            <p class="description">${escapeSheetHtml(message)}</p>
           ` : `
             <button class="action primary" type="button" data-send-invite-request="${escapeSheetAttr(state.token)}" ${inviter.relationship_status !== "none" ? "disabled" : ""}>
               ${inviter.relationship_status === "friends" ? escapeSheetHtml(t("alreadyFriends")) : inviter.relationship_status === "outgoing_pending" ? escapeSheetHtml(t("requestSent")) : escapeSheetHtml(t("sendFriendRequest"))}
@@ -1644,6 +1635,17 @@ function hapticImpactFallback() {
 
 // on click
 async function onClick(event) {
+  const accountButton = event.target.closest("[data-action='link-numer'], [data-action='unlink-numer'], [data-action='edit-nickname']");
+  if (accountButton) {
+    await handleAccountAction(accountButton);
+    return;
+  }
+  const needsAccount = event.target.closest("[data-action='favorite'], [data-action='reminder']") ||
+    (!state.eventFilters.favoritesOnly && event.target.closest("[data-action='favorite-filter-toggle']"));
+  if (needsAccount && !canUseAccount()) {
+    openAuthSheet();
+    return;
+  }
   const theme = event.target.closest("[data-action='theme']");
   if (theme) {
     triggerControlAnimation(theme, "theme-switching");
@@ -1741,22 +1743,8 @@ async function onClick(event) {
     if (state.route === "profile") {
       navigate("events", { circularEvent: event });
     } else {
-      if (!state.user || !state.user.is_verified) {
-        openAuthSheet();
-        return;
-      }
       navigate("profile", { circularEvent: event });
     }
-    return;
-  }
-  const openProfileAuth = event.target.closest("[data-action='open-profile-auth']");
-  if (openProfileAuth) {
-    if (!state.user || !state.user.is_verified) {
-      haptic("light");
-      openAuthSheet();
-      return;
-    }
-    navigate("profile");
     return;
   }
   const telegramOpen = event.target.closest("[data-open-telegram]");
@@ -2006,6 +1994,41 @@ async function onFocusOut(event) {
       };
       await refreshConnectedGroups().catch(() => null);
     }
+  }
+}
+
+async function handleAccountAction(button) {
+  button.disabled = true;
+  try {
+    if (button.dataset.action === "link-numer") {
+      if (!(await authenticate())) {
+        alert(t("authRequired"));
+        return;
+      }
+      const { url } = await createNumerLink();
+      openLink(url);
+    } else if (button.dataset.action === "unlink-numer") {
+      const confirmed = await openConfirmSheet({
+        title: t("unlinkNumerTitle"),
+        description: t("unlinkNumerHint"),
+        confirmText: t("unlinkNumer"),
+        danger: true,
+      });
+      if (!confirmed) return;
+      await unlinkNumer();
+      await refreshSession({ unlinked: true });
+    } else {
+      const nickname = window.prompt(t("editNicknameTooltip"), state.user.nickname || "")?.trim();
+      if (!nickname || nickname === state.user.nickname) return;
+      await updateNickname(nickname);
+      state.user.nickname = nickname;
+      state.cachedRatingsProfile.nickname = nickname;
+      updateAuthSectionDOM();
+    }
+  } catch (error) {
+    alert(translateError(error.message) || t("anErrorOccurred"));
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -2398,94 +2421,15 @@ window.addEventListener("keydown", (event) => {
 });
 
 
-let resendInterval = null;
-let forgotResendInterval = null;
 let adminSearchTimer = null;
 let adminGroupSearchTimer = null;
 let adminGroupsPollTimer = null;
 
-// start resend countdown
-function startResendCountdown() {
-  window.clearInterval(resendInterval);
-  resendInterval = window.setInterval(() => {
-    if (state.resendCooldown > 0) {
-      state.resendCooldown--;
-      const timerEl = app.querySelector(".resend-timer strong");
-      if (timerEl) {
-        timerEl.textContent = `${state.resendCooldown}s`;
-      }
-      if (state.resendCooldown <= 0) {
-        window.clearInterval(resendInterval);
-        renderCurrent({ quiet: true });
-        initRatingsHandlers();
-      }
-    } else {
-      window.clearInterval(resendInterval);
-    }
-  }, 1000);
-}
-
-// swap auth sheet contents without layout jumps
-function updateAuthSectionDOM(options = {}) {
-  const app = document.querySelector(".auth-sheet-backdrop") || document.getElementById("app");
-  const container = app.querySelector("#auth-profile-container");
-  if (!container) {
-    renderCurrent({ quiet: true });
-    return;
-  }
-  const newContent = renderAuthSection(state.cachedRatingsProfile);
-  const sheet = app.querySelector(".auth-bottom-sheet");
-
-  if (!options.skipTransition && sheet) {
-    // 1. measure and lock current height to prevent instant content pop snaps
-    const oldHeight = sheet.offsetHeight;
-    sheet.style.height = `${oldHeight}px`;
-    sheet.style.transition = "height 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
-
-    // 2. smoothly fade out old content first
-    container.style.transition = "opacity 0.12s ease-out, transform 0.12s ease-out";
-    container.style.opacity = "0";
-    container.style.transform = "translateY(-4px)";
-
-    setTimeout(() => {
-      // 3. swap the dom content
-      container.innerHTML = newContent;
-      initRatingsHandlers();
-
-      // 4. measure new target natural height
-      sheet.style.height = "auto";
-      const newHeight = sheet.offsetHeight;
-      
-      // 5. restore back to old height temporarily
-      sheet.style.height = `${oldHeight}px`;
-      
-      // force immediate reflow/repaint
-      sheet.offsetHeight;
-
-      // 6. smoothly transition the sheet height to the new container boundaries
-      sheet.style.height = `${newHeight}px`;
-
-      // 7. render organic slide-up and fade-in animation for the new elements
-      container.style.transition = "opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)";
-      container.style.opacity = "0";
-      container.style.transform = "translateY(8px)";
-      
-      // force repaint on container
-      container.offsetHeight;
-      
-      container.style.opacity = "1";
-      container.style.transform = "translateY(0)";
-
-      // 8. clean up inline styles once transitions complete
-      setTimeout(() => {
-        sheet.style.height = "auto";
-        sheet.style.transition = "";
-      }, 300);
-    }, 120);
-  } else {
-    container.innerHTML = newContent;
-    initRatingsHandlers();
-  }
+function updateAuthSectionDOM() {
+  const container = document.querySelector("#auth-profile-container");
+  if (!container) return;
+  container.innerHTML = renderAuthSection(state.cachedRatingsProfile);
+  initRatingsHandlers();
 }
 
 // update friend search results without rerendering the sheet
@@ -2493,7 +2437,7 @@ function updateFriendSearchResultsDOM() {
   const root = document.querySelector(".auth-sheet-backdrop") || document.getElementById("app");
   const results = root?.querySelector("#friend-search-results");
   if (!results) {
-    updateAuthSectionDOM({ skipTransition: true });
+    updateAuthSectionDOM();
     return;
   }
   results.innerHTML = renderFriendSearchResults();
@@ -2509,7 +2453,7 @@ async function mutateFriendButton(button, operation) {
   try {
     await operation();
     haptic("success");
-    updateAuthSectionDOM({ skipTransition: true });
+    updateAuthSectionDOM();
   } catch (error) {
     console.error(error);
     button.disabled = false;
@@ -2605,13 +2549,13 @@ function initRatingsHandlers() {
       element.dataset.saving = "true";
       element.disabled = true;
       state.privacySettings = { ...(state.privacySettings || {}), [key]: nextValue };
-      updateAuthSectionDOM({ skipTransition: true });
+      updateAuthSectionDOM();
       try {
         state.privacySettings = await updatePrivacySettings({ [key]: nextValue });
         haptic("success");
       } catch {
         state.privacySettings = { ...(state.privacySettings || {}), [key]: previous };
-        updateAuthSectionDOM({ skipTransition: true });
+        updateAuthSectionDOM();
         haptic("error");
       } finally {
         element.dataset.saving = "false";
@@ -2680,330 +2624,6 @@ function initRatingsHandlers() {
     };
   }
 
-  const tabReg = app.querySelector("#tab-register-btn");
-  if (tabReg) {
-    tabReg.onclick = () => {
-      haptic("light");
-      state.authMode = "register";
-      updateAuthSectionDOM({ skipTransition: true });
-    };
-  }
-
-  const tabLogin = app.querySelector("#tab-login-btn");
-  if (tabLogin) {
-    tabLogin.onclick = () => {
-      haptic("light");
-      state.authMode = "login";
-      updateAuthSectionDOM({ skipTransition: true });
-    };
-  }
-
-  const changeEmail = app.querySelector("#change-email-btn");
-  if (changeEmail) {
-    changeEmail.onclick = () => {
-      haptic("light");
-      state.authMode = "register";
-      updateAuthSectionDOM({ skipTransition: true });
-    };
-  }
-
-  const resendBtn = app.querySelector("#resend-code-btn");
-  if (resendBtn) {
-    resendBtn.onclick = async () => {
-      haptic("light");
-      resendBtn.disabled = true;
-      resendBtn.textContent = "Sending…";
-      const errEl = app.querySelector("#auth-error-msg");
-      errEl?.classList.add("hide");
-      try {
-        await resendCode(state.authEmail);
-        haptic("success");
-        state.resendCooldown = 60;
-        updateAuthSectionDOM();
-      } catch (err) {
-        haptic("error");
-        resendBtn.disabled = false;
-        resendBtn.textContent = "Resend Code";
-        if (errEl) {
-          errEl.innerHTML = translateError(err.message) || t("failedToResendCode");
-          errEl.classList.remove("hide");
-        }
-      }
-    };
-  }
-
-  const emailInput = app.querySelector("#auth-email-field");
-  if (emailInput) {
-    emailInput.onkeydown = (e) => {
-      if (e.key === " ") {
-        e.preventDefault();
-      }
-    };
-    emailInput.oninput = (e) => {
-      const originalVal = e.target.value;
-      const selectionStart = e.target.selectionStart;
-      let val = originalVal.slice(0, 100).replace(/\s/g, "").replace(/[<>&"'/`\\;]/g, "");
-      if (originalVal !== val) {
-        e.target.value = val;
-        const diff = originalVal.length - val.length;
-        const newPos = Math.max(0, selectionStart - diff);
-        e.target.setSelectionRange(newPos, newPos);
-      }
-      state.authEmail = val;
-    };
-    emailInput.onblur = (e) => {
-      const val = e.target.value.trim();
-      e.target.value = val;
-      state.authEmail = val;
-    };
-  }
-
-  const passwordInput = app.querySelector("#auth-password-field");
-  if (passwordInput) {
-    passwordInput.onkeydown = (e) => {
-      if (e.key === " " && e.target.selectionStart === 0) {
-        e.preventDefault();
-      }
-    };
-    passwordInput.oninput = (e) => {
-      const originalVal = e.target.value;
-      const selectionStart = e.target.selectionStart;
-      let val = originalVal.slice(0, 64).replace(/[<>&"'/`\\;]/g, "");
-      if (val.startsWith(" ") || val.endsWith(" ")) {
-        val = val.trim();
-      }
-      if (originalVal !== val) {
-        e.target.value = val;
-        const diff = originalVal.length - val.length;
-        const newPos = Math.max(0, selectionStart - diff);
-        e.target.setSelectionRange(newPos, newPos);
-      }
-      state.authPassword = val;
-    };
-  }
-
-  const confirmPasswordInput = app.querySelector("#auth-confirm-password-field");
-  if (confirmPasswordInput) {
-    confirmPasswordInput.onkeydown = (e) => {
-      if (e.key === " " && e.target.selectionStart === 0) {
-        e.preventDefault();
-      }
-    };
-    confirmPasswordInput.oninput = (e) => {
-      const originalVal = e.target.value;
-      const selectionStart = e.target.selectionStart;
-      let val = originalVal.slice(0, 64).replace(/[<>&"'/`\\;]/g, "");
-      if (val.startsWith(" ") || val.endsWith(" ")) {
-        val = val.trim();
-      }
-      if (originalVal !== val) {
-        e.target.value = val;
-        const diff = originalVal.length - val.length;
-        const newPos = Math.max(0, selectionStart - diff);
-        e.target.setSelectionRange(newPos, newPos);
-      }
-      state.authConfirmPassword = val;
-    };
-  }
-
-  app.querySelectorAll(".toggle-pass").forEach(btn => {
-    btn.onclick = () => {
-      haptic("light");
-      state.authPasswordVisible = !state.authPasswordVisible;
-      
-      const pwdInput = app.querySelector("#auth-password-field");
-      if (pwdInput) {
-        pwdInput.type = state.authPasswordVisible ? "text" : "password";
-      }
-      const confirmInput = app.querySelector("#auth-confirm-password-field");
-      if (confirmInput) {
-        confirmInput.type = state.authPasswordVisible ? "text" : "password";
-      }
-      
-      btn.classList.toggle("is-visible", state.authPasswordVisible);
-      btn.setAttribute("aria-label", state.authPasswordVisible ? "Hide password" : "Show password");
-      btn.setAttribute("title", state.authPasswordVisible ? "Hide password" : "Show password");
-    };
-  });
-
-  const codeInput = app.querySelector("#auth-code-field");
-  if (codeInput) {
-    codeInput.oninput = (e) => {
-      let val = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
-      e.target.value = val;
-      state.authCode = val;
-    };
-  }
-
-  const credsForm = app.querySelector("#auth-credentials-form");
-  if (credsForm) {
-    credsForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const email = app.querySelector("#auth-email-field").value.trim();
-      const password = app.querySelector("#auth-password-field").value.trim();
-      const isReg = (state.authMode || "login") === "register";
-      const submitBtn = credsForm.querySelector(".auth-submit-btn");
-      const errEl = app.querySelector("#auth-error-msg");
-      
-      errEl?.classList.add("hide");
-      
-      if (isReg) {
-        const confirmPassword = app.querySelector("#auth-confirm-password-field").value.trim();
-        if (password !== confirmPassword) {
-          haptic("error");
-          if (errEl) {
-            errEl.innerHTML = t("confirmPasswordLabel") ? (t("passwordLabel") === "Пароль" ? "Пароли не совпадают." : (t("passwordLabel") === "Құпия сөз" ? "Құпия сөздер сәйкес келмейді." : "Passwords do not match.")) : "Passwords do not match.";
-            errEl.classList.remove("hide");
-          }
-          return;
-        }
-      }
-
-      submitBtn.disabled = true;
-      const originalText = submitBtn.textContent;
-      submitBtn.textContent = t("pleaseWait");
-
-      try {
-        if (isReg) {
-          await register(email, password);
-          haptic("success");
-          state.authEmail = email;
-          state.authConfirmPassword = "";
-          state.authMode = "verify";
-          state.resendCooldown = 60;
-          updateAuthSectionDOM();
-        } else {
-          await login(email, password);
-          haptic("success");
-          startMiniappUpdates();
-          await refreshFriendsState();
-          state.authEmail = "";
-          state.authPassword = "";
-          state.authConfirmPassword = "";
-          state.authMode = "register";
-          if (state.reopenReviewToken) {
-            const tokenToReopen = state.reopenReviewToken;
-            state.reopenReviewToken = null;
-            closeAuthSheet();
-            state.route = "";
-            await navigate("event", { token: tokenToReopen, keepScroll: true });
-            const hasOwnReview = state.currentEvent?.reviews?.find(r => r.is_own);
-            if (!hasOwnReview) {
-              const modal = document.getElementById("app").querySelector("#review-submission-modal");
-              if (modal) modal.classList.add("is-open");
-            } else {
-              const reviewsBlock = document.getElementById("app").querySelector("#reviews-section-anchor");
-              reviewsBlock?.scrollIntoView({ behavior: "smooth" });
-            }
-          } else if (state.route === "friend-invite" && state.token) {
-            closeAuthSheet();
-            const prevToken = state.token;
-            state.route = "";
-            await navigate("friend-invite", { token: prevToken });
-          } else {
-            closeAuthSheet();
-            // force a fresh events render even if we're already on that route
-            state.route = "";
-            await navigate("events", { replaceHash: false, quiet: true, keepScroll: true });
-          }
-        }
-      } catch (err) {
-        haptic("error");
-        submitBtn.disabled = false;
-        submitBtn.textContent = originalText;
-        if (errEl) {
-          errEl.innerHTML = translateError(err.message) || t("anErrorOccurred");
-          errEl.classList.remove("hide");
-        }
-      }
-    };
-  }
-
-  const verifyForm = app.querySelector("#verify-form");
-  if (verifyForm) {
-    if (state.resendCooldown > 0) {
-      startResendCountdown();
-    }
-    verifyForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const code = app.querySelector("#auth-code-field").value.trim();
-      const submitBtn = verifyForm.querySelector(".auth-submit-btn");
-      const errEl = app.querySelector("#auth-error-msg");
-
-      errEl?.classList.add("hide");
-      submitBtn.disabled = true;
-      submitBtn.textContent = t("verifying");
-
-      try {
-        await verifyCode(state.authEmail, code);
-        haptic("success");
-        startMiniappUpdates();
-        await refreshFriendsState();
-        state.authEmail = "";
-        state.authPassword = "";
-        state.authConfirmPassword = "";
-        state.authMode = "register";
-        state.resendCooldown = 0;
-        window.clearInterval(resendInterval);
-        if (state.reopenReviewToken) {
-          const tokenToReopen = state.reopenReviewToken;
-          state.reopenReviewToken = null;
-          closeAuthSheet();
-          state.route = "";
-          await navigate("event", { token: tokenToReopen, keepScroll: true });
-          const hasOwnReview = state.currentEvent?.reviews?.find(r => r.is_own);
-          if (!hasOwnReview) {
-            const modal = document.getElementById("app").querySelector("#review-submission-modal");
-            if (modal) modal.classList.add("is-open");
-          } else {
-            const reviewsBlock = document.getElementById("app").querySelector("#reviews-section-anchor");
-            reviewsBlock?.scrollIntoView({ behavior: "smooth" });
-          }
-        } else if (state.route === "friend-invite" && state.token) {
-          closeAuthSheet();
-          const prevToken = state.token;
-          state.route = "";
-          await navigate("friend-invite", { token: prevToken });
-        } else {
-          closeAuthSheet();
-          // force a fresh events render even if we're already on that route
-          state.route = "";
-          await navigate("events", { replaceHash: false, quiet: true, keepScroll: true });
-        }
-      } catch (err) {
-        haptic("error");
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Verify Code";
-        if (errEl) {
-          errEl.innerHTML = translateError(err.message) || t("invalidCode");
-          errEl.classList.remove("hide");
-        }
-      }
-    };
-  }
-
-  const logoutBtns = document.querySelectorAll("#logout-btn");
-  logoutBtns.forEach((logoutBtn) => {
-    logoutBtn.onclick = async () => {
-      haptic("light");
-      logoutBtn.disabled = true;
-      logoutBtn.textContent = t("loggingOut");
-      await logout();
-      miniappUpdatesSource?.close();
-      miniappUpdatesSource = null;
-      state.authEmail = "";
-      state.authPassword = "";
-      state.authConfirmPassword = "";
-      closeAuthSheet();
-      // reset cached events and route guard so the events screen re-fetches
-      state.events = [];
-      cachedMenuHTML = null;
-      state.route = "";
-      await navigate("events", { replaceHash: false, quiet: false });
-      startMiniappUpdates();
-    };
-  });
-
   app.querySelectorAll("[data-delete-review-token]").forEach((btn) => {
     btn.onclick = async (e) => {
       e.preventDefault();
@@ -3020,7 +2640,7 @@ function initRatingsHandlers() {
                 (item) => item.event_token !== token
               );
               if (document.querySelector(".auth-sheet-backdrop")) {
-                updateAuthSectionDOM({ skipTransition: true });
+                updateAuthSectionDOM();
               }
             } else {
               state.cachedRatingsProfile = null;
@@ -3029,7 +2649,7 @@ function initRatingsHandlers() {
               fetchProfile().then((p) => { 
                 state.cachedRatingsProfile = p; 
                 if (document.querySelector(".auth-sheet-backdrop")) {
-                  updateAuthSectionDOM({ skipTransition: true });
+                  updateAuthSectionDOM();
                 }
               }).catch(() => null);
             }
@@ -3074,7 +2694,7 @@ function initRatingsHandlers() {
             state.prefetchedRatings = null;
             if (document.querySelector(".auth-sheet-backdrop")) {
               // if popup open, re-render auth section
-              updateAuthSectionDOM({ skipTransition: true });
+              updateAuthSectionDOM();
             }
             await navigate("ratings", { replaceHash: false, quiet: true });
           })
@@ -3109,333 +2729,6 @@ function initRatingsHandlers() {
     };
   });
 
-  // forgot password button (login tab only)
-  const forgotBtn = app.querySelector("#forgot-password-btn");
-  if (forgotBtn) {
-    forgotBtn.onclick = () => {
-      haptic("light");
-      state.forgotStep = "email";
-      state.forgotEmail = state.authEmail || "";
-      state.forgotCode = "";
-      state.forgotResendCooldown = 0;
-      window.clearInterval(forgotResendInterval);
-      updateAuthSectionDOM();
-    };
-  }
-
-  initForgotPasswordHandlers();
-}
-
-
-// update resend cooldown without rerendering the sheet
-function startForgotResendCountdown() {
-  window.clearInterval(forgotResendInterval);
-  forgotResendInterval = window.setInterval(() => {
-    if (state.forgotResendCooldown > 0) {
-      state.forgotResendCooldown--;
-      const root = document.querySelector(".auth-sheet-backdrop") || app;
-      const timerEl = root.querySelector(".resend-timer");
-      if (timerEl) {
-        // avoid rerendering while the timer ticks
-        const key = t("resendAvailableIn").replace("{sec}", state.forgotResendCooldown);
-        timerEl.textContent = key;
-      }
-      if (state.forgotResendCooldown <= 0) {
-        window.clearInterval(forgotResendInterval);
-        updateAuthSectionDOM();
-        initForgotPasswordHandlers();
-      }
-    } else {
-      window.clearInterval(forgotResendInterval);
-    }
-  }, 1000);
-}
-
-// wire reset-password forms and cooldown state
-function initForgotPasswordHandlers() {
-  const isAuthSheetOpen = document.querySelector(".auth-sheet-backdrop") !== null;
-  if (state.route !== "ratings" && !isAuthSheetOpen) return;
-  if (!state.forgotStep) return;
-
-  const root = document.querySelector(".auth-sheet-backdrop") || app;
-
-  // preserve reset state while moving backward
-  const backBtn = root.querySelector("#forgot-back-btn");
-  if (backBtn) {
-    backBtn.onclick = () => {
-      haptic("light");
-      window.clearInterval(forgotResendInterval);
-      if (state.forgotStep === "code" || state.forgotStep === "email") {
-        state.forgotStep = null;
-        state.forgotCode = "";
-        state.forgotResendCooldown = 0;
-      } else if (state.forgotStep === "newpwd") {
-        state.forgotStep = "code";
-      }
-      updateAuthSectionDOM();
-    };
-  }
-
-  // request a reset code without revealing account status
-  const emailForm = root.querySelector("#forgot-email-form");
-  if (emailForm) {
-    const emailInput = root.querySelector("#forgot-email-field");
-    if (emailInput) {
-      emailInput.onkeydown = (e) => {
-        if (e.key === " ") {
-          e.preventDefault();
-        }
-      };
-      emailInput.oninput = (e) => {
-        const originalVal = e.target.value;
-        const selectionStart = e.target.selectionStart;
-        let val = originalVal.slice(0, 100).replace(/\s/g, "").replace(/[<>&"'/`\\;]/g, "");
-        if (originalVal !== val) {
-          e.target.value = val;
-          const diff = originalVal.length - val.length;
-          const newPos = Math.max(0, selectionStart - diff);
-          e.target.setSelectionRange(newPos, newPos);
-        }
-        state.forgotEmail = val;
-      };
-      emailInput.onblur = (e) => {
-        const val = e.target.value.trim();
-        e.target.value = val;
-        state.forgotEmail = val;
-      };
-    }
-
-    emailForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const email = (root.querySelector("#forgot-email-field")?.value || "").trim();
-      const submitBtn = emailForm.querySelector(".auth-submit-btn");
-      const errEl = root.querySelector("#forgot-error-msg");
-      const successEl = root.querySelector("#forgot-success-msg");
-
-      errEl?.classList.add("hide");
-      successEl?.classList.add("hide");
-      submitBtn.disabled = true;
-      const origText = submitBtn.textContent;
-      submitBtn.textContent = t("loading") + "…";
-
-      try {
-        await forgotPasswordRequest(email);
-        haptic("success");
-        state.forgotEmail = email;
-        state.forgotStep = "code";
-        state.forgotCode = "";
-        state.forgotResendCooldown = 60;
-        updateAuthSectionDOM();
-        startForgotResendCountdown();
-      } catch (err) {
-        haptic("error");
-        submitBtn.disabled = false;
-        submitBtn.textContent = origText;
-        if (errEl) {
-          errEl.innerHTML = translateError(err.message) || t("invalidOrExpiredCode");
-          errEl.classList.remove("hide");
-        }
-      }
-    };
-  }
-
-  // verify the code before accepting a new password
-  const codeForm = root.querySelector("#forgot-code-form");
-  if (codeForm) {
-    const codeInput = root.querySelector("#forgot-code-field");
-    if (codeInput) {
-      codeInput.oninput = (e) => {
-        let val = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
-        e.target.value = val;
-        state.forgotCode = val;
-      };
-    }
-
-    codeForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const code = (root.querySelector("#forgot-code-field")?.value || "").trim();
-      const submitBtn = codeForm.querySelector(".auth-submit-btn");
-      const errEl = root.querySelector("#forgot-error-msg");
-
-      errEl?.classList.add("hide");
-      submitBtn.disabled = true;
-      const origText = submitBtn.textContent;
-      submitBtn.textContent = t("loading") + "…";
-
-      try {
-        await forgotPasswordVerify(state.forgotEmail, code);
-        haptic("success");
-        state.forgotCode = code;
-        state.forgotStep = "newpwd";
-        window.clearInterval(forgotResendInterval);
-        updateAuthSectionDOM();
-      } catch (err) {
-        haptic("error");
-        submitBtn.disabled = false;
-        submitBtn.textContent = origText;
-        if (errEl) {
-          errEl.innerHTML = t("invalidOrExpiredCode");
-          errEl.classList.remove("hide");
-        }
-      }
-    };
-
-    // resume cooldown after sheet rerenders
-    if (state.forgotResendCooldown > 0) {
-      startForgotResendCountdown();
-    }
-
-    // keep resend attempts behind the cooldown
-    const resendBtn = root.querySelector("#forgot-resend-btn");
-    if (resendBtn) {
-      resendBtn.onclick = async () => {
-        haptic("light");
-        resendBtn.disabled = true;
-        resendBtn.textContent = t("loading") + "…";
-        const errEl = root.querySelector("#forgot-error-msg");
-        errEl?.classList.add("hide");
-        try {
-          await forgotPasswordRequest(state.forgotEmail);
-          haptic("success");
-          state.forgotResendCooldown = 60;
-          updateAuthSectionDOM();
-          startForgotResendCountdown();
-        } catch (err) {
-          haptic("error");
-          resendBtn.disabled = false;
-          resendBtn.textContent = t("resendCode");
-          if (errEl) {
-            errEl.innerHTML = translateError(err.message) || t("tooManyAttempts");
-            errEl.classList.remove("hide");
-          }
-        }
-      };
-    }
-  }
-
-  // consume the code only when the new password is submitted
-  const resetForm = root.querySelector("#forgot-reset-form");
-  if (resetForm) {
-    // reuse the same password visibility control pattern
-    resetForm.querySelectorAll(".toggle-pass").forEach(btn => {
-      btn.onclick = () => {
-        haptic("light");
-        const targetId = btn.dataset.toggleFor;
-        const input = resetForm.querySelector(`#${targetId}`);
-        if (!input) return;
-        const isVisible = input.type === "text";
-        input.type = isVisible ? "password" : "text";
-        btn.classList.toggle("is-visible", !isVisible);
-      };
-    });
-
-    // reject risky password characters before submit
-    const newPwdInput = root.querySelector("#forgot-newpwd-field");
-    if (newPwdInput) {
-      newPwdInput.onkeydown = (e) => {
-        if (e.key === " " && e.target.selectionStart === 0) {
-          e.preventDefault();
-        }
-      };
-      newPwdInput.oninput = (e) => {
-        const originalVal = e.target.value;
-        const selectionStart = e.target.selectionStart;
-        let val = originalVal.slice(0, 64).replace(/[<>&"'/`\\;]/g, "");
-        if (val.startsWith(" ") || val.endsWith(" ")) {
-          val = val.trim();
-        }
-        if (originalVal !== val) {
-          e.target.value = val;
-          const diff = originalVal.length - val.length;
-          const newPos = Math.max(0, selectionStart - diff);
-          e.target.setSelectionRange(newPos, newPos);
-        }
-      };
-    }
-
-    // keep confirmation validation aligned with the password field
-    const confirmPwdInput = root.querySelector("#forgot-confirmpwd-field");
-    if (confirmPwdInput) {
-      confirmPwdInput.onkeydown = (e) => {
-        if (e.key === " " && e.target.selectionStart === 0) {
-          e.preventDefault();
-        }
-      };
-      confirmPwdInput.oninput = (e) => {
-        const originalVal = e.target.value;
-        const selectionStart = e.target.selectionStart;
-        let val = originalVal.slice(0, 64).replace(/[<>&"'/`\\;]/g, "");
-        if (val.startsWith(" ") || val.endsWith(" ")) {
-          val = val.trim();
-        }
-        if (originalVal !== val) {
-          e.target.value = val;
-          const diff = originalVal.length - val.length;
-          const newPos = Math.max(0, selectionStart - diff);
-          e.target.setSelectionRange(newPos, newPos);
-        }
-      };
-    }
-
-    resetForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const newPwd = (root.querySelector("#forgot-newpwd-field")?.value || "");
-      const confirmPwd = (root.querySelector("#forgot-confirmpwd-field")?.value || "");
-      const submitBtn = resetForm.querySelector(".auth-submit-btn");
-      const errEl = root.querySelector("#forgot-error-msg");
-
-      errEl?.classList.add("hide");
-
-      if (newPwd !== confirmPwd) {
-        haptic("error");
-        if (errEl) {
-          errEl.innerHTML = t("passwordsDoNotMatch");
-          errEl.classList.remove("hide");
-        }
-        return;
-      }
-
-      submitBtn.disabled = true;
-      const origText = submitBtn.textContent;
-      submitBtn.textContent = t("loading") + "…";
-
-      try {
-        await forgotPasswordReset(state.forgotEmail, state.forgotCode, newPwd);
-        haptic("success");
-
-        // clear reset state after successful password change
-        state.forgotStep = null;
-        state.forgotEmail = "";
-        state.forgotCode = "";
-        state.forgotResendCooldown = 0;
-        window.clearInterval(forgotResendInterval);
-
-        // return the user to login after reset completes
-        state.authMode = "login";
-        updateAuthSectionDOM();
-
-        // show success without reopening the flow
-        requestAnimationFrame(() => {
-          const container = root.querySelector("#auth-profile-container");
-          if (container) {
-            const banner = document.createElement("div");
-            banner.className = "auth-success auth-reset-success";
-            banner.textContent = t("passwordResetSuccess");
-            container.prepend(banner);
-            window.setTimeout(() => banner.remove(), 4000);
-          }
-        });
-      } catch (err) {
-        haptic("error");
-        submitBtn.disabled = false;
-        submitBtn.textContent = origText;
-        if (errEl) {
-          errEl.innerHTML = t("invalidOrExpiredCode");
-          errEl.classList.remove("hide");
-        }
-      }
-    };
-  }
 }
 
 // wire review modal and review form interactions
@@ -3446,12 +2739,10 @@ function initEventReviewsHandlers() {
   if (penTrigger) {
     penTrigger.onclick = () => {
       haptic("light");
-      const isVerified = state.user && state.user.is_verified;
-      if (isVerified) {
+      if (canUseAccount()) {
         const modal = app.querySelector("#review-submission-modal");
         if (modal) modal.classList.add("is-open");
       } else {
-        state.reopenReviewToken = state.currentEvent?.token;
         openAuthSheet();
       }
     };
@@ -3473,17 +2764,6 @@ function initEventReviewsHandlers() {
         haptic("light");
         modalBackdrop.classList.remove("is-open");
       }
-    };
-  }
-
-  const promoBtn = app.querySelector("#review-verify-btn");
-  if (promoBtn) {
-    promoBtn.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      haptic("light");
-      state.reopenReviewToken = state.currentEvent?.token;
-      openAuthSheet();
     };
   }
 
@@ -3706,9 +2986,6 @@ export function openAuthSheet() {
     if (e.target === node) closeAuthSheet();
   };
 
-  // silently re-establish the telegram guest session if we don't have one
-  // this ensures the bearer token is present when the user submits login/register
-  // preventing the "missing session" error from the backend
   if (!state.session) {
     authenticate().catch(() => null);
   }
@@ -3720,7 +2997,7 @@ export function openAuthSheet() {
       refreshFriendsState(),
     ]).then(([profile]) => {
       state.cachedRatingsProfile = profile;
-      updateAuthSectionDOM({ skipTransition: true });
+      updateAuthSectionDOM();
     }).catch(() => null);
   } else if (state.user && state.user.is_verified) {
     refreshFriendsState({ rerenderProfile: true }).catch(() => null);

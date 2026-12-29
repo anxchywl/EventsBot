@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 async function loadI18n() {
   vi.resetModules();
-  const state = await import("../../frontend/static/js/state.js?v=20260721-timeline-v7");
+  const state = await import("../../frontend/static/js/state.js?v=20261229-numer-v1");
   state.setLang("en");
-  const i18n = await import("../../frontend/static/js/i18n.js?v=20260721-timeline-v7");
+  const i18n = await import("../../frontend/static/js/i18n.js?v=20261229-numer-v1");
   return { ...i18n, ...state };
 }
 
@@ -50,17 +50,6 @@ describe("translateError", () => {
     expect(translateError("Some brand new error")).toBe("Some brand new error");
   });
 
-  it("fills the remaining-attempts template from the backend message", async () => {
-    const { translateError } = await loadI18n();
-    const out = translateError("Invalid verification code. Attempts remaining: 3.");
-    expect(out).toContain("3");
-  });
-
-  it("fills the resend-wait template from the backend message", async () => {
-    const { translateError } = await loadI18n();
-    const out = translateError("Please wait 42 seconds before requesting a new code.");
-    expect(out).toContain("42");
-  });
 });
 
 describe("categoryLabel", () => {

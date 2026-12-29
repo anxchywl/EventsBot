@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 async function loadApi() {
   vi.resetModules();
-  return import("../../frontend/static/js/api.js?v=20260721-timeline-v7");
+  return import("../../frontend/static/js/api.js?v=20261229-numer-v1");
 }
 
 describe("frontend api", () => {
@@ -12,7 +12,7 @@ describe("frontend api", () => {
 
   it("sends json, language, theme, and session headers", async () => {
     const { request } = await loadApi();
-    const { setLang, setSession, setTheme } = await import("../../frontend/static/js/state.js?v=20260721-timeline-v7");
+    const { setLang, setSession, setTheme } = await import("../../frontend/static/js/state.js?v=20261229-numer-v1");
     setLang("kk");
     setTheme("dark");
     setSession("abc123", { id: 1 });

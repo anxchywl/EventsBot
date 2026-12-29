@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 async function loadModules() {
   vi.resetModules();
-  const stateModule = await import("../../frontend/static/js/state.js?v=20260721-timeline-v7");
-  const i18nModule = await import("../../frontend/static/js/i18n.js?v=20260721-timeline-v7");
+  const stateModule = await import("../../frontend/static/js/state.js?v=20261229-numer-v1");
+  const i18nModule = await import("../../frontend/static/js/i18n.js?v=20261229-numer-v1");
   return { ...stateModule, ...i18nModule };
 }
 
@@ -21,14 +21,15 @@ describe("frontend i18n", () => {
     expect(t("unknown_key")).toBe("unknown_key");
   });
 
-  it("translates parameterized backend errors", async () => {
-    const { setLang, translateError } = await loadModules();
-
-    setLang("en");
-
-    expect(translateError("Invalid verification code. Attempts remaining: 2.")).toBe("Invalid verification code. Attempts remaining: 2.");
-    expect(translateError("Please wait 15 seconds before requesting a new code.")).toBe("Please wait 15 seconds before requesting a new code.");
-    expect(translateError("Unknown backend error")).toBe("Unknown backend error");
+  it.each(["en", "ru", "kk"])("localizes the link prompt in %s", async lang => {
+    const { setLang, t } = await loadModules();
+    setLang(lang);
+    const { renderAuthSection } = await import("../../frontend/static/js/views/ratings.js?v=20261229-numer-v1");
+    document.body.innerHTML = renderAuthSection();
+    expect(document.querySelectorAll("button")).toHaveLength(1);
+    expect(document.querySelector("button").textContent).toBe(t("linkNumer"));
+    expect(t("linkNumer")).toContain("NUmer");
+    expect(document.querySelector("form, input")).toBeNull();
   });
 
   it("formats category labels and reminder offsets", async () => {

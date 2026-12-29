@@ -1,4 +1,4 @@
-import { boot } from "./js/router.js?v=20260721-timeline-v7";
+import { boot } from "./js/router.js?v=20261229-numer-v1";
 
 
 boot().catch((error) => {
