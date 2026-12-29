@@ -18,12 +18,7 @@ class EventModel {
   final String organizerName;
   final String status;
 
-  /// Absolute cover URL carrying the backend `?v=<poster_file_id>` version. It is
-  /// persisted with the rest of the metadata and rendered through
-  /// `EventCoverImage`, which disk-caches the bytes keyed by this URL: an
-  /// unchanged cover loads from disk across a full restart (and offline), while a
-  /// replaced cover arrives under a new URL and is re-downloaded once. A removed
-  /// cover leaves this null and the muted fallback is shown.
+  // the server version in the cover url keeps replaced images from reusing cached bytes
   final String? coverUrl;
   final String? itEquipment;
   final String? materials;
@@ -114,10 +109,6 @@ class EventModel {
           isWhole: known.isWhole,
         );
 
-  /// Serialises back to the same JSON shape [fromJson] consumes, so a cached
-  /// event round-trips through SharedPreferences. [coverUrl] is stored already
-  /// resolved to an absolute URL; [_resolveUrl] leaves `http…` values untouched
-  /// on the way back in, so the round-trip is stable.
   Map<String, dynamic> toJson() => {
     'id': id,
     'public_token': publicToken,
@@ -182,7 +173,7 @@ class EventModel {
 
   static String? _resolveUrl(String? url) {
     if (url == null) return null;
-    if (url.startsWith('http')) return url;
+    if (url.startsWith('http') || url.startsWith('asset:')) return url;
     return '${EventsApi.baseUrl}$url';
   }
 

@@ -9,41 +9,54 @@ import '../../models/event_model.dart';
 
 // one cached list with what a page has to say about it
 class EventFeed extends ChangeNotifier {
-  EventFeed({
+  EventFeed._({
     required List<EventModel>? Function() peek,
     required Future<List<EventModel>> Function({bool force}) load,
     required DateTime? Function() fetchedAt,
+    Listenable? changes,
   }) : _peek = peek,
        _load = load,
-       _fetchedAt = fetchedAt {
+       _fetchedAt = fetchedAt,
+       _changes = changes {
     _items = _peek();
-    EventCache.instance.addListener(_onCacheChanged);
+    _changes?.addListener(_onCacheChanged);
   }
 
   EventFeed.approved()
-    : this(
+    : this._(
         peek: EventCache.instance.peekApproved,
         load: EventCache.instance.approved,
         fetchedAt: EventCache.instance.fetchedAtApproved,
+        changes: EventCache.instance,
       );
 
   EventFeed.past()
-    : this(
+    : this._(
         peek: EventCache.instance.peekPast,
         load: EventCache.instance.past,
         fetchedAt: EventCache.instance.fetchedAtPast,
+        changes: EventCache.instance,
       );
 
   EventFeed.mine()
-    : this(
+    : this._(
         peek: EventCache.instance.peekMy,
         load: EventCache.instance.my,
         fetchedAt: EventCache.instance.fetchedAtMy,
+        changes: EventCache.instance,
+      );
+
+  EventFeed.memory(List<EventModel> Function() items)
+    : this._(
+        peek: items,
+        load: ({force = false}) async => items(),
+        fetchedAt: () => null,
       );
 
   final List<EventModel>? Function() _peek;
   final Future<List<EventModel>> Function({bool force}) _load;
   final DateTime? Function() _fetchedAt;
+  final Listenable? _changes;
 
   List<EventModel>? _items;
   String? _error;
@@ -102,7 +115,7 @@ class EventFeed extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
-    EventCache.instance.removeListener(_onCacheChanged);
+    _changes?.removeListener(_onCacheChanged);
     super.dispose();
   }
 }

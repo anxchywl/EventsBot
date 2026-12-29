@@ -5,15 +5,6 @@ import 'package:flutter/material.dart';
 // a wide picture stays sharp after its sides are cut off
 const double _spare = 2;
 
-/// Cover image with on-disk caching, shared by the list card and the detail
-/// screen so both cache identically.
-///
-/// The [url] carries the backend `?v=<poster_file_id>` version. Because
-/// [CachedNetworkImage] keys its persistent disk cache by the full URL, an
-/// unchanged cover is served straight from disk across a full app restart (no
-/// re-download and it renders offline), while a cover replaced by an organiser
-/// or admin arrives under a new URL — a cache miss that fetches the new image
-/// exactly once. A removed cover yields a null [url] and the muted fallback.
 class EventCoverImage extends StatelessWidget {
   const EventCoverImage({
     super.key,
@@ -33,16 +24,25 @@ class EventCoverImage extends StatelessWidget {
     final coverUrl = url;
     if (coverUrl == null) return const _NoCover();
     final small = side;
+    final cacheWidth = small == null
+        ? null
+        : (small * _spare * MediaQuery.devicePixelRatioOf(context)).round();
+    final fallback = small == null ? const _NoCover() : const _MutedCover();
+    if (coverUrl.startsWith('asset:')) {
+      return Image.asset(
+        coverUrl.substring('asset:'.length),
+        fit: fit,
+        cacheWidth: cacheWidth,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
     return CachedNetworkImage(
       imageUrl: coverUrl,
       fit: fit,
-      memCacheWidth: small == null
-          ? null
-          : (small * _spare * MediaQuery.devicePixelRatioOf(context)).round(),
+      memCacheWidth: cacheWidth,
       fadeInDuration: const Duration(milliseconds: 120),
       placeholder: (_, _) => const _MutedCover(),
-      errorWidget: (_, _, _) =>
-          small == null ? const _NoCover() : const _MutedCover(),
+      errorWidget: (_, _, _) => fallback,
     );
   }
 }

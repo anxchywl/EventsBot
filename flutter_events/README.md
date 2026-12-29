@@ -121,6 +121,12 @@ Realtime connections follow the same rule. If the retry after a successful refre
 
 The backend accepts the token only when `FIREBASE_AUTH_ENABLED=true` and `FIREBASE_PROJECT_ID` are set. See [the backend bridge reference](../docs/IDENTITY_BRIDGE.md) for the token contract, role rule and cutover checklist.
 
+## Offline sample
+
+Use `EventsFeature.sample(events: sampleEvents)` to show the Events screen as a student without starting an Events session. Each map uses the keys accepted by `EventModel.fromJson`. The supplied events appear as approved in Upcoming, regardless of their dates. Past and My events are empty. Going starts empty and keeps selections only while the sample is mounted.
+
+Use `cover_url: 'asset:assets/events/robotics.jpg'` with the full key declared by the host app. Sample covers use bundled assets only. Event creation, registration actions, and Telegram linking are unavailable in the sample. It never uses the host's account, cache, or reminder store and makes no server requests.
+
 ## Verification
 
 ```sh

@@ -16,6 +16,7 @@ import '../../l10n/events_strings.dart';
 import '../../models/event_model.dart';
 import '../coordinator/coordinator_dashboard_screen.dart';
 import '../event_manager/event_manager_screen.dart';
+import '../events/event_going.dart';
 import '../events/event_sheet.dart';
 import '../my_events/my_event_sheet.dart';
 import '../my_events/telegram_link_sheet.dart';
@@ -29,6 +30,8 @@ import 'going_action.dart';
 import 'news_dot.dart';
 import 'title_menu.dart';
 
+part 'events_home_content.dart';
+
 // a page opened over this one is no reason to leave the live connection
 const _goneAfter = Duration(minutes: 1);
 const _roleTaps = 5;
@@ -39,6 +42,7 @@ enum _Section { upcoming, past, mine, requests, analytics }
 class EventsHomeScreen extends StatefulWidget {
   const EventsHomeScreen({
     super.key,
+    this.sampleEvents,
     this.initialEventToken,
     this.onInitialEventHandled,
     this.openLink,
@@ -46,6 +50,7 @@ class EventsHomeScreen extends StatefulWidget {
     this.onDevelopmentRoleSwitch,
   });
 
+  final List<EventModel>? sampleEvents;
   final String? initialEventToken;
   final VoidCallback? onInitialEventHandled;
   final Future<bool> Function(Uri)? openLink;
@@ -60,8 +65,14 @@ class EventsHomeScreen extends StatefulWidget {
 
 class _EventsHomeScreenState extends State<EventsHomeScreen>
     with Watching<EventsHomeScreen> {
-  final _approved = EventFeed.approved();
-  final _mine = EventFeed.mine();
+  late final EventFeed _approved;
+  late final EventFeed _mine;
+  final _sampleGoing = <int>{};
+
+  bool get _isSample => widget.sampleEvents != null;
+
+  @override
+  bool get watchesChanges => !_isSample;
 
   // nobody asks for the past ones before they are shown
   EventFeed? _past;
@@ -84,6 +95,11 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
   @override
   void initState() {
     super.initState();
+    _approved = _isSample
+        ? EventFeed.memory(() => widget.sampleEvents!)
+        : EventFeed.approved();
+    _mine = _isSample ? EventFeed.memory(() => const []) : EventFeed.mine();
+    if (_isSample) return;
     EventCache.instance.attachRealtime();
     _approved.addListener(_openInitialEvent);
     RealtimeUpdates.instance.resume();
@@ -97,6 +113,12 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
   @override
   void didUpdateWidget(EventsHomeScreen old) {
     super.didUpdateWidget(old);
+    if (_isSample) {
+      if (widget.sampleEvents != old.sampleEvents) {
+        unawaited(_approved.refresh());
+      }
+      return;
+    }
     final token = widget.initialEventToken;
     if (token != null && token != old.initialEventToken) unawaited(_start());
   }
@@ -104,7 +126,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
   @override
   void dispose() {
     _leaving?.cancel();
-    EventCache.instance.removeListener(_lookForNews);
+    if (!_isSample) EventCache.instance.removeListener(_lookForNews);
     _past?.dispose();
     _approved.dispose();
     _mine.dispose();
@@ -150,7 +172,7 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
   }
 
   void _lookForNews() {
-    if (!mounted) return;
+    if (!mounted || _isSample) return;
     final mine = EventCache.instance.peekMy();
     final requests = EventCache.instance.peekPending();
     if (_section == _Section.mine) EventNews.markMine(mine);
@@ -200,15 +222,22 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
     _ => _approved,
   };
 
-  EventFeed get _pastFeed => _past ??= EventFeed.past();
+  EventFeed get _pastFeed =>
+      _past ??= _isSample ? EventFeed.memory(() => const []) : EventFeed.past();
 
   Future<void> _refresh({bool force = false}) => Future.wait([
     _feed.refresh(force: force),
     if (_onlyGoing) _pastFeed.refresh(force: force),
   ]);
 
-  void _open(EventModel event) =>
-      unawaited(showEventSheet(context, event, openLink: widget.openLink));
+  void _open(EventModel event) => unawaited(
+    showEventSheet(
+      context,
+      event,
+      openLink: widget.openLink,
+      sampleGoing: _isSample ? () => _sampleAttendance(event.id) : null,
+    ),
+  );
 
   Future<void> _openMine(EventModel event) async {
     await showMyEventSheet(context, event);
@@ -274,11 +303,13 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
   // without them the search still works
   Future<void> _loadCategories() async {
     try {
-      final categories = await EventCache.instance.categories();
+      final categories = _isSample
+          ? {for (final event in widget.sampleEvents!) event.category}.toList()
+          : (await EventCache.instance.categories())
+                .map((item) => item.name)
+                .toList();
       if (!mounted) return;
-      setState(
-        () => _categories = [for (final category in categories) category.name],
-      );
+      setState(() => _categories = categories);
     } on ApiException {
       return;
     }
@@ -296,7 +327,10 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
     _Section.upcoming,
     _Section.past,
     _Section.mine,
-    if (AuthStore.isAdmin) ...[_Section.requests, _Section.analytics],
+    if (!_isSample && AuthStore.isAdmin) ...[
+      _Section.requests,
+      _Section.analytics,
+    ],
   ];
 
   String _label(_Section section) {
@@ -309,12 +343,6 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
       _Section.analytics => strings.analytics,
     };
   }
-
-  String get _heading => switch (_section) {
-    _Section.upcoming => EventsL10n.current.events,
-    _Section.past => EventsL10n.current.pastEvents,
-    final section => _label(section),
-  };
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -331,8 +359,10 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
           _feed,
           if (_onlyGoing) _pastFeed,
           _searchText,
-          HostReminders.changes,
-          if (HostReminders.current case final Listenable kept) kept,
+          if (!_isSample) ...[
+            HostReminders.changes,
+            if (HostReminders.current case final Listenable kept) kept,
+          ],
         ]),
         builder: (context, _) => NumerScrollPage(
           title: _titleButton(),
@@ -345,181 +375,24 @@ class _EventsHomeScreenState extends State<EventsHomeScreen>
     },
   );
 
-  Widget _bar() => NumerPageBar(title: _titleButton(), actions: _actions());
+  void _setOnlyGoing(bool isOn) => setState(() {
+    _onlyGoing = isOn;
+    _day = null;
+    if (isOn) unawaited(_pastFeed.refresh());
+  });
 
-  Widget _titleButton() => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: NumerSpace.xs,
-    children: [
-      Flexible(
-        child: NumerTitleButton(
-          key: _title,
-          label: _heading,
-          isOpen: _isMenuOpen,
-          semanticLabel: _news.isEmpty
-              ? null
-              : EventsL10n.current.hasNews(_heading),
-          onTap: () => unawaited(_choose()),
-        ),
-      ),
-      NewsDot(isShown: _news.isNotEmpty),
-    ],
-  );
+  void _chooseCategory(String? category) =>
+      setState(() => _category = category);
 
-  NumerSearch _search() => NumerSearch(
-    isOpen: _isSearching,
-    controller: _searchText,
-    focus: _searchFocus,
-    tooltip: EventsL10n.current.search,
-    hint: EventsL10n.current.searchHint,
-    maxLength: eventSearchMaxLength,
-    onOpen: _openSearch,
-  );
+  void _chooseDay(DateTime? day) => setState(() => _day = day);
 
-  Widget? _telegramLink() {
-    final open = widget.openLink;
-    if (AuthStore.host == null || open == null) return null;
-    return NumerIconAction(
-      icon: const Icon(Icons.telegram),
-      tooltip: EventsL10n.current.linkTelegram,
-      onPressed: () => unawaited(
-        showTelegramLinkSheet(
-          context,
-          open: open,
-          onChanged: () {
-            if (mounted) unawaited(_mine.refresh(force: true));
-          },
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _actions() {
-    final strings = EventsL10n.current;
-    return [
-      if (_section == _Section.mine) ?widget.accountAction ?? _telegramLink(),
-      if (_section == _Section.upcoming && HostReminders.current != null)
-        GoingAction(
-          isOn: _onlyGoing,
-          onChanged: (isOn) => setState(() {
-            _onlyGoing = isOn;
-            _day = null;
-            if (isOn) unawaited(_pastFeed.refresh());
-          }),
-        ),
-      NumerIconAction(
-        icon: const Icon(Icons.add_rounded, size: 28),
-        tooltip: strings.newEvent,
-        onPressed: () => unawaited(_create()),
-      ),
-    ];
-  }
-
-  bool _isListed(EventModel event) =>
-      !isEventOver(event) && (!_onlyGoing || _isGoing(event));
-
-  bool _isGoing(EventModel event) =>
-      HostReminders.current?.isSet(event.id) ?? false;
-
-  List<Widget> _slivers(BuildContext context) {
-    final events = _feed.items ?? const <EventModel>[];
-    final today = campusToday();
-    final strings = EventsL10n.current;
-    return switch (_section) {
-      _Section.mine => [
-        _swap(
-          _list(strings.nothing, const EventListSkeleton.mine(), [
-            for (final event in events) _mineLine(event, today),
-          ]),
-        ),
-      ],
-      _Section.past => [
-        _swap(
-          _list(
-            strings.nothing,
-            const EventListSkeleton.past(),
-            pastLines(events, today: today, onOpen: _open),
-          ),
-        ),
-      ],
-      _ => _upcoming(context, eventsByStart(events.where(_isListed)), today),
-    };
-  }
-
-  List<Widget> _upcoming(
-    BuildContext context,
-    List<EventModel> events,
-    DateTime today,
-  ) {
-    final day = _day;
-    final shown = _isSearching
-        ? findEvents(events, text: _searchText.text, category: _category)
-        : day == null
-        ? events
-        : [
-            for (final event in events)
-              if (eventDay(event) == day) event,
-          ];
-    return [
-      SliverToBoxAdapter(
-        child: NumerStepMorph(
-          child: _isSearching
-              ? CategoryChooser(
-                  key: const ValueKey('categories'),
-                  categories: _categories,
-                  selected: _category,
-                  onSelect: (category) => setState(() => _category = category),
-                )
-              : DayStrip(
-                  key: const ValueKey('days'),
-                  today: today,
-                  chosen: day,
-                  busy: {for (final event in events) ?eventDay(event)},
-                  onChoose: (day) => setState(() => _day = day),
-                ),
-        ),
-      ),
-      _swap(
-        part: (_onlyGoing, day),
-        _list(
-          _isSearching
-              ? EventsL10n.current.nothingFound
-              : EventsL10n.current.nothing,
-          const EventListSkeleton.upcoming(),
-          [
-            ...dayGroups(context, events: shown, today: today, onOpen: _open),
-            if (_onlyGoing && day == null)
-              ...pastGroup(
-                (_pastFeed.items ?? const []).where(_isGoing),
-                today: today,
-                onOpen: _open,
-              ),
-          ],
-        ),
-      ),
-    ];
-  }
-
-  // the first answer fades in over the shape of its rows
-  Widget _swap(Widget list, {Object? part}) => NumerSliverSwap(
-    key: ValueKey(_section),
-    shown: (part, _feed.items == null, _feed.error == null),
-    sliver: list,
-  );
-
-  Widget _list(String emptyText, Widget skeleton, List<Widget> children) =>
-      FeedSliver(
-        feed: _feed,
-        emptyText: emptyText,
-        skeleton: skeleton,
-        children: children,
-      );
-
-  Widget _mineLine(EventModel event, DateTime today) => EventLine(
-    key: ValueKey(event.id),
-    title: event.title,
-    detail: eventDate(event, today),
-    trailing: NumerStatusLabel(event.statusLabel, tone: event.statusTone),
-    onTap: () => unawaited(_openMine(event)),
+  EventGoing _sampleAttendance(int id) => EventGoing(
+    isGoing: _sampleGoing.contains(id),
+    toggle: () async {
+      if (!mounted) return;
+      setState(() {
+        if (!_sampleGoing.remove(id)) _sampleGoing.add(id);
+      });
+    },
   );
 }

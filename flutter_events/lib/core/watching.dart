@@ -7,7 +7,7 @@ const _period = Duration(seconds: 20);
 
 // asks for changes on a timer, only while the page is in front of someone
 mixin Watching<T extends StatefulWidget> on State<T> {
-  late final AppLifecycleListener _lifecycle;
+  AppLifecycleListener? _lifecycle;
   ValueListenable<bool>? _mode;
   Timer? _timer;
   bool _isAwake = true;
@@ -16,6 +16,8 @@ mixin Watching<T extends StatefulWidget> on State<T> {
   bool get isAwake => _isAwake;
 
   bool get isWatching => _isAwake && (_mode?.value ?? true);
+
+  bool get watchesChanges => true;
 
   // live changes cover the time between two of these
   void onWatch();
@@ -26,6 +28,7 @@ mixin Watching<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
+    if (!watchesChanges) return;
     _lifecycle = AppLifecycleListener(
       onHide: () => _wake(false),
       onShow: () => _wake(true),
@@ -36,6 +39,7 @@ mixin Watching<T extends StatefulWidget> on State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!watchesChanges) return;
     final mode = TickerMode.getNotifier(context);
     if (identical(mode, _mode)) return;
     _mode?.removeListener(_update);
@@ -46,7 +50,7 @@ mixin Watching<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _mode?.removeListener(_update);
-    _lifecycle.dispose();
+    _lifecycle?.dispose();
     _timer?.cancel();
     super.dispose();
   }
