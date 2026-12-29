@@ -27,11 +27,21 @@ class EventCardsTest(unittest.TestCase):
 
         self.assertIn("&lt;Hackathon&gt;", text)
         self.assertIn("Build &lt;fast&gt;", text)
-        self.assertIn("May 25, 2026", text)
-        self.assertIn("15:30", text)
+        self.assertIn("Monday, 25 May, 15:30", text)
         self.assertIn("Main &lt;Hall&gt;", text)
         self.assertIn("CS &amp; AI", text)
-        self.assertIn("Computer Science", text)
+
+    def test_event_card_without_a_description_has_no_empty_quote(self):
+        event = SimpleNamespace(
+            title="Hackathon",
+            description=" ",
+            event_date=date(2026, 5, 25),
+            event_time=time(15, 30),
+            location="Main Hall",
+            organizer_name="CS Club",
+        )
+
+        self.assertNotIn("blockquote", format_event_card_text(event))
 
     def test_dashboard_line_is_short_and_uses_deep_link(self):
         event = SimpleNamespace(
@@ -108,7 +118,7 @@ class EventCardsTest(unittest.TestCase):
 
         buttons = [button for row in markup.inline_keyboard for button in row]
         self.assertEqual(1, len(buttons))
-        self.assertEqual("Open in App", buttons[0].text)
+        self.assertEqual("Open event", buttons[0].text)
         self.assertIsNone(buttons[0].web_app)
         self.assertEqual(
             "https://t.me/events_bot/events?startapp=event_abc123&mode=compact",
@@ -129,7 +139,7 @@ class EventCardsTest(unittest.TestCase):
 
         buttons = [button for row in markup.inline_keyboard for button in row]
         self.assertEqual(1, len(buttons))
-        self.assertEqual("Open in App", buttons[0].text)
+        self.assertEqual("Open event", buttons[0].text)
         self.assertEqual("https://events.example.com/events/abc123", buttons[0].url)
 
     def test_event_share_uses_public_miniapp_url_before_direct_link(self):

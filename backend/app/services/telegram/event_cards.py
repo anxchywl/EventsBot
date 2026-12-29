@@ -46,27 +46,21 @@ def format_event_card_text(event: Event, *, caption_safe: bool = False) -> str:
     title = html.escape(event.title)
     location = html.escape(event.location)
     organizer = html.escape(event.organizer_name)
-    category = html.escape(event.category.name)
-    date_text = event.event_date.strftime("%b %d, %Y")
-    time_text = event.event_time.strftime("%H:%M")
+    day = event.event_date
+    when = f"{day:%A}, {day.day} {day:%B}, {event.event_time:%H:%M}"
 
     def render_text(description: str) -> str:
-        return (
-            f"<b>{title}</b>\n\n"
-            f"{description}\n\n"
-            f"<b>Date</b>: {date_text}\n"
-            f"<b>Time</b>: {time_text}\n"
-            f"<b>Location</b>: {location}\n"
-            f"<b>Organizer</b>: {organizer}\n"
-            f"<b>Category</b>: {category}"
-        )
+        facts = f"<b>{title}</b>\n{when}\n{location}\n{organizer}"
+        if not description:
+            return facts
+        return f"{facts}\n<blockquote expandable>{description}</blockquote>"
 
     description = (
         escape_and_fit_description(event.description, render_text)
         if caption_safe
-        else html.escape(event.description)
+        else html.escape(event.description or "")
     )
-    return render_text(description)
+    return render_text(description.strip())
 
 
 # single button that opens the event in the telegram mini app
@@ -76,7 +70,7 @@ def build_event_page_keyboard(
     bot_username: str | None = None,
     use_web_app: bool = False,
     open_event_only: bool = False,
-    label: str = "Open in App",
+    label: str = "Open event",
 ) -> InlineKeyboardMarkup | None:
     settings = get_settings()
     # a url button (not web_app) so it also opens from group/channel posts, where
