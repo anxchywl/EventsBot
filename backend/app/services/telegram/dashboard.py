@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
@@ -12,10 +13,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any, Dict, Optional, Union
 
+from app.config import get_settings
 from app.models.chat import Chat, ChatCategorySetting, DashboardMessage
 from app.models.event import Event, EventCategory
-from app.services.telegram.event_cards import render_dashboard_event_row
-from app.services.catalog.events import ensure_event_public_token
+from app.services.catalog.events import ensure_event_public_token, event_has_ended
+from app.services.telegram.dashboard_view import render_dashboard
 from app.services.telegram.telegram_delivery import call_with_telegram_backoff
 
 logger = logging.getLogger(__name__)
@@ -39,89 +41,8 @@ class EditMessageTextRich(TelegramMethod[Union[Message, bool]]):
     rich_message: Dict[str, Any]
 
 
-from zoneinfo import ZoneInfo
-from app.config import get_settings
-
-
 # an unchanged list is still written once an hour, so a deleted one comes back
 UNCHANGED_REFRESH = timedelta(hours=1)
-
-IMMEDIATE_GROUPS = ("Today", "Tomorrow", "This Week")
-
-# date-cell style per group: relative buckets need less, calendar months need the day
-GROUP_DATE_STYLE = {
-    "Today": None,
-    "Tomorrow": None,
-    "This Week": "weekday",
-}
-
-
-# builds the dashboard message text for a chat
-def render_dashboard(
-    chat: Chat,
-    enabled_categories: list[EventCategory],
-    upcoming_events: list[Event],
-    bot_username: str | None = None,
-) -> str:
-    header = "<b>Upcoming events</b>"
-
-    if not upcoming_events:
-        return (
-            f"{header}<blockquote>Nothing scheduled yet — check back soon.</blockquote>"
-        )
-
-    # group events by relative date, preserving the caller's chronological order
-    settings = get_settings()
-    tz = ZoneInfo(settings.app_timezone)
-    today = datetime.now(tz).date()
-
-    grouped: dict[str, list[Event]] = {name: [] for name in IMMEDIATE_GROUPS}
-
-    for event in upcoming_events:
-        days_diff = (event.event_date - today).days
-        if days_diff == 0:
-            grouped["Today"].append(event)
-        elif days_diff == 1:
-            grouped["Tomorrow"].append(event)
-        elif 1 < days_diff <= 7:
-            grouped["This Week"].append(event)
-        else:
-            if event.event_date.year == today.year:
-                group_name = event.event_date.strftime("%B")
-            else:
-                group_name = event.event_date.strftime("%B %Y")
-            grouped.setdefault(group_name, []).append(event)
-
-    sections: list[str] = [header]
-    opened_a_group = False
-
-    for group_name, events in grouped.items():
-        if not events:
-            continue
-
-        is_immediate = group_name in IMMEDIATE_GROUPS
-        date_style = GROUP_DATE_STYLE.get(group_name, "date")
-
-        rows = "".join(
-            render_dashboard_event_row(
-                event,
-                bot_username=bot_username,
-                date_style=date_style,
-            )
-            for event in events
-        )
-        table = f"<table>{rows}</table>"
-
-        # keep relative buckets open, and always open the first visible group so
-        # the digest never renders as a wall of collapsed headers; later months
-        # collapse to stay compact
-        is_open = is_immediate or not opened_a_group
-        opened_a_group = True
-        details_tag = "<details open>" if is_open else "<details>"
-        summary = f"<summary><b>{group_name}</b>  ·  {len(events)}</summary>"
-        sections.append(f"{details_tag}{summary}{table}</details>")
-
-    return "".join(sections)
 
 
 # loads categories enabled for a chat
@@ -172,25 +93,23 @@ async def create_or_update_dashboard_message(
     enabled_categories = await get_enabled_categories(session, chat.id)
     enabled_cat_ids = [c.id for c in enabled_categories]
 
-    from app.config import get_settings
-    from zoneinfo import ZoneInfo
-
-    settings = get_settings()
-    tz = ZoneInfo(settings.app_timezone)
-    today = datetime.now(tz).date()
+    today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
 
     events_stmt = (
         select(Event)
         .where(
             Event.status == "approved",
-            Event.event_date >= today,
+            # one from last night may still go on
+            Event.event_date >= today - timedelta(days=1),
             Event.category_id.in_(enabled_cat_ids) if enabled_cat_ids else false(),
         )
         .order_by(Event.event_date, Event.event_time)
         .options(selectinload(Event.detail_messages))
     )
     events_res = await session.execute(events_stmt)
-    upcoming_events = events_res.scalars().all()
+    upcoming_events = [
+        event for event in events_res.scalars().all() if not event_has_ended(event)
+    ]
     for event in upcoming_events:
         ensure_event_public_token(event)
     await session.flush()
@@ -198,12 +117,7 @@ async def create_or_update_dashboard_message(
     bot_user = await bot.get_me()
 
     # render and hash the latest dashboard content
-    text = render_dashboard(
-        chat,
-        enabled_categories,
-        upcoming_events,
-        bot_username=bot_user.username,
-    )
+    text = render_dashboard(upcoming_events, bot_username=bot_user.username)
     text_hash = sha256(text.encode("utf-8")).hexdigest()
 
     dashboard_message = await get_dashboard_message(session, chat.id)

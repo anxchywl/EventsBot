@@ -24,7 +24,7 @@ from app.models.enums import EventStatus
 from app.models.event import Event, EventDetailMessage
 from app.models.event_sync import EventSyncJob
 from app.services import heartbeat
-from app.services.telegram.chats import delete_chat_by_id
+from app.services.telegram.chats import belongs_to_bot, delete_chat_by_id
 from app.services.telegram.event_cards import (
     build_event_page_keyboard,
     format_event_card_text,
@@ -388,7 +388,7 @@ class EventSyncWorker:
                 )
             return
 
-        new_chats = await _matching_chats(session, event)
+        new_chats = await _matching_chats(session, event, self._bot.id)
         new_chat_ids = {chat.id for chat in new_chats}
         current_details = await _detail_messages_by_chat(session, event.id)
         only_chat = (job.payload_json or {}).get("chat_id")
@@ -615,7 +615,9 @@ def _snapshot_chat_ids(snapshot: dict[str, Any]) -> set[int]:
 
 
 # find chats subscribed to the event category
-async def _matching_chats(session: AsyncSession, event: Event) -> list[Chat]:
+async def _matching_chats(
+    session: AsyncSession, event: Event, bot_id: int
+) -> list[Chat]:
     result = await session.execute(
         select(Chat)
         .join(ChatCategorySetting, ChatCategorySetting.chat_id == Chat.id)
@@ -625,6 +627,7 @@ async def _matching_chats(session: AsyncSession, event: Event) -> list[Chat]:
             Chat.is_active.is_(True),
             Chat.chat_type != "private",
             Chat.categories_selected.is_(True),
+            belongs_to_bot(bot_id),
         )
     )
     return list(result.scalars().all())

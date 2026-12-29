@@ -12,6 +12,7 @@ from app.db import async_session_maker
 from app.handlers import (
     admin_chat_router,
     categories_router,
+    dashboard_events_router,
     event_pages_router,
     group_setup_router,
     review_router,
@@ -33,7 +34,7 @@ def setup_logging(log_level: str) -> None:
 
 
 # periodically refreshes all active dashboards to remove expired events
-async def periodic_dashboard_sweep() -> None:
+async def periodic_dashboard_sweep(bot_id: int) -> None:
     """
     runs every 5 minutes and enqueues a refresh for every chat that has
     a dashboard message. this ensures expired events are removed automatically
@@ -51,7 +52,7 @@ async def periodic_dashboard_sweep() -> None:
     while True:
         try:
             async with async_session_maker() as session:
-                chat_ids = await get_all_active_dashboard_chat_ids(session)
+                chat_ids = await get_all_active_dashboard_chat_ids(session, bot_id)
                 if chat_ids:
                     get_bus().schedule_refresh(chat_ids)
                     logging.getLogger(__name__).debug(
@@ -109,6 +110,7 @@ async def main() -> None:
     dispatcher.include_router(review_router)
     dispatcher.include_router(start_router)
     dispatcher.include_router(event_pages_router)
+    dispatcher.include_router(dashboard_events_router)
     dispatcher.include_router(categories_router)
 
     reminder_task = None
@@ -125,7 +127,7 @@ async def main() -> None:
             run_reminders(bot, async_session_maker), name="reminders"
         )
         sweep_task = asyncio.create_task(
-            periodic_dashboard_sweep(), name="dashboard_sweep"
+            periodic_dashboard_sweep(bot.id), name="dashboard_sweep"
         )
         sync_listener_task = asyncio.create_task(
             listen_for_event_sync_notifications(

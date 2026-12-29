@@ -23,6 +23,9 @@ from app.models.event import EventDetailMessage  # noqa: E402
 from app.models.event_sync import EventSyncJob  # noqa: E402
 from app.models.reminder import Reminder  # noqa: E402
 from app.services.telegram.dashboard import create_or_update_dashboard_message  # noqa: E402
+from app.services.telegram.dashboard_bus import (  # noqa: E402
+    get_all_active_dashboard_chat_ids,
+)
 from app.services.telegram.event_sync import EventSyncWorker, _claim_next_job  # noqa: E402
 from app.services.catalog.events import apply_moderation_transition  # noqa: E402
 from app.services.social.going import start_going  # noqa: E402
@@ -40,6 +43,7 @@ DROPPED = TelegramNetworkError(method=None, message="dropped")
 
 def fake_bot() -> AsyncMock:
     bot = AsyncMock()
+    bot.id = 1
     bot.me.return_value = SimpleNamespace(username="nu_events_bot")
     bot.get_me.return_value = SimpleNamespace(username="nu_events_bot")
     ids = iter(range(100, 200))
@@ -81,9 +85,10 @@ def world(db_session, make_user, make_category, make_event):
             reminder.user, reminder.event = self.user, self.event
             return reminder
 
-        async def group(self, telegram_id):
+        async def group(self, telegram_id, bot_id=None):
             chat = Chat(
                 telegram_chat_id=telegram_id,
+                bot_id=bot_id,
                 chat_type="supergroup",
                 title="Group",
                 is_active=True,
@@ -444,3 +449,56 @@ async def test_someone_who_blocked_the_bot_is_reminded_by_numer(world, db_sessio
         await deliver_reminder(bot, session, due, datetime.now(UTC))
         assert world.user.reminders_from == "numer"
         assert (await session.scalars(select(Reminder))).all() == []
+
+
+async def test_one_event_reaches_every_group_of_this_bot(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        groups = [await world.group(-1000 - number, bot_id=1) for number in range(12)]
+        old = await world.group(-2000, bot_id=2)
+        bot = fake_bot()
+
+        await world.sync(bot)
+
+        sent_to = {call.kwargs["chat_id"] for call in bot.send_message.await_args_list}
+        assert sent_to == {chat.telegram_chat_id for chat in groups}
+        cards = await world.cards()
+        assert set(cards) == {chat.id for chat in groups}
+        assert old.id not in cards
+
+        await world.sync(bot, operation="edited")
+        assert bot.send_message.await_count == len(groups)
+        assert bot.edit_message_text.await_count == len(groups)
+
+
+async def test_one_failing_group_does_not_keep_the_card_from_the_others(
+    world, db_session
+):
+    async with db_session() as session:
+        await world.start(session)
+        groups = [await world.group(-1000 - number) for number in range(4)]
+        bot = fake_bot()
+        ids = iter(range(100, 200))
+
+        async def sent(*_args, **kwargs):
+            if kwargs["chat_id"] == -1001:
+                raise DROPPED
+            return SimpleNamespace(message_id=next(ids))
+
+        bot.send_message.side_effect = sent
+
+        with pytest.raises(event_sync.EventSyncDeliveryError):
+            await world.sync(bot)
+
+        assert set(await world.cards()) == {
+            chat.id for chat in groups if chat.telegram_chat_id != -1001
+        }
+
+
+async def test_the_sweep_leaves_groups_of_an_earlier_bot_alone(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        own = await world.group(-1001, bot_id=1)
+        await world.group(-1002, bot_id=2)
+
+        assert await get_all_active_dashboard_chat_ids(session, 1) == {own.id}

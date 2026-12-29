@@ -175,30 +175,6 @@ def render_dashboard_event_line(
     return f"{header}\n{title_html}"
 
 
-# render a single event as a compact rich-message table row: "when" | "title"
-def render_dashboard_event_row(
-    event: Event,
-    *,
-    bot_username: str | None,
-    date_style: str | None = None,
-) -> str:
-    title_html = render_event_title_link(event, bot_username=bot_username)
-    time_text = event.event_time.strftime("%H:%M")
-
-    # date_style controls the leading "when" cell: None -> time only,
-    # "weekday" -> "Wed / time", "date" -> "Aug 05 / time"
-    if date_style == "weekday":
-        label = event.event_date.strftime("%a")
-        when = f"<b>{label}</b><br>{time_text}"
-    elif date_style == "date":
-        label = event.event_date.strftime("%b %d")
-        when = f"<b>{label}</b><br>{time_text}"
-    else:
-        when = f"<b>{time_text}</b>"
-
-    return f"<tr><td>{when}</td><td>{title_html}</td></tr>"
-
-
 # render owned events with management links
 def render_private_events_list(
     events: list[Event],

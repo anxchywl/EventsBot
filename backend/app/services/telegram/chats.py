@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import Chat as TelegramChat
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,6 +55,12 @@ async def mark_chat_inactive(session: AsyncSession, chat: Chat) -> None:
             EventAnalytics.chat_id == chat.telegram_chat_id,
         )
     )
+
+
+# a group left by an earlier bot token stays unreachable, trying it would hold up
+# the cards of every other group
+def belongs_to_bot(bot_id: int):
+    return or_(Chat.bot_id.is_(None), Chat.bot_id == bot_id)
 
 
 # remove all chat-owned records in dependency order

@@ -1,5 +1,6 @@
 from app.handlers.admin_chat import router as admin_chat_router
 from app.handlers.categories import router as categories_router
+from app.handlers.dashboard_events import router as dashboard_events_router
 from app.handlers.event_pages import router as event_pages_router
 from app.handlers.group_setup import router as group_setup_router
 from app.handlers.review import router as review_router
@@ -15,4 +16,5 @@ __all__ = (
     "review_router",
     "event_pages_router",
     "categories_router",
+    "dashboard_events_router",
 )

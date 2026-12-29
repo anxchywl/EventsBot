@@ -176,12 +176,15 @@ def init_bus(bot: "Bot", session_factory: "async_sessionmaker") -> DashboardBus:
 
 
 # get all active dashboard chat ids
-async def get_all_active_dashboard_chat_ids(session: "AsyncSession") -> set[int]:
+async def get_all_active_dashboard_chat_ids(
+    session: "AsyncSession", bot_id: int
+) -> set[int]:
     """
     returns internal db chat ids of all chats that have a dashboard message.
     used by the periodic sweep to keep every dashboard up to date.
     """
     from app.models.chat import Chat
+    from app.services.telegram.chats import belongs_to_bot
     from sqlalchemy import select
 
     result = await session.execute(
@@ -189,6 +192,7 @@ async def get_all_active_dashboard_chat_ids(session: "AsyncSession") -> set[int]
             Chat.chat_type != "private",
             Chat.is_active.is_(True),
             Chat.categories_selected.is_(True),
+            belongs_to_bot(bot_id),
         )
     )
     return set(result.scalars().all())
