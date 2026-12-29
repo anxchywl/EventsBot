@@ -7,7 +7,6 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from test_telegram_link_db import (  # noqa: F401
     ISSUER,
-    _bearer,
     _code,
     _confirm,
     _identity_owner,
@@ -26,6 +25,7 @@ from app.models.user import User
 from app.services.accounts.account_deletion import FormerLink, apply_account_deletion
 from app.services.catalog.review import find_moderator
 from app.services.accounts.telegram_account_links import LinkPayload, preview_link
+from app.services.social.going import FROM_TELEGRAM
 from app.web.routers.flutter_auth import delete_telegram_link, session_profile
 
 pytestmark = pytest.mark.anyio
@@ -89,7 +89,9 @@ async def test_unlink_in_the_bot_then_link_to_another_telegram(
     redis,  # noqa: F811
 ):
     async with db_session() as session:
-        first = await make_user(session, telegram_id=85002, email="a@nu.edu.kz")
+        first = await make_user(
+            session, telegram_id=85002, username="old", reminders_from=FROM_TELEGRAM
+        )
         second = await make_user(session, telegram_id=85003, is_verified=False)
         first_id, second_id = first.id, second.id
         event = await make_event(session, first, await make_category(session))
@@ -106,27 +108,19 @@ async def test_unlink_in_the_bot_then_link_to_another_telegram(
 
         assert (await _press(session, 85002, yes))[0] == t("unlink.unlinked", "en")
 
-        assert await _identity_owner(session, "uid-u") is None
         assert (await _command(session, 85002))[0] == t("unlink.not_linked", "en")
-        # the same verified email must not bring the link back on its own
-        fresh = await _provision_with_email(session, "uid-u", "a@nu.edu.kz")
-        assert fresh.id not in (first_id, second_id)
-        assert fresh.telegram_id == -fresh.id
-        await session.refresh(event)
-        assert event.creator_user_id == first_id
+        # the events stay with numer, the telegram starts as a new guest
+        kept = await _provision(session, "uid-u")
+        assert kept.id == first_id
+        assert (kept.telegram_id, kept.username) == (-first_id, None)
+        assert kept.reminders_from != FROM_TELEGRAM
 
         text = await _confirm(session, await _code(redis, "uid-u"), 85003)
 
         assert text == t("link.linked", "en")
         assert await _identity_owner(session, "uid-u") == second_id
-
-
-async def _provision_with_email(session, uid, email):
-    from app.web.flutter_auth import require_flutter_user
-
-    return await require_flutter_user(
-        authorization=_bearer(uid, email=email, email_verified=True), session=session
-    )
+        await session.refresh(event)
+        assert event.creator_user_id == second_id
 
 
 async def test_link_again_to_the_same_telegram_and_old_buttons_die(
@@ -140,15 +134,17 @@ async def test_link_again_to_the_same_telegram_and_old_buttons_die(
         old = await _identity_id(session, "uid-r")
         await _press(session, 85004, f"tgunlink:y:{old}")
         await session.refresh(user)
-        assert user.numer_unlinked_at is not None
+        assert user.telegram_id == -user.id
 
         await _confirm(session, await _code(redis, "uid-r"), 85004)
+        await _press(
+            session, 85004, f"tgunlink:y:{await _identity_id(session, 'uid-r')}"
+        )
+        await _confirm(session, await _code(redis, "uid-s"), 85004)
 
-        await session.refresh(user)
-        assert user.numer_unlinked_at is None
         text, _ = await _press(session, 85004, f"tgunlink:y:{old}")
         assert text == t("unlink.old_button", "en")
-        new = await _identity_id(session, "uid-r")
+        new = await _identity_id(session, "uid-s")
         text, markup = await _press(session, 85004, f"tgunlink:ask:{new}")
         assert text == t("unlink.question", "en")
         assert markup is not None

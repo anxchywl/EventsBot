@@ -168,9 +168,10 @@ The Mini App confirms before calling `DELETE /api/auth/numer-link` with
 the current Telegram session. The bot confirms `/unlink` or its Unlink button.
 NUmer uses `DELETE /api/flutter/auth/telegram-link` with a Firebase session
 (403 otherwise). It returns `{"telegram_linked": false, "telegram_name": null}`
-and can be repeated. The identity row is deleted, everything stays with the user who has the
-Telegram id, and the next NUmer request makes a new empty user. A blocked account
-cannot be unlinked (403), because a new user would leave the block behind. A
+and can be repeated. The identity and everything of the person stay with the NUmer
+user, who takes the negated own id as `telegram_id`, and reminders come from NUmer
+again. The Telegram account starts as a new guest and can link again. A blocked account
+cannot be unlinked (403), because a new guest would leave the block behind. A
 button names one link, so an old message cannot undo a newer one.
 
 ## Account deletion

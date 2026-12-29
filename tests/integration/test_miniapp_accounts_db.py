@@ -31,7 +31,7 @@ from app.web.flutter_auth import require_flutter_user
 pytestmark = pytest.mark.anyio
 
 
-async def test_only_an_identity_unlocks_the_profile_and_unlink_reverses_it(
+async def test_only_an_identity_unlocks_the_profile_and_unlink_locks_it_again(
     db_session, make_user, redis
 ):
     telegram = MiniAppUser(
@@ -101,7 +101,9 @@ async def test_only_an_identity_unlocks_the_profile_and_unlink_reverses_it(
 
         await auth.delete_numer_link(telegram, session)
         assert await linked_identity(session, telegram.id) is None
-        assert account_payload(linked, telegram.id)["email"] is None
+        # numer keeps everything, this telegram is a stranger again
+        assert linked.telegram_id == -linked.id
+        assert linked.email == "aruzhan@nu.edu.kz"
         with pytest.raises(HTTPException) as denied:
             await require_verified_user(telegram, session)
         assert denied.value.status_code == 403
@@ -125,8 +127,12 @@ async def test_link_creates_a_telegram_row_and_keeps_a_nickname_on_relink(db_ses
             telegram_user=telegram,
             payload=LinkPayload("issuer", "another", "next@nu.edu.kz"),
         )
-        assert user.nickname == "Dana"
-        assert user.email == "next@nu.edu.kz"
+        again = await session.scalar(
+            select(User).where(User.telegram_id == telegram.id)
+        )
+        assert again.id != user.id
+        assert again.nickname and again.nickname != "Dana"
+        assert again.email == "next@nu.edu.kz"
 
 
 async def test_social_and_admin_counts_follow_identities(
@@ -164,7 +170,7 @@ async def test_social_and_admin_counts_follow_identities(
         assert stats.total_nu_accounts == before.total_nu_accounts + 2
 
         await auth.delete_numer_link(MiniAppUser(id=linked.telegram_id), session)
-        assert await friend_ids(session, viewer.id) == set()
-        assert (await event_rating_summary(session, event.id))["review_count"] == 0
+        assert await friend_ids(session, viewer.id) == {linked.id}
+        assert (await event_rating_summary(session, event.id))["review_count"] == 1
         stats = await get_admin_stats(viewer, session)
-        assert stats.total_nu_accounts == before.total_nu_accounts + 1
+        assert stats.total_nu_accounts == before.total_nu_accounts + 2

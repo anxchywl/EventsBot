@@ -4,7 +4,6 @@ import json
 import re
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 from urllib.parse import urljoin
@@ -29,6 +28,7 @@ from app.services.catalog.events import DELETED_EVENT_MARKER
 from app.services.accounts.security import get_unique_nickname
 from app.services.accounts.telegram_links import is_public_https_url
 from app.services.accounts.users import upsert_user_from_telegram
+from app.services.social.going import FROM_NUMER, choose_reminders
 
 LINK_TTL_SECONDS = 600
 LINK_KEY_PREFIX = "telegram_link:"
@@ -338,7 +338,7 @@ async def linked_identity(
     )
 
 
-# the events stay with the telegram account, numer makes a new user on its next request
+# everything stays with the numer account, this telegram starts as a new guest
 async def unlink_telegram(
     session: AsyncSession, *, issuer: str, subject: str, telegram_id: int
 ) -> UnlinkOutcome:
@@ -349,12 +349,13 @@ async def unlink_telegram(
     user = (await lock_users(session, (identity.user_id,)))[identity.user_id]
     if user.telegram_id != telegram_id:
         return UnlinkOutcome.NOT_LINKED
-    # a new numer user would leave the block behind
+    # a new guest would leave the block behind
     if user.is_blocked:
         return UnlinkOutcome.BLOCKED
-    await session.delete(identity)
-    user.has_identity = False
-    user.numer_unlinked_at = datetime.now(UTC)
+    await choose_reminders(session, user, FROM_NUMER)
+    # the id is unique and required, users without telegram take the negated own one
+    user.telegram_id = -user.id
+    user.username = None
     # the role came with the numer token
     user.moderates_until = None
     await session.flush()
