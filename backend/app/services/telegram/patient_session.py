@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -24,14 +25,22 @@ class PatientSession(AiohttpSession):
         try:
             response = super().check_response(bot, method, status_code, content)
         except ClientDecodeError as error:
-            if not isinstance(method, GetUpdates) or not isinstance(error.data, dict):
+            if not isinstance(method, GetUpdates):
                 raise
             response = Response[list[Update]](
-                ok=True, result=_readable(bot, error.data.get("result"), error)
+                ok=True, result=_readable(bot, _result(content, error), error)
             )
         if isinstance(method, GetUpdates):
             heartbeat.beat("polling")
         return response
+
+
+def _result(content: str, error: ClientDecodeError) -> Any:
+    try:
+        data = json.loads(content)
+    except ValueError:
+        raise error from None
+    return data.get("result") if isinstance(data, dict) else None
 
 
 def _readable(bot: Bot, raw: Any, error: ClientDecodeError) -> list[Update]:
