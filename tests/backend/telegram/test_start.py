@@ -85,7 +85,7 @@ def test_the_profile_is_set_in_three_languages():
     names = [name for name, _, _ in bot.calls]
     assert names.count("set_my_description") == 3
     assert names.count("set_my_short_description") == 3
-    assert names.count("set_my_commands") == 6
+    assert names.count("set_my_commands") == 9
     assert names.count("set_chat_menu_button") == 1
 
 

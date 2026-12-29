@@ -39,9 +39,8 @@ async def test_migration_keeps_settings_under_the_new_id(
         session.add(EventAnalytics(event_id=event.id, action="open", chat_id=OLD_ID))
         await session.flush()
 
-        moved, orphan = await migrate_chat(session, OLD_ID, NEW_ID)
+        moved = await migrate_chat(session, OLD_ID, NEW_ID)
 
-        assert orphan is None
         assert moved.id == chat.id
         assert moved.telegram_chat_id == NEW_ID
         assert moved.chat_type == "supergroup"
@@ -71,10 +70,9 @@ async def test_migration_replaces_a_row_the_supergroup_already_got(db_session):
         duplicate = await _chat(session, NEW_ID, setup_message_id=31)
         duplicate_id = duplicate.id
 
-        moved, orphan = await migrate_chat(session, OLD_ID, NEW_ID)
+        moved = await migrate_chat(session, OLD_ID, NEW_ID)
 
         assert moved.id == old.id
-        assert orphan == 31
         assert await session.get(Chat, duplicate_id) is None
 
 
@@ -84,7 +82,7 @@ async def test_second_notice_finds_the_moved_chat(db_session):
         old = await _chat(session, OLD_ID)
         await migrate_chat(session, OLD_ID, NEW_ID)
 
-        again, _ = await migrate_chat(session, OLD_ID, NEW_ID)
+        again = await migrate_chat(session, OLD_ID, NEW_ID)
 
         assert again.id == old.id
-        assert await migrate_chat(session, -1, -2) == (None, None)
+        assert await migrate_chat(session, -1, -2) is None

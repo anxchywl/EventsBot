@@ -6,12 +6,10 @@ from hashlib import sha256
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.methods.base import TelegramMethod
-from aiogram.types import Message
-from sqlalchemy import select
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import InputRichMessage, Message
+from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Any, Dict, Optional, Union
 
 from app.config import get_settings
 from app.models.chat import Chat, ChatCategorySetting, DashboardMessage
@@ -23,26 +21,9 @@ from app.services.telegram.telegram_delivery import call_with_telegram_backoff
 logger = logging.getLogger(__name__)
 
 
-class SendRichMessage(TelegramMethod[Message]):
-    __returning__ = Message
-    __api_method__ = "sendRichMessage"
-
-    chat_id: Union[int, str]
-    rich_message: Dict[str, Any]
-    disable_notification: Optional[bool] = None
-
-
-class EditMessageTextRich(TelegramMethod[Union[Message, bool]]):
-    __returning__ = Union[Message, bool]
-    __api_method__ = "editMessageText"
-
-    chat_id: Optional[Union[int, str]] = None
-    message_id: Optional[int] = None
-    rich_message: Dict[str, Any]
-
-
 # an unchanged list is still written once an hour, so a deleted one comes back
 UNCHANGED_REFRESH = timedelta(hours=1)
+MOVED = "The list of events moved to the end of the chat."
 
 
 # loads categories enabled for a chat
@@ -74,6 +55,43 @@ async def get_dashboard_message(
     return result.scalar_one_or_none()
 
 
+# the events of the categories a chat follows, as telegram shows them
+async def dashboard_html(
+    session: AsyncSession, bot: Bot, chat: Chat, *, with_settings: bool
+) -> str:
+    enabled_ids = [item.id for item in await get_enabled_categories(session, chat.id)]
+    today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
+    events = await session.scalars(
+        select(Event)
+        .where(
+            Event.status == "approved",
+            # one from last night may still go on
+            Event.event_date >= today - timedelta(days=1),
+            Event.category_id.in_(enabled_ids) if enabled_ids else false(),
+        )
+        .order_by(Event.event_date, Event.event_time)
+    )
+    upcoming = [event for event in events if not event_has_ended(event)]
+    for event in upcoming:
+        ensure_event_public_token(event)
+    await session.flush()
+    username = (await bot.me()).username
+    return render_dashboard(
+        upcoming, bot_username=username, with_settings=with_settings
+    )
+
+
+async def _send_list(bot: Bot, chat: Chat, html: str) -> Message:
+    return await call_with_telegram_backoff(
+        lambda: bot.send_rich_message(
+            chat_id=chat.telegram_chat_id,
+            rich_message=InputRichMessage(html=html),
+            disable_notification=True,
+        ),
+        context=f"send dashboard to chat {chat.telegram_chat_id}",
+    )
+
+
 # creates or updates a chat dashboard message
 async def create_or_update_dashboard_message(
     session: AsyncSession,
@@ -82,42 +100,14 @@ async def create_or_update_dashboard_message(
     *,
     only_changes: bool = False,
 ) -> DashboardMessage:
-    from sqlalchemy.orm import selectinload
-    from sqlalchemy import false
-
     if chat.chat_type == "private":
         raise ValueError(
             "Dashboards are only sent to groups, supergroups, and channels."
         )
 
-    enabled_categories = await get_enabled_categories(session, chat.id)
-    enabled_cat_ids = [c.id for c in enabled_categories]
-
-    today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
-
-    events_stmt = (
-        select(Event)
-        .where(
-            Event.status == "approved",
-            # one from last night may still go on
-            Event.event_date >= today - timedelta(days=1),
-            Event.category_id.in_(enabled_cat_ids) if enabled_cat_ids else false(),
-        )
-        .order_by(Event.event_date, Event.event_time)
-        .options(selectinload(Event.detail_messages))
+    text = await dashboard_html(
+        session, bot, chat, with_settings=chat.chat_type != "channel"
     )
-    events_res = await session.execute(events_stmt)
-    upcoming_events = [
-        event for event in events_res.scalars().all() if not event_has_ended(event)
-    ]
-    for event in upcoming_events:
-        ensure_event_public_token(event)
-    await session.flush()
-
-    bot_user = await bot.get_me()
-
-    # render and hash the latest dashboard content
-    text = render_dashboard(upcoming_events, bot_username=bot_user.username)
     text_hash = sha256(text.encode("utf-8")).hexdigest()
 
     dashboard_message = await get_dashboard_message(session, chat.id)
@@ -136,16 +126,7 @@ async def create_or_update_dashboard_message(
 
     # create the message once or edit the existing one
     if dashboard_message is None:
-        sent_message = await call_with_telegram_backoff(
-            lambda: bot(
-                SendRichMessage(
-                    chat_id=chat.telegram_chat_id,
-                    rich_message={"html": text},
-                    disable_notification=True,
-                )
-            ),
-            context=f"send dashboard to chat {chat.telegram_chat_id}",
-        )
+        sent_message = await _send_list(bot, chat, text)
         dashboard_message = DashboardMessage(
             chat_id=chat.id,
             message_id=sent_message.message_id,
@@ -175,6 +156,10 @@ async def pin_dashboard_message_silently(
     chat: Chat,
     message_id: int,
 ) -> None:
+    # a plain member may not pin, an admin can do it by hand once
+    can_pin = (chat.permissions_status or {}).get("can_pin_messages")
+    if not can_pin and chat.chat_type != "channel":
+        return
     try:
         await bot.pin_chat_message(
             chat_id=chat.telegram_chat_id,
@@ -202,12 +187,10 @@ async def edit_or_recreate_dashboard_message(
 ) -> None:
     try:
         await call_with_telegram_backoff(
-            lambda: bot(
-                EditMessageTextRich(
-                    chat_id=chat.telegram_chat_id,
-                    message_id=dashboard_message.message_id,
-                    rich_message={"html": text},
-                )
+            lambda: bot.edit_message_text(
+                chat_id=chat.telegram_chat_id,
+                message_id=dashboard_message.message_id,
+                rich_message=InputRichMessage(html=text),
             ),
             context=f"edit dashboard in chat {chat.telegram_chat_id}",
         )
@@ -220,16 +203,33 @@ async def edit_or_recreate_dashboard_message(
             "message to edit not found" in message
             or "message can't be edited" in message
         ):
-            sent_message = await call_with_telegram_backoff(
-                lambda: bot(
-                    SendRichMessage(
-                        chat_id=chat.telegram_chat_id,
-                        rich_message={"html": text},
-                        disable_notification=True,
-                    )
-                ),
-                context=f"recreate dashboard in chat {chat.telegram_chat_id}",
-            )
+            sent_message = await _send_list(bot, chat, text)
             dashboard_message.message_id = sent_message.message_id
             return
         raise
+
+
+# puts the list at the end of the chat, for a group where it scrolled away
+async def repost_dashboard(session: AsyncSession, bot: Bot, chat: Chat) -> None:
+    shown = await get_dashboard_message(session, chat.id)
+    old_id = shown.message_id if shown else None
+    if shown is not None:
+        await session.delete(shown)
+        await session.flush()
+    await create_or_update_dashboard_message(session=session, bot=bot, chat=chat)
+    if old_id is None:
+        return
+    try:
+        await bot.delete_message(chat.telegram_chat_id, old_id)
+    except TelegramAPIError:
+        await _leave_a_note(bot, chat, old_id)
+
+
+# a message older than two days can only be edited, it must not show old events
+async def _leave_a_note(bot: Bot, chat: Chat, message_id: int) -> None:
+    try:
+        await bot.edit_message_text(
+            chat_id=chat.telegram_chat_id, message_id=message_id, text=MOVED
+        )
+    except TelegramAPIError as error:
+        logger.info("old list of chat %s left: %s", chat.id, error)

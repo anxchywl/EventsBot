@@ -13,6 +13,7 @@ from app.services.accounts.telegram_links import normalize_username
 MAX_ROWS = 50
 NEAR_DAYS = 7
 CARD_PREFIX = "dv:"
+SETTINGS_OPEN = "gs:open"
 
 HEADING = "<h4>Upcoming events</h4>"
 EMPTY = "<p>Nothing scheduled yet.</p>"
@@ -21,12 +22,16 @@ EMPTY = "<p>Nothing scheduled yet.</p>"
 # one table for the coming week, so times line up under every day; later months
 # stay folded and the list fits a phone
 def render_dashboard(
-    events: list[Event], *, bot_username: str | None, today: date | None = None
+    events: list[Event],
+    *,
+    bot_username: str | None,
+    today: date | None = None,
+    with_settings: bool = False,
 ) -> str:
     today = today or datetime.now(ZoneInfo(get_settings().app_timezone)).date()
-    button = _all_events_button(bot_username)
+    buttons = _buttons(bot_username, with_settings)
     if not events:
-        return f"{HEADING}{EMPTY}{button}"
+        return f"{HEADING}{EMPTY}{buttons}"
 
     shown = events[:MAX_ROWS]
     last_near = today + timedelta(days=NEAR_DAYS - 1)
@@ -51,7 +56,7 @@ def render_dashboard(
     hidden = len(events) - len(shown)
     if hidden:
         parts.append(f"<p>{hidden} more in the app</p>")
-    parts.append(button)
+    parts.append(buttons)
     return "".join(parts)
 
 
@@ -99,6 +104,13 @@ def _month_name(day: date, today: date) -> str:
     return f"{day:%B}" if day.year == today.year else f"{day:%B %Y}"
 
 
+def _buttons(bot_username: str | None, with_settings: bool) -> str:
+    buttons = _all_events_button(bot_username)
+    if with_settings:
+        buttons += f'<tg-button type="callback_data" data="{SETTINGS_OPEN}">Settings</tg-button>'
+    return f"<tg-button-row>{buttons}</tg-button-row>" if buttons else ""
+
+
 def _all_events_button(bot_username: str | None) -> str:
     settings = get_settings()
     username = normalize_username(bot_username)
@@ -110,6 +122,6 @@ def _all_events_button(bot_username: str | None) -> str:
     else:
         return ""
     return (
-        f'<tg-button-row><tg-button type="url" style="primary" '
-        f'url="{html.escape(url, quote=True)}">All events</tg-button></tg-button-row>'
+        f'<tg-button type="url" style="primary" '
+        f'url="{html.escape(url, quote=True)}">All events</tg-button>'
     )

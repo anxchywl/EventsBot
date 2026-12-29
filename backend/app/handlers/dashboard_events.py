@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import html
 import logging
-from typing import Any
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.methods.base import TelegramMethod
-from aiogram.types import CallbackQuery
+from aiogram.types import (
+    CallbackQuery,
+    EphemeralMessageParameters,
+    InputMediaPhoto,
+    InputRichMessage,
+    InputRichMessageMedia,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.localization import t, telegram_language
@@ -26,18 +30,10 @@ logger = logging.getLogger(__name__)
 OPEN_DESCRIPTION = 280
 
 
-class SendEphemeralRichMessage(TelegramMethod[bool]):
-    __returning__ = bool
-    __api_method__ = "sendRichMessage"
-
-    rich_message: dict[str, Any]
-    ephemeral_message_parameters: dict[str, Any]
-
-
 # the card only the person who pressed the title sees, in their own language
 def render_event_card(
     event: Event, *, bot_username: str | None, language: str
-) -> dict[str, Any]:
+) -> InputRichMessage:
     start = event_start(event)
     fallback = start.strftime("%d.%m.%Y %H:%M")
     when = f'<tg-time unix="{int(start.timestamp())}" format="wDt">{fallback}</tg-time>'
@@ -57,12 +53,11 @@ def render_event_card(
             f'url="{html.escape(link, quote=True)}">'
             f"{html.escape(t('start.open_event', language))}</tg-button></tg-button-row>"
         )
-    message: dict[str, Any] = {"html": "".join(parts)}
+    media = None
     if event.poster_file_id:
-        message["media"] = [
-            {"id": "cover", "media": {"type": "photo", "media": event.poster_file_id}}
-        ]
-    return message
+        cover = InputMediaPhoto(media=event.poster_file_id)
+        media = [InputRichMessageMedia(id="cover", media=cover)]
+    return InputRichMessage(html="".join(parts), media=media)
 
 
 @router.callback_query(F.data.startswith(CARD_PREFIX))
@@ -87,13 +82,13 @@ async def handle_dashboard_event(
 
     username = (await bot.me()).username
     try:
-        await bot(
-            SendEphemeralRichMessage(
-                rich_message=render_event_card(
-                    event, bot_username=username, language=language
-                ),
-                ephemeral_message_parameters={"callback_query_id": callback.id},
-            )
+        await bot.send_rich_message(
+            rich_message=render_event_card(
+                event, bot_username=username, language=language
+            ),
+            ephemeral_message_parameters=EphemeralMessageParameters(
+                callback_query_id=callback.id
+            ),
         )
     except TelegramAPIError as error:
         logger.warning("event card not shown, opening the bot: %s", error)

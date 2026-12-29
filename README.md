@@ -23,37 +23,30 @@ Public discovery shows approved, non-deleted events. Flutter users can also view
 
 ## Telegram group setup
 
-Students add the bot from NUmer's Events menu or the public `/add-to-group` page. Both open
-a `startgroup` deep link that pre-selects only the Delete Messages and Pin Messages admin
-rights. All group configuration happens in the group itself; NUmer does not control the bot.
+Students add the bot from NUmer's Events menu or the public `/add-to-group` page. Both open a
+plain `startgroup` link. The bot works as an ordinary member and needs no admin rights.
 
-1. The bot posts a setup panel in the group's admin's Telegram language (English, Russian or
-   Kazakh). It explains what the bot does, what it can see, which rights it has and why, and
-   how to remove it.
-2. Without Delete Messages the panel says how to grant it and offers Check again.
-3. With the right, Choose categories turns the panel into the category chooser. Done turns
-   it into the pinned dashboard.
-4. Only group administrators, including anonymous ones, and the global bot admins in
-   `ADMIN_IDS` can use the buttons and `/settings`. Anyone can read How to remove.
-5. `/settings` reopens the panel later, with Recreate dashboard once setup is finished. A
-   set-up group hears from the bot again only if it loses a required right.
-6. Removing the bot deletes the group's settings, so a re-added bot starts the setup again.
-   When a group becomes a supergroup the settings move to the new chat ID and the dashboard
-   is posted there. Membership, settings and migration updates for one chat are serialised
-   with a PostgreSQL advisory lock. A chat gets at most five fresh welcome panels an hour.
-7. Channels are recorded but get no panel, because it would reach every subscriber. The
-   guided setup is for groups and supergroups.
+1. As soon as it is added, the bot posts one list of coming events with all categories on and
+   keeps it up to date. New events follow as cards without a sound.
+2. A press on a title shows the event to that person only. `/events` does the same with the
+   whole list, for everyone in the group.
+3. The Settings button under the list and `/settings` are for group administrators, including
+   anonymous ones, and the bot admins in `ADMIN_IDS`. Only they see the answer. It chooses
+   categories, posts the list again or removes it.
+4. The bot pins the list only if it was given that right; otherwise an admin can pin it by hand.
+5. Removing the bot deletes the group's settings. When a group becomes a supergroup the settings
+   and the list move to the new chat ID. Updates for one chat are serialised with a PostgreSQL
+   advisory lock.
+6. Channels are recorded without a list, because it would reach every subscriber.
 
 Current bot commands:
 
 ```text
-/start          open the bot menu in a private chat, or the setup panel in a group
-/link           link Telegram to NUmer in a private chat
-/unlink         disconnect the NUmer account in a private chat
-/settings       open a group's setup panel as an administrator
-/categories     choose the event categories of a group
-/dashboard      recreate a connected group's dashboard
-/register_chat  register a group manually as an administrator
+/start     open the bot menu in a private chat
+/link      link Telegram to NUmer in a private chat
+/unlink    disconnect the NUmer account in a private chat
+/events    see the coming events of a group, visible to the sender only
+/settings  choose the categories of a group as an administrator
 ```
 
 Bot text for groups and the public page lives in `backend/locales/` (`en`, `ru`, `kz`).

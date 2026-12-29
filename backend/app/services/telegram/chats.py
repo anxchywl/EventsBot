@@ -12,8 +12,6 @@ from app.models.chat import Chat, ChatCategorySetting, DashboardMessage
 from app.models.event import EventCategory, EventDetailMessage
 from app.services.telegram.telegram_delivery import is_bot_removed_error
 
-REQUIRED_PERMISSION_KEYS = ("can_delete_messages", "can_edit_messages")
-OPTIONAL_PERMISSION_KEYS = ("can_pin_messages",)
 GROUP_CHAT_TYPES = {"group", "supergroup", "channel"}
 
 
@@ -126,33 +124,33 @@ async def record_chat_activity(
     return chat
 
 
-# normalize telegram administrator permissions
+# what the bot may do here, in a group it needs nothing but writing
 def permissions_from_chat_member(member, chat_type: str | None = None) -> dict:
     is_admin = member.status in {
         ChatMemberStatus.ADMINISTRATOR,
         ChatMemberStatus.CREATOR,
     }
-    can_edit_messages = (
-        bool(getattr(member, "can_edit_messages", False)) if is_admin else False
-    )
-    if is_admin and chat_type in {"group", "supergroup"}:
-        can_edit_messages = True
-    permissions = {
-        "can_delete_messages": bool(getattr(member, "can_delete_messages", False))
-        if is_admin
-        else False,
-        "can_edit_messages": can_edit_messages,
-        "can_pin_messages": bool(getattr(member, "can_pin_messages", False))
-        if is_admin
-        else False,
+
+    def right(key: str) -> bool:
+        return is_admin and bool(getattr(member, key, False))
+
+    if chat_type == "channel":
+        can_write = right("can_post_messages")
+    elif member.status == ChatMemberStatus.RESTRICTED:
+        can_write = bool(getattr(member, "can_send_messages", False))
+    else:
+        can_write = is_admin or member.status == ChatMemberStatus.MEMBER
+    return {
+        "can_write": can_write,
+        "can_delete_messages": right("can_delete_messages"),
+        "can_pin_messages": right("can_pin_messages"),
     }
-    permissions["required_granted"] = all(
-        permissions[key] for key in REQUIRED_PERMISSION_KEYS
-    )
-    permissions["optional_granted"] = all(
-        permissions[key] for key in OPTIONAL_PERMISSION_KEYS
-    )
-    return permissions
+
+
+# a new group follows every category from the start, nobody has to set it up
+def mark_set_up(chat: Chat) -> None:
+    chat.categories_selected = True
+    chat.registration_status = "setup_complete"
 
 
 # summarize setup state for admin screens
@@ -161,7 +159,7 @@ def connected_group_status(chat: Chat) -> str:
         return "inactive"
 
     permissions = chat.permissions_status or {}
-    if not all(bool(permissions.get(key)) for key in REQUIRED_PERMISSION_KEYS):
+    if permissions.get("can_write") is False:
         return "missing_permissions"
 
     if chat.registration_status != "setup_complete" or not chat.categories_selected:
@@ -315,16 +313,21 @@ async def migrate_chat(
     session: AsyncSession,
     old_telegram_chat_id: int,
     new_telegram_chat_id: int,
-) -> tuple[Chat | None, int | None]:
+) -> Chat | None:
     await lock_chat(session, new_telegram_chat_id)
     old_chat = await get_chat_by_telegram_id(session, old_telegram_chat_id)
     if old_chat is None:
-        return await get_chat_by_telegram_id(session, new_telegram_chat_id), None
+        return await get_chat_by_telegram_id(session, new_telegram_chat_id)
 
-    orphan_panel = None
+    posted_id = None
     new_chat = await get_chat_by_telegram_id(session, new_telegram_chat_id)
     if new_chat is not None:
-        orphan_panel = new_chat.setup_message_id
+        # the supergroup may have got its list before this notice came
+        posted_id = await session.scalar(
+            select(DashboardMessage.message_id).where(
+                DashboardMessage.chat_id == new_chat.id
+            )
+        )
         await delete_chat_data(session, new_chat)
         await session.flush()
 
@@ -343,7 +346,9 @@ async def migrate_chat(
     old_chat.telegram_chat_id = new_telegram_chat_id
     old_chat.chat_type = "supergroup"
     old_chat.setup_message_id = None
+    if posted_id is not None:
+        session.add(DashboardMessage(chat_id=old_chat.id, message_id=posted_id))
     old_chat.is_active = True
     old_chat.removed_at = None
     await session.flush()
-    return old_chat, orphan_panel
+    return old_chat

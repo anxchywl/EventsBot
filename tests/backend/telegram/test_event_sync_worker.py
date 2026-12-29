@@ -197,7 +197,8 @@ class ApplyJobDeleteTest(unittest.TestCase):
     cancelled / deleted event from every group chat."""
 
     def test_delete_operation_unpublishes_and_purges_rows(self):
-        worker = EventSyncWorker(bot=AsyncMock(), session_factory=AsyncMock())
+        bot = AsyncMock()
+        worker = EventSyncWorker(bot=bot, session_factory=AsyncMock())
         job = SimpleNamespace(
             id=1,
             operation="deleted",
@@ -218,16 +219,11 @@ class ApplyJobDeleteTest(unittest.TestCase):
 
         self.assertIn("deleted", DELETE_LIKE_OPERATIONS)
 
-        with (
-            patch.object(
-                event_sync, "call_with_telegram_backoff", AsyncMock()
-            ) as tg_call,
-            patch.object(event_sync, "_schedule_dashboard_refresh", AsyncMock()),
-        ):
+        with patch.object(event_sync, "_schedule_dashboard_refresh", AsyncMock()):
             _run(worker._apply_job(session, job))
 
         # the frozen Telegram message is deleted and the detail rows are purged
-        tg_call.assert_awaited()
+        bot.delete_message.assert_awaited_once_with(chat_id=-100, message_id=55)
         session.execute.assert_awaited()
         session.flush.assert_awaited()
 

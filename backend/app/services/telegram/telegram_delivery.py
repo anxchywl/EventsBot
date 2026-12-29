@@ -63,3 +63,13 @@ def is_bot_removed_error(error: Exception) -> bool:
         or "bot is not a member" in message
         or "forbidden: bot" in message
     )
+
+
+# the group took the right to write away, waiting or trying again changes nothing
+def is_write_refused(error: Exception) -> bool:
+    message = str(error).lower()
+    return (
+        "not enough rights" in message
+        or "chat_write_forbidden" in message
+        or "have no rights to send" in message
+    )

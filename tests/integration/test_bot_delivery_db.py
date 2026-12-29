@@ -53,6 +53,7 @@ def fake_bot() -> AsyncMock:
 
     bot.send_message.side_effect = sent
     bot.send_photo.side_effect = sent
+    bot.send_rich_message.side_effect = sent
     return bot
 
 
@@ -366,7 +367,7 @@ async def test_an_unchanged_list_is_left_alone(world, db_session):
         await world.start(session)
         chat = await world.group(-1001)
         bot = fake_bot()
-        bot.return_value = SimpleNamespace(message_id=7)
+        chat.permissions_status = {"can_pin_messages": True}
 
         async def refresh():
             return await create_or_update_dashboard_message(
@@ -375,7 +376,7 @@ async def test_an_unchanged_list_is_left_alone(world, db_session):
 
         shown = await refresh()
         await refresh()
-        assert bot.await_count == 1
+        assert bot.send_rich_message.await_count == 1
         assert bot.pin_chat_message.await_count == 1
 
         shown.last_rendered_at -= timedelta(hours=2)
@@ -383,7 +384,8 @@ async def test_an_unchanged_list_is_left_alone(world, db_session):
         world.event.title = "Another night"
         await session.flush()
         await refresh()
-        assert bot.await_count == 3
+        assert bot.send_rich_message.await_count == 1
+        assert bot.edit_message_text.await_count == 2
         assert bot.pin_chat_message.await_count == 1
 
 
@@ -502,3 +504,58 @@ async def test_the_sweep_leaves_groups_of_an_earlier_bot_alone(world, db_session
         await world.group(-1002, bot_id=2)
 
         assert await get_all_active_dashboard_chat_ids(session, 1) == {own.id}
+
+
+async def test_a_group_that_forbids_writing_is_passed(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        groups = [await world.group(-1000 - number) for number in range(3)]
+        bot = fake_bot()
+        ids = iter(range(100, 200))
+
+        async def sent(*_args, **kwargs):
+            if kwargs["chat_id"] == -1001:
+                raise TelegramBadRequest(
+                    method=None, message="not enough rights to send text messages"
+                )
+            return SimpleNamespace(message_id=next(ids))
+
+        bot.send_message.side_effect = sent
+        await world.sync(bot)
+
+        assert set(await world.cards()) == {groups[0].id, groups[2].id}
+
+
+async def test_a_card_too_old_to_delete_says_the_event_is_off(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        await world.group(-1001)
+        bot = fake_bot()
+        await world.sync(bot)
+        bot.delete_message.side_effect = TelegramBadRequest(
+            method=None, message="message can't be deleted for everyone"
+        )
+        bot.edit_message_caption.side_effect = TelegramBadRequest(
+            method=None, message="there is no caption in the message to edit"
+        )
+
+        await world.sync(bot, operation="cancelled")
+
+        assert "cancelled" in bot.edit_message_text.await_args.kwargs["text"]
+        assert await world.cards() == {}
+
+
+async def test_an_archived_card_too_old_to_delete_stays(world, db_session):
+    async with db_session() as session:
+        await world.start(session)
+        await world.group(-1001)
+        bot = fake_bot()
+        await world.sync(bot)
+        bot.delete_message.side_effect = TelegramBadRequest(
+            method=None, message="message can't be deleted for everyone"
+        )
+
+        await world.sync(bot, operation="archived")
+
+        bot.edit_message_caption.assert_not_awaited()
+        assert await world.cards() == {}

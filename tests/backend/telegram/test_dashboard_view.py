@@ -95,16 +95,16 @@ def test_an_empty_list_still_leads_to_the_app():
 
 def test_the_card_shows_the_picture_and_folds_a_long_description():
     plain = render_event_card(event(), bot_username="events_bot", language="ru")
-    assert "media" not in plain
-    assert "<blockquote>" in plain["html"]
+    assert plain.media is None
+    assert "<blockquote>" in plain.html
 
     full = render_event_card(
         event(poster_file_id="file", description="word " * 100),
         bot_username="events_bot",
         language="ru",
     )
-    assert full["media"][0]["media"]["media"] == "file"
-    assert "<blockquote expandable>" in full["html"]
+    assert full.media[0].media.media == "file"
+    assert "<blockquote expandable>" in full.html
 
 
 def press():
@@ -140,15 +140,18 @@ async def test_a_press_shows_the_card_to_that_person_only(found):
 
     await handle_dashboard_event(callback, sender, AsyncMock())
 
-    method = sender.await_args.args[0]
-    assert method.ephemeral_message_parameters == {"callback_query_id": "77"}
+    sent = sender.send_rich_message.await_args.kwargs
+    assert sent["ephemeral_message_parameters"].callback_query_id == "77"
     callback.answer.assert_awaited_once_with()
 
 
 @pytest.mark.anyio
 async def test_an_app_without_such_cards_opens_the_bot(found):
     callback = press()
-    sender = bot(side_effect=TelegramBadRequest(method=None, message="unsupported"))
+    sender = bot()
+    sender.send_rich_message.side_effect = TelegramBadRequest(
+        method=None, message="unsupported"
+    )
 
     await handle_dashboard_event(callback, sender, AsyncMock())
 

@@ -188,7 +188,6 @@ export function renderConnectedGroupsList(groups) {
           <div><strong style="color: var(--text-primary);">${escapeHtml(t("setup"))}:</strong> ${escapeHtml(formatSetupStatus(group.registration_status, group.categories_selected, group.dashboard_message_id))}</div>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px;">
             ${permissionPill(t("deleteMessages"), group.permissions?.can_delete_messages)}
-            ${permissionPill(t("editMessages"), group.permissions?.can_edit_messages)}
             ${permissionPill(t("pinMessages"), group.permissions?.can_pin_messages)}
           </div>
         </div>

@@ -11,9 +11,9 @@ from app.config import get_settings
 from app.db import async_session_maker
 from app.handlers import (
     admin_chat_router,
-    categories_router,
     dashboard_events_router,
     event_pages_router,
+    group_settings_router,
     group_setup_router,
     review_router,
     start_router,
@@ -102,6 +102,7 @@ async def main() -> None:
     # before admin_chat so its catch-all activity handler never swallows setup messages
     dispatcher.errors.register(ignore_old_presses)
     dispatcher.include_router(group_setup_router)
+    dispatcher.include_router(group_settings_router)
     dispatcher.include_router(admin_chat_router)
     # events are made and changed in numer; the bot has group setup, the category
     # chooser, event pages and the decisions of moderators (review)
@@ -111,7 +112,6 @@ async def main() -> None:
     dispatcher.include_router(start_router)
     dispatcher.include_router(event_pages_router)
     dispatcher.include_router(dashboard_events_router)
-    dispatcher.include_router(categories_router)
 
     reminder_task = None
     sweep_task = None

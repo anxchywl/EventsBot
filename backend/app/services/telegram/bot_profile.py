@@ -7,6 +7,7 @@ from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     BotCommandScopeAllChatAdministrators,
+    BotCommandScopeAllGroupChats,
     BotCommandScopeAllPrivateChats,
     MenuButtonWebApp,
     WebAppInfo,
@@ -19,12 +20,20 @@ logger = logging.getLogger(__name__)
 # telegram shows the first entry to every language that has no own one
 TELEGRAM_LANGUAGES = {None: "en", "ru": "ru", "kk": "kz"}
 PRIVATE_COMMANDS = ("start", "link", "unlink")
-GROUP_COMMANDS = ("settings", "categories", "dashboard")
+GROUP_COMMANDS = ("events",)
+GROUP_ADMIN_COMMANDS = ("events", "settings")
 
 
-def _commands(names: tuple[str, ...], language: str) -> list[BotCommand]:
+# in a group only the person who sends an ephemeral command sees it and the answer
+def _commands(
+    names: tuple[str, ...], language: str, *, is_ephemeral: bool = False
+) -> list[BotCommand]:
     return [
-        BotCommand(command=name, description=t(f"bot.command.{name}", language))
+        BotCommand(
+            command=name,
+            description=t(f"bot.command.{name}", language),
+            is_ephemeral=is_ephemeral or None,
+        )
         for name in names
     ]
 
@@ -69,7 +78,12 @@ async def update_bot_profile(bot: Bot, miniapp_url: str | None) -> None:
                 language_code=code,
             )
             await bot.set_my_commands(
-                _commands(GROUP_COMMANDS, language),
+                _commands(GROUP_COMMANDS, language, is_ephemeral=True),
+                scope=BotCommandScopeAllGroupChats(),
+                language_code=code,
+            )
+            await bot.set_my_commands(
+                _commands(GROUP_ADMIN_COMMANDS, language, is_ephemeral=True),
                 scope=BotCommandScopeAllChatAdministrators(),
                 language_code=code,
             )

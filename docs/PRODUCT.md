@@ -6,8 +6,8 @@ Canonical product behavior and business rules. Infrastructure belongs in [INFRAS
 
 - **Telegram Mini App:** student discovery, event details, favorites, registration links, sharing, reminders, reviews, friends, privacy settings, and the web admin area.
 - **NUmer Events module:** event discovery, a Going list that is the same record as the Mini App favorites and works offline, event submissions, ownership-based management and published-event update drafts. Administrators also get moderation and analytics in the title menu. The standalone host is for development.
-- **Telegram bot:** group connection through a minimal-rights `startgroup` link, an in-group setup panel, permission checks, category selection, dashboard recreation, and dashboard event pages.
-- **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, the rights it asks for and how to remove it.
+- **Telegram bot:** a list of events in each group that adds it through a plain `startgroup` link, without admin rights; settings, `/events` and event cards that only the person who asked can see.
+- **Add-to-group page:** the public `/add-to-group` page and the `EventsAddToGroupScreen` the NUmer host opens explain what the bot does and sees, that it needs no rights and how to remove it.
 - **Background services:** reminder delivery and PostgreSQL-backed event synchronization to Telegram.
 
 Events are submitted and changed in NUmer. The older submission and moderation bot routers exist in the source tree but are not registered at startup.
@@ -22,7 +22,7 @@ In a private chat, `/start` and `/link` offer **Link NUmer** above **Open events
 
 Linking combines events, favorites, reminders, reviews and friends. The Telegram side wins duplicate favorites, reminders and reviews. The NUmer email wins when both rows have old passwords. Blocks remain and roles never move. An account linked elsewhere must be unlinked first. The Mini App profile shows NUmer and the available email. A missing nickname is generated on linking and can be edited later.
 
-Unlink from the Mini App profile, the bot button, `/unlink` or NUmer. Data stays with Telegram and NUmer starts empty. A blocked account cannot unlink.
+Unlink from the Mini App profile, the bot button, `/unlink` or NUmer. Data stays with NUmer, reminders come from the phone again and Telegram becomes a guest. A blocked account cannot unlink.
 
 Deleting a NUmer-only account removes its sign-in, favorites, reminders, reviews, friends, privacy settings and unpublished submissions. Previously published events, including archived events and events cancelled after approval, keep their organizer name and move to “Removed user”. For a linked Telegram or password account, deletion removes only the NUmer identity. See the [deletion rules](IDENTITY_BRIDGE.md#account-deletion).
 
@@ -87,15 +87,15 @@ Rules:
 ## Telegram groups and dashboards
 
 - One `dashboard_messages` row exists per connected chat.
-- The add-to-group link asks Telegram for only `delete_messages` and `pin_messages`. Pinning is optional.
-- Group settings live only in the group. Only chat administrators (anonymous ones included) and global bot admins can change them; the panel says so.
-- The setup panel is for groups and supergroups. Channels are recorded without a panel because it would reach every subscriber.
-- The bot acts only on its commands, buttons and service updates. As an admin it receives group messages but stores none of their content; it records only the time of the last activity, plus the Telegram ID and profile (name, username, language) of anyone who adds it or uses its group commands (`/settings`, `/dashboard`, `/register_chat`, `/categories`).
+- The bot needs no admin rights. The add-to-group link asks for none and the list is posted as soon as the bot is added, with all categories on. The bot pins the list only if it was given that right.
+- Group settings live only in the group. Only chat administrators (anonymous ones included) and global bot admins can change them. Settings, `/events` and event cards are ephemeral: only the person who asked sees them. `/events` is for everyone.
+- Channels are recorded without a list until the team turns them on.
+- The bot acts only on its commands, buttons and service updates. As an admin it receives group messages but stores none of their content; it records only the time of the last activity, plus the Telegram ID and profile (name, username, language) of anyone who adds it or uses its group commands (`/events`, `/settings`).
 - A group migrated to a supergroup keeps its chat row, category settings and chat analytics under the new Telegram ID. Dashboard and event page message IDs are dropped and the dashboard is posted again.
-- A group must grant the bot the required edit/delete permissions; pin permission is tracked separately because Telegram chat types differ.
+- A bot can delete its own messages for 48 hours. An older card of a cancelled event is edited to say so instead, and an older list says that it moved. A group that does not let the bot write is passed over and shown to the team.
 - Category filters determine which approved events appear in each dashboard.
 - An event mutation enqueues a durable sync job; the worker updates event pages, their picture included, and schedules dashboard refreshes. New event pages arrive without a sound. When a group changes its categories, the pages of coming events follow; its first choice brings the dashboard alone.
-- An unchanged dashboard is written once an hour and pinned only when it is new. A manually deleted one is recreated within that hour, by `/dashboard` or by Recreate dashboard in `/settings`, and the stored message ID is replaced.
+- An unchanged dashboard is written once an hour and pinned only when it is new. A manually deleted one is recreated within that hour, or by Post the list again in the settings, and the stored message ID is replaced.
 - The bot removes the chat and its chat-scoped analytics on a membership removal update. A pin failure records `can_pin_messages=false` and keeps the newly sent dashboard.
 - Sync jobs use database claiming and a five-minute processing lease so multiple application instances do not process an active job simultaneously. An expired lease is returned to pending after a worker crash.
 - Telegram delivery is at-least-once. A crash after Telegram accepts a request but before the database acknowledgement can produce a duplicate message; reconciliation must use stored message IDs and subsequent refreshes.
@@ -127,7 +127,7 @@ Rules:
 | --- | --- |
 | Approval after event end | Reject the transition; the event stays unpublished. |
 | Edit approved event | Keep the published parent visible; moderate a separate child draft that contains the one still waiting. |
-| Bot loses admin permissions | Record degraded permissions or deactivate the chat, retry safely, and expose the condition to admins. |
+| Bot may not write in a group | Record it, pass the group over and expose the condition to admins. |
 | Dashboard message manually deleted | Recreate it, store the replacement ID, and attempt to pin it. |
 | Two administrators moderate one event | Serialize with the database lock; the stale action receives `409 Conflict`. |
 | Reminder belongs to rejected/deleted event | Cancel it before delivery. |

@@ -24,6 +24,7 @@ from app.models.enums import EventStatus
 from app.models.event import Event, EventDetailMessage
 from app.models.event_sync import EventSyncJob
 from app.services import heartbeat
+from app.services.telegram.card_removal import remove_event_card
 from app.services.telegram.chats import belongs_to_bot, delete_chat_by_id
 from app.services.telegram.event_cards import (
     build_event_page_keyboard,
@@ -32,6 +33,7 @@ from app.services.telegram.event_cards import (
 from app.services.telegram.telegram_delivery import (
     call_with_telegram_backoff,
     is_bot_removed_error,
+    is_write_refused,
     pause_between_telegram_deliveries,
 )
 from app.services.accounts.telegram_links import build_message_link
@@ -371,7 +373,9 @@ class EventSyncWorker:
                 # a card sent while this job was queued is not in its snapshot
                 snapshot = await _with_current_messages(session, snapshot, event_id)
                 old_chat_ids = _snapshot_chat_ids(snapshot)
-            failures = await self._delete_snapshot_detail_messages(session, snapshot)
+            failures = await self._delete_snapshot_detail_messages(
+                session, snapshot, explain=operation != "archived"
+            )
             if event_id is not None:
                 await _forget_messages(session, int(event_id), snapshot)
             if operation in COVER_RETIRING_OPERATIONS:
@@ -432,6 +436,9 @@ class EventSyncWorker:
                         exc,
                     )
                     continue
+                if is_write_refused(exc):
+                    logger.info("chat %s lets the bot write nothing", chat.id)
+                    continue
                 logger.warning(
                     "failed to sync detail message event=%s chat=%s: %s",
                     event.id,
@@ -460,6 +467,8 @@ class EventSyncWorker:
         self,
         session: AsyncSession,
         snapshot: dict[str, Any],
+        *,
+        explain: bool,
     ) -> list[dict[str, Any]]:
         failures: list[dict[str, Any]] = []
         for item in snapshot.get("detail_messages") or []:
@@ -469,12 +478,11 @@ class EventSyncWorker:
             if not telegram_chat_id or not message_id:
                 continue
             try:
-                await call_with_telegram_backoff(
-                    lambda: self._bot.delete_message(
-                        chat_id=telegram_chat_id,
-                        message_id=message_id,
-                    ),
-                    context=f"delete event detail in chat {telegram_chat_id}",
+                await remove_event_card(
+                    self._bot,
+                    chat_id=telegram_chat_id,
+                    message_id=message_id,
+                    explain=explain,
                 )
                 logger.info(
                     "deleted detail message chat=%s message=%s",
