@@ -1099,7 +1099,7 @@ abstract class EventsLocalizations {
   /// No description provided for @addToGroupIntro.
   ///
   /// In en, this message translates to:
-  /// **'Add the NU Events bot to a Telegram group and it posts university events there. You set it up in the group, not in NUmer.'**
+  /// **'Add the NU Events bot to a Telegram group and the list of university events appears there at once.'**
   String get addToGroupIntro;
 
   /// No description provided for @addToGroupDoesTitle.
@@ -1123,13 +1123,13 @@ abstract class EventsLocalizations {
   /// No description provided for @addToGroupDashboard.
   ///
   /// In en, this message translates to:
-  /// **'Keeps a pinned dashboard'**
+  /// **'Keeps a list of upcoming events'**
   String get addToGroupDashboard;
 
   /// No description provided for @addToGroupDashboardDetail.
   ///
   /// In en, this message translates to:
-  /// **'Upcoming events, updated on its own'**
+  /// **'Updated on its own'**
   String get addToGroupDashboardDetail;
 
   /// No description provided for @addToGroupSettings.
@@ -1141,7 +1141,7 @@ abstract class EventsLocalizations {
   /// No description provided for @addToGroupSettingsDetail.
   ///
   /// In en, this message translates to:
-  /// **'With buttons in the chat'**
+  /// **'With the Settings button under the list'**
   String get addToGroupSettingsDetail;
 
   /// No description provided for @addToGroupSeesTitle.
@@ -1165,44 +1165,38 @@ abstract class EventsLocalizations {
   /// No description provided for @addToGroupSeesNote.
   ///
   /// In en, this message translates to:
-  /// **'Telegram sends group messages to admin bots. The bot only notes when the group was last active. It saves the Telegram ID, name, username and language of anyone who adds it or uses its group commands, such as /settings or /dashboard.'**
+  /// **'As a plain member the bot gets only its own commands and taps. If you make it an admin, Telegram sends it all messages and it only notes when the group was last active. It saves the Telegram ID, name, username and language of anyone who adds it or sends it /events or /settings.'**
   String get addToGroupSeesNote;
 
   /// No description provided for @addToGroupRightsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Admin rights it asks for'**
+  /// **'Admin rights'**
   String get addToGroupRightsTitle;
 
-  /// No description provided for @addToGroupDelete.
+  /// No description provided for @addToGroupNoRights.
   ///
   /// In en, this message translates to:
-  /// **'Delete messages'**
-  String get addToGroupDelete;
+  /// **'It needs none'**
+  String get addToGroupNoRights;
 
-  /// No description provided for @addToGroupDeleteDetail.
+  /// No description provided for @addToGroupNoRightsDetail.
   ///
   /// In en, this message translates to:
-  /// **'Removes setup commands and old dashboards'**
-  String get addToGroupDeleteDetail;
+  /// **'Works as a plain member'**
+  String get addToGroupNoRightsDetail;
 
   /// No description provided for @addToGroupPin.
   ///
   /// In en, this message translates to:
-  /// **'Pin messages'**
+  /// **'Pinning is optional'**
   String get addToGroupPin;
 
   /// No description provided for @addToGroupPinDetail.
   ///
   /// In en, this message translates to:
-  /// **'Pins the dashboard, optional'**
+  /// **'With this right it pins the list itself'**
   String get addToGroupPinDetail;
-
-  /// No description provided for @addToGroupRightsNote.
-  ///
-  /// In en, this message translates to:
-  /// **'It asks for no other rights. You can turn any right off when you add it.'**
-  String get addToGroupRightsNote;
 
   /// No description provided for @addToGroupRemoveTitle.
   ///

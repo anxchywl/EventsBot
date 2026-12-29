@@ -576,7 +576,7 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get addToGroupIntro =>
-      'Добавьте бота NU Events в группу в Telegram, и он будет публиковать там события университета. Настраивается он в самой группе, а не в NUmer.';
+      'Добавьте бота NU Events в группу в Telegram, и там сразу появится список событий университета.';
 
   @override
   String get addToGroupDoesTitle => 'Что он делает';
@@ -588,16 +588,16 @@ class EventsLocalizationsRu extends EventsLocalizations {
   String get addToGroupPostsDetail => 'Из категорий, выбранных группой';
 
   @override
-  String get addToGroupDashboard => 'Держит закреплённую подборку';
+  String get addToGroupDashboard => 'Держит список ближайших событий';
 
   @override
-  String get addToGroupDashboardDetail => 'Ближайшие события, обновляется сама';
+  String get addToGroupDashboardDetail => 'Обновляется сам';
 
   @override
   String get addToGroupSettings => 'Администраторы настраивают его в группе';
 
   @override
-  String get addToGroupSettingsDetail => 'Кнопками в чате';
+  String get addToGroupSettingsDetail => 'Кнопкой Settings под списком';
 
   @override
   String get addToGroupSeesTitle => 'Что он видит';
@@ -610,27 +610,22 @@ class EventsLocalizationsRu extends EventsLocalizations {
 
   @override
   String get addToGroupSeesNote =>
-      'Telegram передаёт сообщения группы ботам-администраторам. Бот только отмечает, когда в группе была последняя активность. Он сохраняет ID, имя, имя пользователя и язык в Telegram каждого, кто добавляет его или пользуется его командами в группе, например /settings или /dashboard.';
+      'Как обычный участник бот получает только свои команды и нажатия. Если сделать его администратором, Telegram передаёт ему все сообщения, и он только отмечает, когда в группе была последняя активность. Он сохраняет ID, имя, имя пользователя и язык в Telegram каждого, кто добавляет его или отправляет ему /events или /settings.';
 
   @override
-  String get addToGroupRightsTitle => 'Какие права он просит';
+  String get addToGroupRightsTitle => 'Права администратора';
 
   @override
-  String get addToGroupDelete => 'Удаление сообщений';
+  String get addToGroupNoRights => 'Не нужны';
 
   @override
-  String get addToGroupDeleteDetail =>
-      'Убирает команды настройки и старые подборки';
+  String get addToGroupNoRightsDetail => 'Работает как обычный участник';
 
   @override
-  String get addToGroupPin => 'Закрепление сообщений';
+  String get addToGroupPin => 'Закрепление по желанию';
 
   @override
-  String get addToGroupPinDetail => 'Закрепляет подборку, по желанию';
-
-  @override
-  String get addToGroupRightsNote =>
-      'Других прав он не просит. При добавлении любое право можно выключить.';
+  String get addToGroupPinDetail => 'С этим правом он сам закрепит список';
 
   @override
   String get addToGroupRemoveTitle => 'Как его удалить';

@@ -567,7 +567,7 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get addToGroupIntro =>
-      'NU Events ботын Telegram тобына қосыңыз, сонда ол университет іс-шараларын сол жерде жариялайды. Ол NUmer-де емес, топтың өзінде бапталады.';
+      'NU Events ботын Telegram тобына қосыңыз, сонда университет іс-шараларының тізімі бірден пайда болады.';
 
   @override
   String get addToGroupDoesTitle => 'Ол не істейді';
@@ -579,16 +579,17 @@ class EventsLocalizationsKk extends EventsLocalizations {
   String get addToGroupPostsDetail => 'Топ таңдаған санаттардан';
 
   @override
-  String get addToGroupDashboard => 'Бекітілген тізімді ұстайды';
+  String get addToGroupDashboard => 'Жақын іс-шаралар тізімін ұстайды';
 
   @override
-  String get addToGroupDashboardDetail => 'Жақын іс-шаралар, өзі жаңарады';
+  String get addToGroupDashboardDetail => 'Өзі жаңарады';
 
   @override
   String get addToGroupSettings => 'Әкімшілер оны топта баптайды';
 
   @override
-  String get addToGroupSettingsDetail => 'Чаттағы батырмалармен';
+  String get addToGroupSettingsDetail =>
+      'Тізім астындағы Settings батырмасымен';
 
   @override
   String get addToGroupSeesTitle => 'Ол не көреді';
@@ -603,27 +604,23 @@ class EventsLocalizationsKk extends EventsLocalizations {
 
   @override
   String get addToGroupSeesNote =>
-      'Telegram топ хабарламаларын әкімші боттарға жібереді. Бот топтың соңғы белсенділік уақытын ғана белгілейді. Ол өзін қосқан немесе топтағы командаларын, мысалы /settings не /dashboard, қолданған әр адамның Telegram-дағы ID-ін, атын, пайдаланушы атын және тілін сақтайды.';
+      'Қарапайым қатысушы ретінде бот тек өз командалары мен батырма басуларын алады. Әкімші етсеңіз, Telegram оған барлық хабарламаны жібереді, бірақ ол топтың соңғы белсенділік уақытын ғана белгілейді. Ол өзін қосқан немесе /events не /settings жіберген әр адамның Telegram-дағы ID-ін, атын, пайдаланушы атын және тілін сақтайды.';
 
   @override
-  String get addToGroupRightsTitle => 'Ол сұрайтын әкімші құқықтары';
+  String get addToGroupRightsTitle => 'Әкімші құқықтары';
 
   @override
-  String get addToGroupDelete => 'Хабарламаларды жою';
+  String get addToGroupNoRights => 'Қажет емес';
 
   @override
-  String get addToGroupDeleteDetail =>
-      'Баптау командалары мен ескі тізімдерді өшіреді';
+  String get addToGroupNoRightsDetail =>
+      'Қарапайым қатысушы ретінде жұмыс істейді';
 
   @override
-  String get addToGroupPin => 'Хабарламаларды бекіту';
+  String get addToGroupPin => 'Бекіту міндетті емес';
 
   @override
-  String get addToGroupPinDetail => 'Тізімді бекітеді, міндетті емес';
-
-  @override
-  String get addToGroupRightsNote =>
-      'Басқа құқық сұрамайды. Қосқанда кез келген құқықты өшіруге болады.';
+  String get addToGroupPinDetail => 'Бұл құқықпен тізімді өзі бекітеді';
 
   @override
   String get addToGroupRemoveTitle => 'Оны қалай өшіру';

@@ -11,9 +11,7 @@ import 'package:numer_ui/numer_ui.dart';
 
 import '../../events_test_support.dart';
 
-final _link = Uri.parse(
-  'https://t.me/events_test_bot?startgroup=setup&admin=delete_messages+pin_messages',
-);
+final _link = Uri.parse('https://t.me/events_test_bot?startgroup=setup');
 
 // the host registers only its own delegates, so the screen must scope ours
 Widget _hostApp(Widget child, {Locale locale = const Locale('en')}) {
@@ -53,7 +51,7 @@ void main() {
     expect(find.widgetWithText(AppBar, s.addToGroupTitle), findsOneWidget);
     expect(find.text(s.addToGroupMessages), findsOneWidget);
     await tester.scrollUntilVisible(find.text(s.addToGroupRemoveNote), 200);
-    expect(find.text(s.addToGroupDelete), findsOneWidget);
+    expect(find.text(s.addToGroupNoRights), findsOneWidget);
     expect(find.text(s.addToGroupPin), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, s.addToGroupAction));

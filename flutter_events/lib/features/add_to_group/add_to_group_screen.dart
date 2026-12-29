@@ -84,7 +84,7 @@ class _AddToGroupViewState extends State<_AddToGroupView> {
                   subtitle: s.addToGroupPostsDetail,
                 ),
                 NumerRow(
-                  leading: const Icon(Icons.push_pin_outlined),
+                  leading: const Icon(Icons.view_agenda_outlined),
                   title: s.addToGroupDashboard,
                   subtitle: s.addToGroupDashboardDetail,
                 ),
@@ -119,24 +119,18 @@ class _AddToGroupViewState extends State<_AddToGroupView> {
           ),
           NumerSection(
             title: s.addToGroupRightsTitle,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: NumerBlock(
               children: [
-                NumerBlock(
-                  children: [
-                    NumerRow(
-                      leading: const Icon(Icons.delete_outline),
-                      title: s.addToGroupDelete,
-                      subtitle: s.addToGroupDeleteDetail,
-                    ),
-                    NumerRow(
-                      leading: const Icon(Icons.push_pin_outlined),
-                      title: s.addToGroupPin,
-                      subtitle: s.addToGroupPinDetail,
-                    ),
-                  ],
+                NumerRow(
+                  leading: const Icon(Icons.check),
+                  title: s.addToGroupNoRights,
+                  subtitle: s.addToGroupNoRightsDetail,
                 ),
-                _Note(s.addToGroupRightsNote, top: NumerSpace.sm),
+                NumerRow(
+                  leading: const Icon(Icons.push_pin_outlined),
+                  title: s.addToGroupPin,
+                  subtitle: s.addToGroupPinDetail,
+                ),
               ],
             ),
           ),

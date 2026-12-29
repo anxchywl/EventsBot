@@ -567,7 +567,7 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get addToGroupIntro =>
-      'Add the NU Events bot to a Telegram group and it posts university events there. You set it up in the group, not in NUmer.';
+      'Add the NU Events bot to a Telegram group and the list of university events appears there at once.';
 
   @override
   String get addToGroupDoesTitle => 'What it does';
@@ -579,16 +579,17 @@ class EventsLocalizationsEn extends EventsLocalizations {
   String get addToGroupPostsDetail => 'From the categories the group follows';
 
   @override
-  String get addToGroupDashboard => 'Keeps a pinned dashboard';
+  String get addToGroupDashboard => 'Keeps a list of upcoming events';
 
   @override
-  String get addToGroupDashboardDetail => 'Upcoming events, updated on its own';
+  String get addToGroupDashboardDetail => 'Updated on its own';
 
   @override
   String get addToGroupSettings => 'Admins set it up in the group';
 
   @override
-  String get addToGroupSettingsDetail => 'With buttons in the chat';
+  String get addToGroupSettingsDetail =>
+      'With the Settings button under the list';
 
   @override
   String get addToGroupSeesTitle => 'What it can see';
@@ -601,27 +602,22 @@ class EventsLocalizationsEn extends EventsLocalizations {
 
   @override
   String get addToGroupSeesNote =>
-      'Telegram sends group messages to admin bots. The bot only notes when the group was last active. It saves the Telegram ID, name, username and language of anyone who adds it or uses its group commands, such as /settings or /dashboard.';
+      'As a plain member the bot gets only its own commands and taps. If you make it an admin, Telegram sends it all messages and it only notes when the group was last active. It saves the Telegram ID, name, username and language of anyone who adds it or sends it /events or /settings.';
 
   @override
-  String get addToGroupRightsTitle => 'Admin rights it asks for';
+  String get addToGroupRightsTitle => 'Admin rights';
 
   @override
-  String get addToGroupDelete => 'Delete messages';
+  String get addToGroupNoRights => 'It needs none';
 
   @override
-  String get addToGroupDeleteDetail =>
-      'Removes setup commands and old dashboards';
+  String get addToGroupNoRightsDetail => 'Works as a plain member';
 
   @override
-  String get addToGroupPin => 'Pin messages';
+  String get addToGroupPin => 'Pinning is optional';
 
   @override
-  String get addToGroupPinDetail => 'Pins the dashboard, optional';
-
-  @override
-  String get addToGroupRightsNote =>
-      'It asks for no other rights. You can turn any right off when you add it.';
+  String get addToGroupPinDetail => 'With this right it pins the list itself';
 
   @override
   String get addToGroupRemoveTitle => 'How to remove it';
