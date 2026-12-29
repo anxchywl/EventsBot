@@ -7,6 +7,9 @@ import os
 import time
 import unittest
 from urllib.parse import urlencode
+from unittest.mock import AsyncMock, patch
+
+import httpx
 
 from fastapi import HTTPException
 
@@ -147,6 +150,37 @@ class MiniAppAuthSecurityTest(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(run_check())
         self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_offers_only_use_the_matching_signed_telegram_user(self):
+        async def run_check():
+            token = create_session_token(verify_init_data(_signed_init_data(1001)))
+            other_init = _signed_init_data(2002)
+            own_init = _signed_init_data(1001)
+            headers = {"Authorization": f"Bearer {token}"}
+            redis = AsyncMock()
+            with (
+                patch("app.web.main._rl", new_callable=AsyncMock),
+                patch("app.web.routers.auth.get_redis", return_value=redis),
+                patch.object(
+                    get_settings(), "miniapp_base_url", "https://events.example"
+                ),
+            ):
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=web_app),
+                    base_url="https://events.example",
+                ) as client:
+                    for data, expected in ((other_init, 401), (own_init, 200)):
+                        headers["X-Telegram-Init-Data"] = data
+                        response = await client.post(
+                            "/api/auth/numer-link",
+                            headers=headers,
+                            json={"telegram_id": 2002},
+                        )
+                        self.assertEqual(response.status_code, expected)
+            redis.set.assert_awaited_once()
+            self.assertEqual(json.loads(redis.set.await_args.args[1])["id"], 1001)
+
+        asyncio.run(run_check())
 
     def test_protected_endpoint_rejects_missing_session(self):
         status_code, _body = asyncio.run(_asgi_get("/api/favorites"))

@@ -233,14 +233,14 @@ async def list_reviews(
         if current_role == "admin":
             can_delete_all = True
     viewer_id = None
-    if current_db_user and not current_db_user.is_logged_out:
+    if current_db_user and current_db_user.has_identity:
         viewer_id = current_db_user.id
 
     # merge one user rating and comment into one review row
     user_map: dict[int, dict] = {}
 
     for r in ratings:
-        if not r.user.is_verified:
+        if not r.user.has_identity:
             continue
         user_map[r.user_id] = {
             "comment_id": None,
@@ -256,7 +256,7 @@ async def list_reviews(
         }
 
     for c in comments:
-        if not c.user.is_verified:
+        if not c.user.has_identity:
             continue
         if c.user_id in user_map:
             user_map[c.user_id]["comment_id"] = c.id if can_delete_all else None
@@ -301,7 +301,7 @@ async def list_global_reviews_feed(
         .join(Comment.user)
         .join(Comment.event)
         .where(
-            User.is_verified == True,
+            User.has_identity,
             Event.status == "approved",
             Comment.deleted_at.is_(None),
         )
@@ -317,7 +317,7 @@ async def list_global_reviews_feed(
         .join(Rating.user)
         .join(Rating.event)
         .where(
-            User.is_verified == True,
+            User.has_identity,
             Event.status == "approved",
             Rating.deleted_at.is_(None),
         )

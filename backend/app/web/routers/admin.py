@@ -223,7 +223,7 @@ async def get_admin_stats(
     ).scalar() or 0
     nu_accounts = (
         await session.execute(
-            select(func.count()).select_from(User).where(User.is_verified == True)
+            select(func.count()).select_from(User).where(User.has_identity)
         )
     ).scalar() or 0
     blocked_users = (
@@ -464,14 +464,9 @@ async def list_users(
             last_name=u.last_name,
             email=u.email,
             nickname=u.nickname,
-            # the stored role counts here even while the user is logged out
-            role=(
-                "admin"
-                if u.role == "admin"
-                else effective_web_role(u, abs(u.telegram_id))
-            ),
-            has_nu_account=bool(u.email),
-            is_verified=u.is_verified,
+            role=effective_web_role(u, u.telegram_id),
+            has_nu_account=u.has_identity,
+            is_verified=u.has_identity,
             is_blocked=u.is_blocked,
             registered_date=u.created_at.isoformat(),
             last_active_date=u.last_active_at.isoformat() if u.last_active_at else None,

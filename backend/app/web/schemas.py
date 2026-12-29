@@ -163,42 +163,8 @@ class ActionResponse(BaseModel):
 _EMAIL_PATTERN = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
 
 
-class UserRegisterRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255, pattern=_EMAIL_PATTERN)
-    password: str = Field(min_length=1, max_length=128)
-
-
-class UserVerifyRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    code: str = Field(min_length=6, max_length=6)
-
-
-class UserResendRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-
-
-class UserLoginRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=1, max_length=128)
-
-
 class NicknameRequest(BaseModel):
     nickname: str = Field(min_length=1, max_length=64)
-
-
-class ForgotPasswordRequestBody(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-
-
-class ForgotPasswordVerifyBody(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    code: str = Field(min_length=6, max_length=6)
-
-
-class ForgotPasswordResetBody(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    code: str = Field(min_length=6, max_length=6)
-    new_password: str = Field(min_length=1, max_length=128)
 
 
 class ReviewSubmitRequest(BaseModel):
@@ -414,6 +380,7 @@ class FlutterSessionResponse(BaseModel):
     first_name: str | None = None
     is_verified: bool
     telegram_linked: bool
+    telegram_name: str | None = None
 
 
 class AddToGroupLinkResponse(BaseModel):
@@ -427,6 +394,7 @@ class TelegramLinkResponse(BaseModel):
 
 class TelegramLinkState(BaseModel):
     telegram_linked: bool
+    telegram_name: str | None = None
 
 
 class FlutterCategoryItem(BaseModel):
@@ -473,6 +441,7 @@ class FlutterGoing(BaseModel):
     events: list[FlutterEventItem]
     reminders_from: Literal["numer", "telegram"] | None
     telegram_linked: bool
+    telegram_name: str | None = None
 
 
 class FlutterEventCreate(BaseModel):

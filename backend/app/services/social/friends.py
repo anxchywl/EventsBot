@@ -141,29 +141,27 @@ async def acquire_friend_pair_lock(
     )
 
 
-# return both sides of canonical friendship rows
 async def friend_ids(session: AsyncSession, user_id: int) -> set[int]:
-    result = await session.execute(
-        select(Friendship.user_id, Friendship.friend_user_id).where(
-            or_(Friendship.user_id == user_id, Friendship.friend_user_id == user_id)
+    rows = await session.scalars(
+        select(User.id)
+        .join(
+            Friendship,
+            or_(
+                and_(
+                    Friendship.user_id == user_id, Friendship.friend_user_id == User.id
+                ),
+                and_(
+                    Friendship.friend_user_id == user_id, Friendship.user_id == User.id
+                ),
+            ),
         )
+        .where(User.has_identity)
     )
-    ids: set[int] = set()
-    for left_id, right_id in result.all():
-        ids.add(right_id if left_id == user_id else left_id)
-    return ids
+    return set(rows)
 
 
-# count friendships where the user is on either side
 async def friend_count(session: AsyncSession, user_id: int) -> int:
-    return int(
-        await session.scalar(
-            select(func.count(Friendship.id)).where(
-                or_(Friendship.user_id == user_id, Friendship.friend_user_id == user_id)
-            )
-        )
-        or 0
-    )
+    return len(await friend_ids(session, user_id))
 
 
 # count friendships for many users in one query
@@ -175,7 +173,9 @@ async def friend_counts(
         return {}
     result = await session.execute(
         select(Friendship.user_id, Friendship.friend_user_id).where(
-            or_(Friendship.user_id.in_(ids), Friendship.friend_user_id.in_(ids))
+            or_(Friendship.user_id.in_(ids), Friendship.friend_user_id.in_(ids)),
+            Friendship.user_id.in_(select(User.id).where(User.has_identity)),
+            Friendship.friend_user_id.in_(select(User.id).where(User.has_identity)),
         )
     )
     counts = {user_id: 0 for user_id in ids}
@@ -334,10 +334,13 @@ async def create_friend_request(
     invite: FriendInvite | None = None,
 ) -> FriendRequest:
     await expire_stale_friend_rows(session)
-    if not requester.is_verified or not recipient.is_verified:
+    if not recipient.has_identity or (
+        not requester.has_identity
+        and requester.telegram_id not in get_settings().admin_ids
+    ):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "Nazarbayev University email verification required",
+            "Link your NUmer account first.",
         )
     if requester.id == recipient.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "You cannot friend yourself.")
@@ -456,7 +459,7 @@ async def revoke_active_invites_for_pair(
 async def event_friends_going(
     session: AsyncSession, user: User | None, event_id: int
 ) -> list[dict]:
-    if user is None or user.is_logged_out:
+    if user is None or not user.has_identity:
         return []
     ids = await friend_ids(session, user.id)
     if not ids:
@@ -467,7 +470,7 @@ async def event_friends_going(
         .outerjoin(PrivacySettings, PrivacySettings.user_id == User.id)
         .where(
             User.id.in_(ids),
-            User.is_verified.is_(True),
+            User.has_identity,
             Favorite.event_id == event_id,
             or_(
                 PrivacySettings.id.is_(None),
@@ -498,7 +501,7 @@ async def event_friends_going(
 async def bulk_event_friends_going(
     session: AsyncSession, user: User | None, event_ids: list[int]
 ) -> dict[int, list[dict]]:
-    if user is None or user.is_logged_out or not event_ids:
+    if user is None or not user.has_identity or not event_ids:
         return {event_id: [] for event_id in event_ids}
     ids = await friend_ids(session, user.id)
     if not ids:
@@ -510,7 +513,7 @@ async def bulk_event_friends_going(
         .outerjoin(PrivacySettings, PrivacySettings.user_id == User.id)
         .where(
             User.id.in_(ids),
-            User.is_verified.is_(True),
+            User.has_identity,
             Favorite.event_id.in_(event_ids),
             or_(
                 PrivacySettings.id.is_(None),

@@ -123,7 +123,7 @@ async def event_detail(
         .options(selectinload(Rating.user))
     )
     ratings = (await session.execute(stmt_ratings)).scalars().all()
-    verified_ratings = [r for r in ratings if r.user.is_verified]
+    verified_ratings = [r for r in ratings if r.user.has_identity]
     rating_count = len(verified_ratings)
     average_rating = (
         sum(r.score for r in verified_ratings) / rating_count
@@ -137,10 +137,10 @@ async def event_detail(
         .options(selectinload(Comment.user))
     )
     comments = (await session.execute(stmt_comments)).scalars().all()
-    verified_comments = [c for c in comments if c.user.is_verified]
+    verified_comments = [c for c in comments if c.user.has_identity]
 
     # merge one user rating and comment into one review row
-    viewer_id = user.id if user is not None and not user.is_logged_out else None
+    viewer_id = user.id if user is not None and user.has_identity else None
     can_delete_all = False
     if user is not None and effective_web_role(user, abs(user.telegram_id)) == "admin":
         can_delete_all = True
@@ -277,7 +277,7 @@ async def rating_summaries(
         .where(
             Rating.event_id.in_(event_ids),
             Rating.deleted_at.is_(None),
-            User.is_verified == True,
+            User.has_identity,
         )
         .group_by(Rating.event_id)
     )

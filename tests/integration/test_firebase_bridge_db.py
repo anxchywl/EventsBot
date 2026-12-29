@@ -137,7 +137,7 @@ async def test_same_uid_under_another_issuer_is_another_user(db_session):
 
 
 @pytest.mark.anyio
-async def test_verified_university_email_attaches_to_existing_user(
+async def test_verified_email_alone_cannot_attach_a_telegram_account(
     db_session, make_user
 ):
     async with db_session() as session:
@@ -157,11 +157,11 @@ async def test_verified_university_email_attaches_to_existing_user(
             _bearer("uid-attach", email="aruzhan@nu.edu.kz"), session
         )
 
-        assert attached.id == existing.id
-        assert again.id == existing.id
-        assert await _count(session, User) == users_before
-        assert attached.first_name == "Aruzhan"
-        assert attached.telegram_id == 7001
+        assert attached.id != existing.id
+        assert again.id == attached.id
+        assert await _count(session, User) == users_before + 1
+        assert attached.email is None
+        assert attached.telegram_id == -attached.id
 
 
 @pytest.mark.anyio
@@ -222,7 +222,8 @@ async def test_second_uid_with_same_university_email_gets_own_user(
             _bearer("uid-dana-2", email="dana@nu.edu.kz"), session
         )
 
-        assert first.id == existing.id
+        assert first.id != existing.id
+        assert second.id != first.id
         assert second.id != existing.id
         assert second.email is None
         linked = await session.scalar(
@@ -230,7 +231,7 @@ async def test_second_uid_with_same_university_email_gets_own_user(
             .select_from(UserIdentity)
             .where(UserIdentity.user_id == existing.id)
         )
-        assert linked == 1
+        assert linked == 0
 
 
 @pytest.mark.anyio
@@ -254,7 +255,7 @@ async def test_role_follows_token_and_never_touches_stored_role(db_session):
 
 
 @pytest.mark.anyio
-async def test_attached_telegram_admin_needs_the_claim(db_session, make_user):
+async def test_telegram_admin_email_does_not_grant_the_role(db_session, make_user):
     async with db_session() as session:
         telegram_admin = await make_user(
             session, telegram_id=7004, role="admin", email="coord@nu.edu.kz"
@@ -265,12 +266,12 @@ async def test_attached_telegram_admin_needs_the_claim(db_session, make_user):
             session=session,
         )
 
-        assert user.id == telegram_admin.id
+        assert user.id != telegram_admin.id
         with pytest.raises(HTTPException) as denied:
             await require_flutter_admin(user=user)
         assert denied.value.status_code == 403
         assert (await session_profile(user=user)).role == "user"
-        assert await _stored_role(session, user.id) == "admin"
+        assert await _stored_role(session, telegram_admin.id) == "admin"
 
 
 @pytest.mark.anyio

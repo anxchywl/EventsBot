@@ -170,7 +170,10 @@ async def test_unlink_from_the_app_is_repeatable(
         answer = await delete_telegram_link(user=user, session=session)
 
         assert await find_moderator(session, 85005) is None
-        assert json.loads(answer.model_dump_json()) == {"telegram_linked": False}
+        assert json.loads(answer.model_dump_json()) == {
+            "telegram_linked": False,
+            "telegram_name": None,
+        }
         fresh = await _provision(session, "uid-app")
         assert (await session_profile(user=fresh)).telegram_linked is False
         again = await delete_telegram_link(user=fresh, session=session)
@@ -206,22 +209,29 @@ async def test_native_token_cannot_unlink(db_session):
     assert refused.value.status_code == 403
 
 
-async def test_two_passwords_are_told_apart(
+@pytest.mark.parametrize("verified", [True, False])
+async def test_legacy_passwords_join_with_numer_email(
+    verified,
     db_session,
     make_user,
     redis,  # noqa: F811
 ):
     async with db_session() as session:
-        await make_user(session, telegram_id=85007, password_hash="hash")
+        telegram = await make_user(
+            session, telegram_id=85007, email="old@nu.edu.kz", password_hash="old"
+        )
         holder = await _provision(session, "uid-p")
+        holder.email = "numer@nu.edu.kz"
         holder.password_hash = "hash"
-        holder.is_verified = True
+        holder.is_verified = verified
         await session.flush()
 
         text = await _confirm(session, await _code(redis, "uid-p"), 85007)
 
-        assert text == t("link.two_passwords", "en")
-        assert await _identity_owner(session, "uid-p") == holder.id
+        assert text == t("link.linked", "en")
+        assert await _identity_owner(session, "uid-p") == telegram.id
+        assert telegram.email == "numer@nu.edu.kz"
+        assert telegram.password_hash == "hash"
 
 
 async def test_deleting_the_numer_account_names_who_to_tell(

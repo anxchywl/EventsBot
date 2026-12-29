@@ -18,7 +18,7 @@ flowchart TB
     Bot --> Sync["Event sync and reminder tasks"]
     Sync --> DB
     Sync --> Telegram
-    Web --> SMTP["Production SMTP"]
+    Web --> Telegram
     Media["Telegram media storage chat"] <--> Web
 ```
 
@@ -61,16 +61,23 @@ Start from [`.env.example`](../.env.example). Production requires, at minimum:
 - PostgreSQL and Redis URLs reachable from both application containers
 - `ADMIN_IDS`, public Mini App URL settings, and trusted proxy addresses appropriate to the deployment
 - a Telegram media storage chat when cover uploads are enabled
-- a real SMTP `EMAIL_HOST`. `EMAIL_HOST=console` requires `APP_ENV=development`. SMTP delivery logs omit recipients and server error text.
 - `APP_ENV=production`, which production Compose sets for both application services.
 
-Before the first deploy of this release, check the production `.env`. Replace `EMAIL_HOST=console` with the production SMTP host and remove all `FLUTTER_DEV_*` settings and the native-auth flag `FLUTTER_NATIVE_AUTH_ENABLED`. Production startup fails if console email or a Flutter development or native-auth flag is enabled.
+Set `MINIAPP_BASE_URL` to the public HTTPS address. Route `/numer/` and
+`/api/flutter/auth/telegram-offers/` on that origin to the web service. Disable path
+and query logging for these requests at the proxy and in monitoring. Keep Uvicorn
+access logs off in production. The public page requires no external assets.
+The NUmer host handles `numer://t/{code}` and asks for confirmation before posting.
+Both directions require the Firebase bridge. Redis must support atomic `GETDEL`.
+
+Remove Flutter development flags from production, including `FLUTTER_NATIVE_AUTH_ENABLED`.
+The Mini App no longer requires mail delivery.
 
 Only the exact value `APP_ENV=development` enables development settings. An unset, empty or unrecognized value uses production guards. `LOG_LEVEL` controls logging verbosity.
 
 With `FIREBASE_AUTH_ENABLED=true`, startup requires `FIREBASE_PROJECT_ID` and, outside development, `ACCOUNT_EVENTS_SECRET`. The production setup script checks both. Apply revisions `20261127_0001` to `20261228_0001` before enabling the bridge. Follow the [cutover checklist](IDENTITY_BRIDGE.md#cutover-checklist).
 
-Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, verification codes, reset codes, or personal data in source, CI output, or issue reports.
+Secrets must remain in the deployment environment or secret store. Do not place real keys, tokens, passwords, link codes, or personal data in source, CI output, or issue reports.
 
 ## Account events
 
@@ -115,7 +122,7 @@ The ingress proxy uses the external Compose network to reach the `events-web` se
 - The production web container health check requires `/health/ready` to return a ready result.
 - [deploy/deploy-healthcheck.sh](../deploy/deploy-healthcheck.sh) checks readiness and verifies that Alembic reports the current revision at all heads.
 
-A healthy process is not sufficient evidence that Telegram delivery, SMTP, or every product journey works. Those integrations need isolated staging checks.
+A healthy process is not sufficient evidence that Telegram delivery, NUmer deep links, or every product journey works. Those integrations need isolated staging checks.
 
 ## Migrations and rolling compatibility
 
@@ -135,7 +142,7 @@ The bot keeps the updates Telegram collected while it was down. Reminder rows ar
 
 Pending Telegram link codes live at `telegram_link:<code>` for 600 seconds. Each record has the NUmer issuer, subject, and verified email and name if available. The web service writes them and the bot reads and consumes them, so both need the same Redis database.
 
-Redis loss invalidates sessions, ephemeral staged covers and pending Telegram link codes, interrupts SSE/pub-sub, and temporarily affects rate limiting and caches. Authentication paths fail closed with `503` when their Redis protection is unavailable. Durable event and audit state remains in PostgreSQL.
+Redis loss invalidates stream tickets, ephemeral staged covers and pending Telegram links and offers, interrupts SSE/pub-sub, and temporarily affects rate limiting and caches. Authentication paths fail closed with `503` when their Redis protection is unavailable. Durable event and audit state remains in PostgreSQL.
 
 PostgreSQL unavailability makes the application unready. Services should restart through Compose after the database recovers; transaction rollback prevents partial database commits.
 

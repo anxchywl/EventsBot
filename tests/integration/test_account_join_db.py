@@ -82,7 +82,6 @@ def test_every_reference_to_a_user_is_joined():
     assert references == handled | SOCIAL_COLUMNS
 
 
-# the bot link absorbs the numer user, the login absorbs the telegram user
 @pytest.mark.anyio
 @pytest.mark.parametrize("telegram_is_absorbed", [False, True])
 async def test_everything_moves_and_the_telegram_side_wins(
@@ -267,20 +266,16 @@ async def test_a_password_moves_with_its_email(db_session, make_user):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("refusal", list(JoinRefusal)[:2])
 async def test_a_refusal_changes_nothing(
-    db_session, make_user, make_category, make_event, refusal
+    db_session, make_user, make_category, make_event
 ):
     async with db_session() as session:
         telegram = await make_user(session, telegram_id=83040, email="a@nu.edu.kz")
         numer = await make_user(session, telegram_id=-8, email="b@nu.edu.kz")
-        if refusal is JoinRefusal.TWO_PASSWORDS:
-            telegram.password_hash = numer.password_hash = "hash"
-        else:
-            session.add_all([_identity(telegram, "uid-a"), _identity(numer, "uid-b")])
+        session.add_all([_identity(telegram, "uid-a"), _identity(numer, "uid-b")])
         event = await make_event(session, numer, await make_category(session))
 
-        assert await _join(session, telegram, numer) is refusal
+        assert await _join(session, telegram, numer) is JoinRefusal.TWO_NUMER_ACCOUNTS
 
         await session.refresh(event)
         assert event.creator_user_id == numer.id

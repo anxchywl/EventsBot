@@ -48,7 +48,7 @@ def test_start_answers_in_the_language_of_the_person(monkeypatch, code, language
         return True
 
     async def user(*_):
-        return SimpleNamespace(telegram_id=1)
+        return SimpleNamespace(telegram_id=1, has_identity=True)
 
     answers = []
 
@@ -107,3 +107,38 @@ def test_profile_texts_fit_the_limits_of_telegram(language):
     assert len(t("bot.short", language)) <= 120
     for name in bot_profile.PRIVATE_COMMANDS + bot_profile.GROUP_COMMANDS:
         assert t(f"bot.command.{name}", language) != f"bot.command.{name}"
+
+
+@pytest.mark.parametrize("language", ["en", "ru", "kk"])
+@pytest.mark.parametrize("command", [start.handle_start, start.handle_link_command])
+def test_private_menu_offers_only_the_senders_telegram(monkeypatch, language, command):
+    from unittest.mock import AsyncMock
+
+    sender = SimpleNamespace(id=42, language_code=language)
+    message = SimpleNamespace(
+        from_user=sender, chat=SimpleNamespace(id=42), bot=FakeBot(), answer=AsyncMock()
+    )
+    user = SimpleNamespace(telegram_id=42, has_identity=False)
+    offer = AsyncMock(return_value=URL + "/numer/" + "a" * 22)
+    monkeypatch.setattr(
+        start, "get_settings", lambda: SimpleNamespace(miniapp_base_url=URL)
+    )
+    monkeypatch.setattr(start, "check_bot_rate_limit", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        start, "upsert_user_from_telegram", AsyncMock(return_value=user)
+    )
+    monkeypatch.setattr(start, "create_offer_url", offer)
+    monkeypatch.setattr(start, "get_redis", lambda: None)
+    asyncio.run(command(message, None, AsyncMock()))
+    offer.assert_awaited_once_with(None, sender)
+    rows = message.answer.await_args.kwargs["reply_markup"].inline_keyboard
+    catalog = "kz" if language == "kk" else language
+    assert message.answer.await_args.args[0] == t("start.link_required", catalog)
+    assert rows[0][0].text == t("start.button.link", catalog)
+    assert rows[0][0].url == offer.return_value
+    assert rows[1][0].web_app.url == URL
+    assert "link" in bot_profile.PRIVATE_COMMANDS
+    user.has_identity = True
+    asyncio.run(start.handle_link_command(message, None, AsyncMock()))
+    assert message.answer.await_args.args[0] == t("link.already_linked", catalog)
+    offer.assert_awaited_once()

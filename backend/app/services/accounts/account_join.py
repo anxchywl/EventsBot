@@ -53,8 +53,6 @@ DROPPED_COLUMNS = (EmailVerificationCode.user_id, PasswordResetCode.user_id)
 
 class JoinRefusal(StrEnum):
     TWO_NUMER_ACCOUNTS = "two_numer_accounts"
-    TWO_PASSWORDS = "two_passwords"  # nosec B105
-    ACCOUNT_CHANGED = "account_changed"
 
 
 async def advisory_lock(session: AsyncSession, key: str) -> None:
@@ -98,8 +96,6 @@ async def join_refusal(
 ) -> JoinRefusal | None:
     if await _issuers(session, one.id) & await _issuers(session, other.id):
         return JoinRefusal.TWO_NUMER_ACCOUNTS
-    if one.has_password and other.has_password:
-        return JoinRefusal.TWO_PASSWORDS
     return None
 
 
@@ -165,13 +161,12 @@ def _joined_values(survivor: User, absorbed: User) -> dict[str, object]:
             "blocked_at": absorbed.blocked_at,
             "blocked_by_admin_id": survivor.id if by_admin == absorbed.id else by_admin,
         }
-    if absorbed.has_password:
+    if absorbed.password_hash is not None and absorbed.telegram_id < 0:
         values |= {
             "email": absorbed.email,
             "password_hash": absorbed.password_hash,
-            "nickname": absorbed.nickname,
-            "is_verified": True,
-            "miniapp_logged_out_at": absorbed.miniapp_logged_out_at,
+            "nickname": survivor.nickname or absorbed.nickname,
+            "is_verified": absorbed.is_verified,
         }
     if absorbed.telegram_id > 0:
         values["telegram_id"] = absorbed.telegram_id
@@ -199,7 +194,7 @@ async def join_accounts(
     unlinked_at = survivor.numer_unlinked_at or absorbed.numer_unlinked_at
     is_linked = bool(await _issuers(session, survivor.id))
     values["numer_unlinked_at"] = None if is_linked else unlinked_at
-    if absorbed.has_password:
+    if "password_hash" in values:
         await session.execute(
             delete(EmailVerificationCode).where(
                 EmailVerificationCode.user_id == survivor.id
@@ -213,9 +208,3 @@ async def join_accounts(
     await session.refresh(survivor)
     await remind_of_going(session, survivor)
     return None
-
-
-# the account stays whole and gets its telegram back with the next login
-async def release_telegram(session: AsyncSession, user: User) -> None:
-    user.telegram_id = -user.id
-    await session.flush()

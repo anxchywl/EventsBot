@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import bcrypt
+from aiogram.types import User as TelegramUser
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,8 +11,18 @@ from app.config import get_settings
 from app.db.redis import get_redis
 from app.db.session import get_session
 from app.models.user import User
+from app.localization import t, telegram_language
+from app.services.telegram.bot_profile import unlink_button
+from app.web.errors import ApiError
 from app.services.accounts.telegram_account_links import (
     LINK_TTL_SECONDS,
+    LinkPayload,
+    LinkOutcome,
+    link_telegram,
+    linked_identity,
+    preview_link,
+    read_offer,
+    telegram_name,
     UnlinkOutcome,
     create_link_code,
     unlink_telegram,
@@ -30,7 +42,7 @@ from app.web.schemas import (
     TelegramLinkResponse,
     TelegramLinkState,
 )
-from app.web.telegram import get_bot_username
+from app.web.telegram import get_bot_username, get_web_bot
 
 router = APIRouter(prefix="/api/flutter/auth", tags=["flutter-auth"])
 
@@ -62,8 +74,13 @@ def _session_response(user: User) -> FlutterSessionResponse:
         user_id=user.id,
         role=role_of(user),
         first_name=user.first_name,
-        is_verified=user.is_verified,
+        is_verified=user.has_identity
+        if getattr(user, "firebase_claims", None) is not None
+        else user.is_verified,
         telegram_linked=user.telegram_id > 0,
+        telegram_name=telegram_name(user.username, user.first_name)
+        if user.telegram_id > 0
+        else None,
     )
 
 
@@ -74,13 +91,90 @@ async def session_profile(
     return _session_response(user)
 
 
+def _link_payload(user: User) -> LinkPayload:
+    claims = getattr(user, "firebase_claims", None)
+    if claims is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Firebase session required")
+    return LinkPayload(claims.issuer, claims.uid, verified_email(claims), claims.name)
+
+
+async def _offer(code: str, *, consume: bool) -> TelegramUser:
+    telegram = await read_offer(get_redis(), code, consume=consume)
+    if telegram is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Telegram link expired")
+    return telegram
+
+
+def _offer_state(
+    telegram: TelegramUser, outcome: LinkOutcome | None
+) -> TelegramLinkState:
+    if outcome not in (None, LinkOutcome.LINKED, LinkOutcome.ALREADY_LINKED):
+        raise ApiError(
+            status.HTTP_409_CONFLICT, outcome.value, "Cannot link this account"
+        )
+    return TelegramLinkState(
+        telegram_linked=outcome is not None,
+        telegram_name=telegram_name(telegram.username, telegram.first_name),
+    )
+
+
+@router.get("/telegram-offers/{code}")
+async def preview_telegram_offer(
+    code: str,
+    user: User = Depends(require_flutter_user),
+    session: AsyncSession = Depends(get_session),
+) -> TelegramLinkState:
+    payload = _link_payload(user)
+    telegram = await _offer(code, consume=False)
+    preview = await preview_link(session, payload=payload, telegram_id=telegram.id)
+    return _offer_state(telegram, preview.obstacle)
+
+
+async def _notify_linked(telegram: TelegramUser, identity_id: int) -> None:
+    language = telegram_language(telegram.language_code)
+    try:
+        await get_web_bot().send_message(
+            telegram.id,
+            t("link.linked", language),
+            reply_markup=unlink_button(identity_id, language),
+            request_timeout=5,
+        )
+    except Exception:
+        # delivery cannot undo a committed link
+        return
+
+
+@router.post("/telegram-offers/{code}")
+async def accept_telegram_offer(
+    code: str,
+    user: User = Depends(require_flutter_write_user),
+    session: AsyncSession = Depends(get_session),
+) -> TelegramLinkState:
+    payload = _link_payload(user)
+    telegram = await _offer(code, consume=True)
+    try:
+        outcome = await link_telegram(session, payload=payload, telegram_user=telegram)
+        state = _offer_state(telegram, outcome)
+        identity = (
+            await linked_identity(session, telegram.id)
+            if outcome is LinkOutcome.LINKED
+            else None
+        )
+        identity_id = identity.id if identity else None
+        await session.commit()
+    except (SQLAlchemyError, ApiError):
+        await session.rollback()
+        raise
+    if identity_id is not None:
+        await _notify_linked(telegram, identity_id)
+    return state
+
+
 @router.post("/telegram-link", response_model=TelegramLinkResponse)
 async def create_telegram_link(
     user: User = Depends(require_flutter_write_user),
 ) -> TelegramLinkResponse:
-    claims = getattr(user, "firebase_claims", None)
-    if claims is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Firebase session required")
+    payload = _link_payload(user)
     if user.telegram_id > 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "Telegram already linked")
     bot_username = await get_bot_username()
@@ -88,10 +182,10 @@ async def create_telegram_link(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Telegram unavailable")
     code = await create_link_code(
         get_redis(),
-        issuer=claims.issuer,
-        subject=claims.uid,
-        email=verified_email(claims),
-        name=claims.name,
+        issuer=payload.issuer,
+        subject=payload.subject,
+        email=payload.email,
+        name=payload.name,
     )
     return TelegramLinkResponse(
         url=f"https://t.me/{bot_username}?start=link_{code}",

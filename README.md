@@ -13,7 +13,7 @@ The NUmer module uses the host's Firebase identity. See the [production configur
 
 ## Current user journeys
 
-- Students authenticate from Telegram or with a verified NU email account, then browse, search, filter, favorite, register, share, set reminders, review, and manage friends.
+- Anyone can browse events. Students link Telegram to NUmer from the bot, Mini App or NUmer to save events, set reminders, review and add friends.
 - NUmer users submit events, respond to requested changes, edit their published events through a new moderation draft, and manage their requests.
 - Administrators use Flutter for moderation and the Mini App admin area for user, group, review, statistics, and audit operations.
 - Telegram group administrators add the bot, grant the required permissions, choose event categories, and receive one dashboard message, pinned when the bot has permission.
@@ -48,6 +48,7 @@ Current bot commands:
 
 ```text
 /start          open the bot menu in a private chat, or the setup panel in a group
+/link           link Telegram to NUmer in a private chat
 /unlink         disconnect the NUmer account in a private chat
 /settings       open a group's setup panel as an administrator
 /categories     choose the event categories of a group

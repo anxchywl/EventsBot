@@ -135,13 +135,23 @@ class SessionProfileTest(unittest.TestCase):
         self.assertEqual(profile.first_name, "Coordinator")
         self.assertTrue(profile.is_verified)
         self.assertFalse(profile.telegram_linked)
+        self.assertIsNone(profile.telegram_name)
         self.assertNotIn("token", profile.model_dump())
 
     def test_reports_a_linked_telegram_account(self):
         user = SimpleNamespace(
-            id=8, role="user", first_name=None, is_verified=False, telegram_id=4242
+            id=8,
+            role="user",
+            first_name="Student",
+            username="student",
+            is_verified=False,
+            telegram_id=4242,
         )
-        self.assertTrue(_run(session_profile(user=user)).telegram_linked)
+        profile = _run(session_profile(user=user))
+        self.assertTrue(profile.telegram_linked)
+        self.assertEqual(profile.telegram_name, "@student")
+        user.username = None
+        self.assertEqual(_run(session_profile(user=user)).telegram_name, "Student")
 
 
 class RequireUserTest(unittest.TestCase):

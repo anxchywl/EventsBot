@@ -16,26 +16,23 @@ Moderators decide in NUmer or in the bot. Every new or changed request is sent t
 
 The bot cannot see a NUmer token, so the web service remembers for 14 days that a user moderates (`users.moderates_until`), renews it when the user opens Events and forgets it at the first request without the role. Telegram IDs in `ADMIN_IDS` moderate too.
 
-The Flutter feature uses NUmer's Firebase account in the host. For a new identity, the bridge can attach a verified NU email to exactly one verified local account if that account has no identity from the same issuer. The Flutter role comes from the NUmer token on each request.
+NUmer is the only production sign-in. Anyone can browse events. Saving an event, managing reminders, adding friends, writing reviews and editing a profile in Telegram require a linked NUmer account. The Flutter role comes from the current NUmer token.
 
-A NUmer user can also link the Telegram account they already use with the bot. NUmer opens a one-time bot link that works for 10 minutes. The bot asks one question: it shows the name and masked email of the NUmer account, warns to continue only if the person opened the link themselves, and says how many NUmer events will be joined. After Link, both sides are one account with the same events, favorites, reminders, reviews and friends. Where both had a favorite, reminder or review for one event, the Telegram one stays. A block on either side stays and administrator roles never move. The bot refuses when either side is already linked elsewhere, or when both have their own email and password. The person can unlink with `/unlink`, with the button in the bot or in NUmer: everything stays with the Telegram account and NUmer starts empty. Linking is optional: without it a student still browses events and submits requests in NUmer.
+In a private chat, `/start` and `/link` offer **Link NUmer** above **Open events** to an unlinked person. The Mini App offers the same action in the profile and where a link is needed. The person confirms in NUmer on their phone. The Mini App refreshes its session when it returns to the foreground. Starting in NUmer instead opens a confirmation in the bot. Both links are single-use and expire after ten minutes.
+
+Linking combines events, favorites, reminders, reviews and friends. The Telegram side wins duplicate favorites, reminders and reviews. The NUmer email wins when both rows have old passwords. Blocks remain and roles never move. An account linked elsewhere must be unlinked first. The Mini App profile shows NUmer and the available email. A missing nickname is generated on linking and can be edited later.
+
+Unlink from the Mini App profile, the bot button, `/unlink` or NUmer. Data stays with Telegram and NUmer starts empty. A blocked account cannot unlink.
 
 Deleting a NUmer-only account removes its sign-in, favorites, reminders, reviews, friends, privacy settings and unpublished submissions. Previously published events, including archived events and events cancelled after approval, keep their organizer name and move to “Removed user”. For a linked Telegram or password account, deletion removes only the NUmer identity. See the [deletion rules](IDENTITY_BRIDGE.md#account-deletion).
 
 ## Roles and identity
 
-- A Telegram user exchanges fresh, correctly signed Telegram `initData` for a revocable Mini App session.
-- A university-email user registers with an NU email address, verifies that same stored address, and signs in with a password.
-- Telegram and email credentials resolve to one user record when linked through supported flows.
+- Telegram signs the Mini App launch data. The server checks this against the signed session and looks up the current identity link. Configured Telegram administrators retain access through `ADMIN_IDS`.
 - Standalone Flutter native authentication requires `APP_ENV=development` and `FLUTTER_NATIVE_AUTH_ENABLED=true`.
 - NUmer users can read Events with any valid Firebase token. Event writes, cover uploads and Telegram linking require a verified email in the current token.
 - Regular users can mutate only their own event drafts, reviews, friendships, reminders, favorites, and profile settings.
 - Administrator access is determined on the server. Client-provided role values are never authoritative.
-- Logout ends the Mini App login, and a password reset does the same for the account. Reminders and notices keep arriving in Telegram.
-- Logging in joins what the Telegram account had before with the email account. After a logout, logging in to another account or registering a new one leaves the old account whole; its reminders stop until its next login.
-- Registering with an email that already has an account gives the usual answer, and the owner gets an email that says so and how to set a password.
-
-Verification and reset codes are single-use, expire after their configured TTL, and are bound to their intended account. Resending a verification code must not redirect a code to a different address. Authentication delivery failures must be visible to the requesting client; production email must use configured SMTP rather than console delivery.
 
 ## Event lifecycle
 
@@ -136,7 +133,7 @@ Rules:
 | Reminder belongs to rejected/deleted event | Cancel it before delivery. |
 | Notification targets unavailable event | Show unavailable/not found without private event data. |
 | Registration link fails after publication | The event detail stays available. The click is recorded independently of the external site's availability. |
-| Verification/reset code replay | Reject after first successful use. |
+| Telegram link or offer replay | Reject a consumed or expired code. |
 | Opposite-direction friend requests | Resolve under one pair lock without duplicate requests or friendships. |
 | Public invite claimed by unintended user | Claim is valid for the bearer; owner can revoke unused links. Recipient-bound invites are not promised. |
 | Creation/resubmission timeout and retry | Same request ID and payload returns the existing event; a changed payload conflicts. |
@@ -151,14 +148,14 @@ Rules:
 
 | Prefix | Purpose |
 | --- | --- |
-| `/api/auth` | Telegram session exchange, university email auth, profile, logout, verification, and reset |
+| `/api/auth` | Telegram session exchange, NUmer link and unlink, profile and nickname |
 | `/api/events` | approved discovery, details, interactions, reviews, sync version, and stream tickets/SSE |
 | `/api/favorites` | current user's favorites |
 | `/api/reminders` | current user's reminders |
 | `/api/flutter/going` | takes the changes of the NUmer Going list, answers with the whole list and the reminder choice |
 | `/api/friends` | friend relationships, requests, invites, privacy, and attendance |
 | `/api/admin` | server-authorized administration, moderation support, groups, stats, and audit logs |
-| `/api/flutter/auth` | Flutter session resolution, Telegram link codes for NUmer users, and development-only standalone native auth |
+| `/api/flutter/auth` | Flutter session resolution, Telegram links and offers for NUmer users, and development-only standalone native auth |
 | `/api/flutter/events` | approved discovery (`period=upcoming` or `past`, both without it), submissions, administrator moderation, the count of opens and registrations, and the updates stream. A refusal has a `code` beside its English `detail`, the app words it |
 | `/api/telegram/add-to-group` | public add-to-group deep link, also rendered as the `/add-to-group` page |
 | `/api/flutter/analytics` | authorized event analytics |

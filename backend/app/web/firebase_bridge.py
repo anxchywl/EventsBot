@@ -85,6 +85,7 @@ async def _find_by_identity(
 
 
 def _add_identity(session: AsyncSession, user: User, claims: FirebaseClaims) -> None:
+    user.has_identity = True
     session.add(
         UserIdentity(
             user_id=user.id,
@@ -101,7 +102,11 @@ async def _attach_by_email(
     owners = (
         await session.scalars(
             select(User)
-            .where(func.lower(User.email) == email, User.is_verified.is_(True))
+            .where(
+                User.telegram_id < 0,
+                func.lower(User.email) == email,
+                User.is_verified.is_(True),
+            )
             .limit(2)
             .with_for_update()
         )

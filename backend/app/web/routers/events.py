@@ -40,7 +40,9 @@ from app.services.accounts.telegram_links import (
 from app.web.auth import (
     MiniAppUser,
     get_real_ip,
+    is_signed_in,
     optional_current_miniapp_user,
+    require_verified_user,
     require_current_miniapp_user,
     upsert_miniapp_user,
 )
@@ -208,11 +210,8 @@ async def event_sync_version(
 # issue a one-time short-lived ticket so session tokens never enter stream urls
 @router.post("/stream-ticket")
 async def create_stream_ticket(
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
-    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_verified_user),
 ) -> dict[str, str]:
-    user = await upsert_miniapp_user(session, miniapp_user)
-    await session.commit()
     ticket = secrets.token_urlsafe(32)
     await get_redis().set(f"stream-ticket:{ticket}", str(user.id), ex=60)
     return {"ticket": ticket}
@@ -408,7 +407,12 @@ async def _optional_user(
 ) -> User | None:
     if not miniapp_user:
         return None
-    return await upsert_miniapp_user(session, miniapp_user)
+    user = await upsert_miniapp_user(session, miniapp_user)
+    return (
+        user
+        if is_signed_in(user) or user.telegram_id in get_settings().admin_ids
+        else None
+    )
 
 
 # apply mini app filters to approved events

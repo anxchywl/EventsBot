@@ -306,5 +306,291 @@ class BotChoiceTest(unittest.TestCase):
         callback.answer.assert_awaited_once()
 
 
+class TelegramOfferTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import httpx
+        from app.db.session import get_session
+        from app.web.auth import MiniAppUser, require_current_miniapp_user
+        from app.web.flutter_auth import require_flutter_user
+        from app.web.main import web_app
+
+        self.redis = FakeRedis()
+        self.session = AsyncMock()
+        self.claims = SimpleNamespace(
+            issuer=ISSUER,
+            uid="uid",
+            email="private@nu.edu.kz",
+            email_verified=True,
+            name="Name",
+        )
+        self.caller = SimpleNamespace(firebase_claims=self.claims)
+        self.telegram = MiniAppUser(
+            id=101,
+            username="student",
+            first_name="A",
+            last_name="B",
+            language_code="kk",
+        )
+        self.overrides = web_app.dependency_overrides
+        self.flutter_auth = require_flutter_user
+        self.miniapp_auth = require_current_miniapp_user
+        self.enterContext(
+            patch.dict(
+                self.overrides,
+                {
+                    get_session: lambda: self.session,
+                    require_flutter_user: lambda: self.caller,
+                    require_current_miniapp_user: lambda: self.telegram,
+                },
+            )
+        )
+        self.limit = self.enterContext(
+            patch("app.web.main._rl", new_callable=AsyncMock)
+        )
+        for router in ("auth", "flutter_auth"):
+            self.enterContext(
+                patch(f"app.web.routers.{router}.get_redis", return_value=self.redis)
+            )
+        self.enterContext(
+            patch(
+                "app.services.accounts.telegram_account_links.get_settings",
+                return_value=SimpleNamespace(
+                    miniapp_base_url="https://events.example/mini?lang=en"
+                ),
+            )
+        )
+        self.preview = self.enterContext(
+            patch(
+                "app.web.routers.flutter_auth.preview_link",
+                return_value=LinkPreview(None),
+            )
+        )
+        self.link = self.enterContext(
+            patch(
+                "app.web.routers.flutter_auth.link_telegram",
+                return_value=LinkOutcome.LINKED,
+            )
+        )
+        self.enterContext(
+            patch(
+                "app.web.routers.flutter_auth.linked_identity",
+                return_value=SimpleNamespace(id=19),
+            )
+        )
+        self.bot = AsyncMock()
+        self.enterContext(
+            patch("app.web.routers.flutter_auth.get_web_bot", return_value=self.bot)
+        )
+        self.client = await self.enterAsyncContext(
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=web_app),
+                base_url="https://events.example",
+            )
+        )
+
+    async def offer(self):
+        response = await self.client.post(
+            "/api/auth/numer-link", json={"telegram_id": 999, "id": 999}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["expires_in"], 600)
+        url = response.json()["url"]
+        self.assertRegex(url, r"^https://events.example/numer/[A-Za-z0-9_-]{22}$")
+        code = url.split("/")[-1]
+        key = f"telegram_offer:{code}"
+        self.assertEqual(self.redis.expiries[key], 600)
+        self.assertEqual(
+            json.loads(self.redis.store[key]),
+            {
+                "id": 101,
+                "first_name": "A",
+                "last_name": "B",
+                "username": self.telegram.username,
+                "language_code": "kk",
+            },
+        )
+        return f"/api/flutter/auth/telegram-offers/{code}"
+
+    async def test_preview_then_confirm_once(self):
+        path = await self.offer()
+        for _ in range(2):
+            response = await self.client.get(path)
+            self.assertEqual(
+                response.json(), {"telegram_linked": False, "telegram_name": "@student"}
+            )
+        self.link.assert_not_awaited()
+        self.assertEqual(self.preview.await_args.kwargs["telegram_id"], 101)
+        self.assertEqual(self.preview.await_args.kwargs["payload"].subject, "uid")
+
+        delivered_after_commit = []
+
+        async def send(*args, **kwargs):
+            delivered_after_commit.append(self.session.commit.await_count)
+            raise RuntimeError("bot unavailable")
+
+        self.bot.send_message.side_effect = send
+        response = await self.client.post(path)
+        self.assertEqual(
+            response.json(), {"telegram_linked": True, "telegram_name": "@student"}
+        )
+        self.assertEqual(self.link.await_args.kwargs["telegram_user"].id, 101)
+        self.assertEqual(self.link.await_args.kwargs["payload"].issuer, ISSUER)
+        self.assertEqual(delivered_after_commit, [1])
+        notice = self.bot.send_message.await_args
+        self.assertEqual(notice.args, (101, t("link.linked", "kz")))
+        self.assertEqual(
+            notice.kwargs["reply_markup"].inline_keyboard[0][0].callback_data,
+            "tgunlink:ask:19",
+        )
+        for method in ("GET", "POST"):
+            response = await self.client.request(method, path)
+            self.assertEqual(response.status_code, 404)
+            self.assertIn("detail", response.json())
+            self.assertTrue(
+                any(
+                    call.args[1].endswith(f":telegram-offer-{method}")
+                    for call in self.limit.await_args_list
+                )
+            )
+        self.link.assert_awaited_once()
+
+    async def test_both_sides_require_their_own_session(self):
+        path = await self.offer()
+        self.claims.email_verified = False
+        self.assertEqual((await self.client.post(path)).status_code, 403)
+        self.caller.firebase_claims = None
+        for method in ("GET", "POST"):
+            self.assertEqual((await self.client.request(method, path)).status_code, 403)
+        del self.overrides[self.flutter_auth]
+        del self.overrides[self.miniapp_auth]
+        self.assertEqual(
+            (await self.client.post("/api/auth/numer-link")).status_code, 401
+        )
+        for method in ("GET", "POST"):
+            self.assertEqual((await self.client.request(method, path)).status_code, 401)
+        self.assertEqual(len(self.redis.store), 1)
+        self.link.assert_not_awaited()
+
+    async def test_conflict_and_already_linked(self):
+        self.telegram.username = None
+        for outcome in (
+            LinkOutcome.NUMER_TAKEN,
+            LinkOutcome.TELEGRAM_TAKEN,
+            LinkOutcome.ACCOUNT_DELETED,
+            LinkOutcome.ALREADY_LINKED,
+        ):
+            path = await self.offer()
+            self.preview.return_value = LinkPreview(outcome)
+            self.link.return_value = outcome
+            for method in ("GET", "POST"):
+                response = await self.client.request(method, path)
+                if outcome is LinkOutcome.ALREADY_LINKED:
+                    self.assertEqual(
+                        response.json(), {"telegram_linked": True, "telegram_name": "A"}
+                    )
+                else:
+                    self.assertEqual(response.status_code, 409)
+                    self.assertEqual(response.json()["code"], outcome.value)
+                    self.assertNotIn(self.claims.email, response.text)
+            self.assertFalse(self.redis.store)
+
+    async def test_commit_failure_rolls_back_without_notification(self):
+        path = await self.offer()
+        self.session.commit.side_effect = OperationalError("commit", {}, Exception())
+        with self.assertRaises(OperationalError):
+            await self.client.post(path)
+        self.session.rollback.assert_awaited_once()
+        self.bot.send_message.assert_not_awaited()
+        self.assertFalse(self.redis.store)
+
+    async def test_public_page_never_resolves_an_offer(self):
+        code = (await self.offer()).split("/")[-1]
+        page = await self.client.get(f"/numer/{code}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(f"numer://t/{code}", page.text)
+        for text in (
+            "navigator.languages",
+            "id6759787785",
+            "app.anx.numer",
+            "Settings",
+            "Настройки",
+            "Баптаулар",
+        ):
+            self.assertIn(text, page.text)
+        self.assertNotIn(self.claims.email, page.text)
+        self.assertNotIn("@student", page.text)
+        self.assertEqual(page.headers["Referrer-Policy"], "no-referrer")
+        self.assertEqual(page.headers["Cache-Control"], "no-store")
+        self.assertIn("default-src 'none'", page.headers["Content-Security-Policy"])
+        for invalid in (
+            code[:-1],
+            code + "a",
+            code[:-1] + "!",
+            code + "%0A",
+            "%3Cscript%3E",
+        ):
+            response = await self.client.get(f"/numer/{invalid}")
+            self.assertEqual(response.status_code, 404)
+        self.assertTrue(self.redis.store)
+        self.preview.assert_not_awaited()
+        self.link.assert_not_awaited()
+
+    async def test_old_miniapp_routes_are_absent(self):
+        for route in (
+            "login",
+            "register",
+            "verify",
+            "resend",
+            "profile/logout",
+            "forgot-password/request",
+            "forgot-password/verify",
+            "forgot-password/reset",
+        ):
+            self.assertEqual(
+                (await self.client.post("/api/auth/" + route)).status_code, 404
+            )
+
+    async def test_legacy_password_does_not_authorize_private_endpoints(self):
+        from app.models.user import User
+
+        guest = User(
+            telegram_id=101,
+            role="user",
+            is_verified=True,
+            password_hash="legacy",
+            has_identity=False,
+        )
+        with patch("app.web.auth.upsert_miniapp_user", return_value=guest):
+            for path in (
+                "/api/auth/profile",
+                "/api/reminders",
+                "/api/favorites",
+                "/api/friends",
+            ):
+                response = await self.client.get(path)
+                self.assertEqual(response.status_code, 403, path)
+            for path in (
+                "/api/events/token/favorite",
+                "/api/events/token/reminders",
+                "/api/events/token/reviews",
+            ):
+                response = await self.client.post(
+                    path, json={"offset_minutes": 10, "score": 4}
+                )
+                self.assertEqual(response.status_code, 403, path)
+
+    async def test_offer_paths_do_not_reach_access_log(self):
+        import logging
+
+        path = await self.offer()
+        code = path.split("/")[-1]
+        logger = logging.getLogger("uvicorn.access")
+        with self.assertLogs(logger, level="INFO") as logged:
+            for target in (path, f"/numer/{code}", "/health"):
+                logger.info("GET %s HTTP/1.1", target)
+        self.assertEqual(len(logged.output), 1)
+        self.assertNotIn(code, logged.output[0])
+
+
 if __name__ == "__main__":
     unittest.main()

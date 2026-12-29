@@ -4,6 +4,8 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import (
     BotCommand,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     BotCommandScopeAllChatAdministrators,
     BotCommandScopeAllPrivateChats,
     MenuButtonWebApp,
@@ -16,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 # telegram shows the first entry to every language that has no own one
 TELEGRAM_LANGUAGES = {None: "en", "ru": "ru", "kk": "kz"}
-PRIVATE_COMMANDS = ("start", "unlink")
+PRIVATE_COMMANDS = ("start", "link", "unlink")
 GROUP_COMMANDS = ("settings", "categories", "dashboard")
 
 
@@ -25,6 +27,17 @@ def _commands(names: tuple[str, ...], language: str) -> list[BotCommand]:
         BotCommand(command=name, description=t(f"bot.command.{name}", language))
         for name in names
     ]
+
+
+UNLINK_PREFIX = "tgunlink:"
+
+
+def unlink_button(identity_id: int, language: str) -> InlineKeyboardMarkup:
+    button = InlineKeyboardButton(
+        text=t("unlink.button", language),
+        callback_data=f"{UNLINK_PREFIX}ask:{identity_id}",
+    )
+    return InlineKeyboardMarkup(inline_keyboard=[[button]])
 
 
 def events_menu_button(miniapp_url: str, language: str) -> MenuButtonWebApp:

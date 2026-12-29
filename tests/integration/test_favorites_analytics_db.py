@@ -5,6 +5,7 @@ os.environ.setdefault("BOT_TOKEN", "123456:test-token")
 import pytest  # noqa: E402
 
 from app.models.enums import EventStatus  # noqa: E402
+from app.models.identity import UserIdentity
 from app.models.rating import Rating  # noqa: E402
 from app.services.catalog.analytics_dashboard import AnalyticsFilters, compute_summary  # noqa: E402
 from app.services.social.favorites import (  # noqa: E402
@@ -38,7 +39,7 @@ async def test_favorite_add_is_idempotent_and_removable(
 
 
 @pytest.mark.anyio
-async def test_rating_summaries_average_excludes_unverified_users(
+async def test_rating_summaries_follow_identity_instead_of_legacy_flags(
     db_session, make_user, make_category, make_event
 ):
     async with db_session() as session:
@@ -48,10 +49,15 @@ async def test_rating_summaries_average_excludes_unverified_users(
             session, creator, category, status=EventStatus.APPROVED.value
         )
 
-        verified = await make_user(session, telegram_id=2, is_verified=True)
-        unverified = await make_user(session, telegram_id=3, is_verified=False)
-        session.add(Rating(user_id=verified.id, event_id=event.id, score=4))
-        session.add(Rating(user_id=unverified.id, event_id=event.id, score=1))
+        linked = await make_user(session, telegram_id=2, is_verified=False)
+        legacy = await make_user(session, telegram_id=3, is_verified=True)
+        session.add(
+            UserIdentity(
+                user_id=linked.id, provider_issuer="issuer", provider_subject="student"
+            )
+        )
+        session.add(Rating(user_id=linked.id, event_id=event.id, score=4))
+        session.add(Rating(user_id=legacy.id, event_id=event.id, score=1))
         await session.flush()
 
         summaries = await rating_summaries(session, [event.id])

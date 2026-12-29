@@ -65,7 +65,9 @@ The folders and the way a request travels are in [docs/ARCHITECTURE.md](docs/ARC
   flags, including native Flutter authentication, unless `APP_ENV=development`.
   NUmer users can read with any valid token. Flutter writes require a verified
   email claim in the current token.
-  Telegram and university email remain separate Mini App sign-in methods.
+  NUmer is the only production sign-in. Telegram init data identifies the caller.
+  Mini App account access depends on a UserIdentity, with the ADMIN_IDS exception.
+  Never take the Telegram id for a link from request input or log link codes.
 - `backend/app/web/routers/account_events.py` accepts signed account events and
   records processed event IDs so delivery is idempotent. `account.disabled`
   is recorded only. `account.deleted` removes a NUmer-only account and its

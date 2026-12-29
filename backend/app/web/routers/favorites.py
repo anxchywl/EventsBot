@@ -16,7 +16,7 @@ from app.services.catalog.events import get_event_by_public_token
 from app.services.social.favorites import get_user_favorite_events
 from app.services.social.friends import friend_ids, public_user_summary
 from app.services.social.going import start_going, stop_going
-from app.web.auth import MiniAppUser, require_current_miniapp_user, upsert_miniapp_user
+from app.web.auth import require_verified_user
 from app.web.limiter import check_rate_limit
 from app.web.realtime import publish_miniapp_event, schedule_analytics_changed
 from app.web.routers.events import event_cache, validate_public_token
@@ -59,10 +59,9 @@ async def tell_favorite_changed(
 async def list_favorites(
     limit: int = Query(100, ge=1, le=200),
     offset: int = Query(0, ge=0, le=5000),
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
+    user: User = Depends(require_verified_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[EventListItem]:
-    user = await upsert_miniapp_user(session, miniapp_user)
     today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
     events = list(await get_user_favorite_events(session, user, limit, offset, today))
     return await event_list_items(session, events, user=user)
@@ -72,10 +71,9 @@ async def list_favorites(
 @router.post("/api/events/{public_token}/favorite", response_model=FavoriteResponse)
 async def favorite_event(
     public_token: str,
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
+    user: User = Depends(require_verified_user),
     session: AsyncSession = Depends(get_session),
 ) -> FavoriteResponse:
-    user = await upsert_miniapp_user(session, miniapp_user)
     await check_rate_limit(
         f"rate:user:{user.id}:fav",
         30,
@@ -100,10 +98,9 @@ async def favorite_event(
 @router.delete("/api/events/{public_token}/favorite", response_model=FavoriteResponse)
 async def unfavorite_event(
     public_token: str,
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
+    user: User = Depends(require_verified_user),
     session: AsyncSession = Depends(get_session),
 ) -> FavoriteResponse:
-    user = await upsert_miniapp_user(session, miniapp_user)
     await check_rate_limit(
         f"rate:user:{user.id}:fav",
         30,

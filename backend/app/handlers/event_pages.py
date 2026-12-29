@@ -119,6 +119,10 @@ async def process_event_reminder_options(
 ) -> None:
     public_token = callback.data.removeprefix("er_")
     user = await upsert_user_from_telegram(session, callback.from_user)
+    if not user.has_identity and user.telegram_id not in get_settings().admin_ids:
+        language = telegram_language(callback.from_user.language_code)
+        await callback.answer(t("start.link_required", language), show_alert=True)
+        return
     event = await get_available_event_by_public_token(session, public_token)
     if not event:
         await callback.answer(UNAVAILABLE_TEXT, show_alert=True)
@@ -151,6 +155,10 @@ async def process_event_reminder_set(
 ) -> None:
     _, time_option, public_token = callback.data.split("_", 2)
     user = await upsert_user_from_telegram(session, callback.from_user)
+    if not user.has_identity and user.telegram_id not in get_settings().admin_ids:
+        language = telegram_language(callback.from_user.language_code)
+        await callback.answer(t("start.link_required", language), show_alert=True)
+        return
     event = await get_available_event_by_public_token(session, public_token)
     if not event:
         await callback.answer(UNAVAILABLE_TEXT, show_alert=True)

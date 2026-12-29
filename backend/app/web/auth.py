@@ -12,12 +12,13 @@ from datetime import datetime, UTC
 from urllib.parse import parse_qsl
 
 from fastapi import Header, HTTPException, Request, status, Depends
-from sqlalchemy import select
+from aiogram.types import User as TelegramUser
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.session import get_session
 from app.models.user import User
+from app.services.accounts.users import upsert_user_from_telegram
 
 
 # hold verified telegram mini app identity data
@@ -30,6 +31,16 @@ class MiniAppUser:
     language_code: str | None = None
     is_bot: bool = False
     photo_url: str | None = None
+
+    def as_telegram_user(self) -> TelegramUser:
+        return TelegramUser(
+            id=self.id,
+            is_bot=self.is_bot,
+            first_name=self.first_name or "",
+            last_name=self.last_name,
+            username=self.username,
+            language_code=self.language_code,
+        )
 
 
 SESSION_ISSUER = "nu-events-miniapp"
@@ -298,34 +309,11 @@ async def optional_current_miniapp_user(
 
 # sync telegram identity into the local user record
 async def upsert_miniapp_user(session: AsyncSession, miniapp_user: MiniAppUser) -> User:
-    result = await session.execute(
-        select(User).where(User.telegram_id == miniapp_user.id),
-    )
-    user = result.scalar_one_or_none()
-    if user is None:
-        user = User(telegram_id=miniapp_user.id)
-        session.add(user)
-
-    from app.config import get_settings
-
-    settings = get_settings()
-    if miniapp_user.id in settings.admin_ids:
-        user.role = "admin"
-    elif user.role not in {"user", "admin"}:
-        user.role = "user"
-
-    user.username = miniapp_user.username
-    user.first_name = miniapp_user.first_name
-    user.last_name = miniapp_user.last_name
-    user.language_code = miniapp_user.language_code
-    user.is_bot = miniapp_user.is_bot
-    user.last_active_at = datetime.now(UTC)
-
+    user = await upsert_user_from_telegram(session, miniapp_user.as_telegram_user())
     if miniapp_user.photo_url:
         user.photo_url = miniapp_user.photo_url
         user.photo_updated_at = datetime.now(UTC)
-
-    await session.flush()
+        await session.flush()
     return user
 
 
@@ -343,22 +331,21 @@ def effective_web_role(user: User, telegram_id: int) -> str:
         normalized_telegram_id = 0
     if normalized_telegram_id in admin_ids:
         return "admin"
-    if user.role == "admin" and not user.is_logged_out:
+    if user.role == "admin" and is_signed_in(user):
         return "admin"
     return "user"
 
 
-# a logged out user looks like a guest until the next login
 def account_payload(user: User, telegram_id: int) -> dict[str, object]:
-    is_logged_out = user.is_logged_out
+    linked = is_signed_in(user)
     return {
         "id": telegram_id,
         "username": user.username,
         "first_name": user.first_name,
         "last_name": user.last_name,
-        "email": None if is_logged_out else user.email,
-        "nickname": None if is_logged_out else user.nickname,
-        "is_verified": user.is_verified and not is_logged_out,
+        "email": user.email if linked else None,
+        "nickname": user.nickname if linked else None,
+        "is_verified": linked,
         "role": effective_web_role(user, telegram_id),
         "is_blocked": user.is_blocked,
         "blocked_reason": user.blocked_reason,
@@ -366,7 +353,7 @@ def account_payload(user: User, telegram_id: int) -> dict[str, object]:
 
 
 def is_signed_in(user: User) -> bool:
-    return user.is_verified and not user.is_logged_out
+    return bool(user.has_identity)
 
 
 # sign session payloads with hmac
@@ -412,51 +399,35 @@ def _optional_str(value: object, *, max_len: int) -> str | None:
     return value[:max_len]
 
 
-# require verified user
+async def _account_user(
+    session: AsyncSession, miniapp_user: MiniAppUser, *, allow_blocked: bool
+) -> User:
+    user = await upsert_miniapp_user(session, miniapp_user)
+    if miniapp_user.id not in get_settings().admin_ids:
+        if user.is_blocked and not allow_blocked:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "Your account has been blocked."
+            )
+        if not is_signed_in(user):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "Link your NUmer account first."
+            )
+    await session.commit()
+    return user
+
+
 async def require_verified_user(
     miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
     session: AsyncSession = Depends(get_session),
 ) -> User:
-    user = await upsert_miniapp_user(session, miniapp_user)
-    from app.config import get_settings
-
-    settings = get_settings()
-    is_admin = miniapp_user.id in settings.admin_ids
-    if user.is_blocked and not is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your account has been blocked.",
-        )
-    if not is_signed_in(user) and not is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Nazarbayev University email verification required",
-        )
-    # keep verified-user activity fresh for admin views
-    user.last_active_at = datetime.now(UTC)
-    await session.commit()
-    return user
+    return await _account_user(session, miniapp_user, allow_blocked=False)
 
 
-# allow blocked users only where logout/history still need access
 async def require_verified_user_allow_blocked(
     miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
     session: AsyncSession = Depends(get_session),
 ) -> User:
-    user = await upsert_miniapp_user(session, miniapp_user)
-    from app.config import get_settings
-
-    settings = get_settings()
-    is_admin = miniapp_user.id in settings.admin_ids
-    if not is_signed_in(user) and not is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Nazarbayev University email verification required",
-        )
-    # keep verified-user activity fresh for admin views
-    user.last_active_at = datetime.now(UTC)
-    await session.commit()
-    return user
+    return await _account_user(session, miniapp_user, allow_blocked=True)
 
 
 # guard admin endpoints

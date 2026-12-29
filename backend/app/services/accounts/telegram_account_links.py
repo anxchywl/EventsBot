@@ -7,17 +7,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
+from urllib.parse import urljoin
 
 from aiogram.types import User as TelegramUser
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models.account_event import ProcessedAccountEvent
 from app.models.event import Event
 from app.models.identity import UserIdentity
 from app.models.user import User
 from app.services.accounts.account_join import (
-    JoinRefusal,
     join_accounts,
     join_refusal,
     lock_identity,
@@ -25,10 +26,14 @@ from app.services.accounts.account_join import (
     lock_users,
 )
 from app.services.catalog.events import DELETED_EVENT_MARKER
+from app.services.accounts.security import get_unique_nickname
+from app.services.accounts.telegram_links import is_public_https_url
 from app.services.accounts.users import upsert_user_from_telegram
 
 LINK_TTL_SECONDS = 600
 LINK_KEY_PREFIX = "telegram_link:"
+OFFER_KEY_PREFIX = "telegram_offer:"
+CODE_PATTERN = re.compile(r"[A-Za-z0-9_-]{22}")
 NAME_MAX_LENGTH = 64
 
 
@@ -45,7 +50,6 @@ class LinkOutcome(StrEnum):
     ALREADY_LINKED = "already_linked"
     TELEGRAM_TAKEN = "telegram_taken"
     NUMER_TAKEN = "numer_taken"
-    TWO_PASSWORDS = "two_passwords"  # nosec B105
     ACCOUNT_DELETED = "account_deleted"
 
 
@@ -112,11 +116,50 @@ async def create_link_code(
             "name": plain_name(name),
         }
     )
+    return await _store_code(redis, LINK_KEY_PREFIX, value)
+
+
+async def _store_code(redis: Any, prefix: str, value: str) -> str:
     for _ in range(2):
         code = secrets.token_urlsafe(16)
-        if await redis.set(_link_key(code), value, ex=LINK_TTL_SECONDS, nx=True):
+        if await redis.set(f"{prefix}{code}", value, ex=LINK_TTL_SECONDS, nx=True):
             return code
     raise RuntimeError("could not allocate a telegram link code")
+
+
+def telegram_name(username: str | None, first_name: str | None) -> str | None:
+    return f"@{username}" if username else first_name
+
+
+async def create_offer_url(redis: Any, user: TelegramUser) -> str | None:
+    base = get_settings().miniapp_base_url
+    if not base or not is_public_https_url(base) or user.id <= 0 or user.is_bot:
+        return None
+    value = json.dumps(
+        {
+            "id": user.id,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "username": user.username,
+            "language_code": user.language_code,
+        }
+    )
+    code = await _store_code(redis, OFFER_KEY_PREFIX, value)
+    return urljoin(base, f"/numer/{code}")
+
+
+async def read_offer(redis: Any, code: str, *, consume: bool) -> TelegramUser | None:
+    if not CODE_PATTERN.fullmatch(code):
+        return None
+    key = f"{OFFER_KEY_PREFIX}{code}"
+    raw = await redis.getdel(key) if consume else await redis.get(key)
+    if raw is None:
+        return None
+    try:
+        user = TelegramUser(is_bot=False, **json.loads(raw))
+    except (ValueError, TypeError):
+        return None
+    return user if user.id > 0 else None
 
 
 async def peek_link(redis: Any, code: str) -> LinkPayload | None:
@@ -193,15 +236,9 @@ async def _obstacle(
         return LinkOutcome.TELEGRAM_TAKEN
     if holder is None:
         return None
-    return _outcome_of(await join_refusal(session, user, holder))
-
-
-def _outcome_of(refusal: JoinRefusal | None) -> LinkOutcome | None:
-    if refusal is None:
-        return None
-    if refusal is JoinRefusal.TWO_NUMER_ACCOUNTS:
+    if await join_refusal(session, user, holder):
         return LinkOutcome.TELEGRAM_TAKEN
-    return LinkOutcome.TWO_PASSWORDS
+    return None
 
 
 async def _count_events(session: AsyncSession, user_id: int) -> int:
@@ -242,24 +279,51 @@ async def link_telegram(
     known = await _user_of_telegram(session, telegram_user.id)
     holder_id = identity.user_id if identity else None
     users = await lock_users(session, (holder_id, known.id if known else None))
-    user = await upsert_user_from_telegram(session, telegram_user)
     holder = users[holder_id] if holder_id is not None else None
-    obstacle = await _obstacle(session, payload, user, holder)
+    obstacle = await _obstacle(session, payload, known, holder)
     if obstacle is not None:
         return obstacle
+    user = await upsert_user_from_telegram(session, telegram_user)
+    email = holder.email if holder and holder.email else payload.email
     if holder is not None:
         refusal = await join_accounts(session, survivor=user, absorbed=holder)
-        return _outcome_of(refusal) or LinkOutcome.LINKED
-    session.add(
-        UserIdentity(
-            user_id=user.id,
-            provider_issuer=payload.issuer,
-            provider_subject=payload.subject,
+        if refusal is not None:
+            return LinkOutcome.TELEGRAM_TAKEN
+    else:
+        session.add(
+            UserIdentity(
+                user_id=user.id,
+                provider_issuer=payload.issuer,
+                provider_subject=payload.subject,
+            )
         )
-    )
-    user.numer_unlinked_at = None
+        user.numer_unlinked_at = None
+    user.has_identity = True
+    await _linked_profile(session, user, email)
     await session.flush()
     return LinkOutcome.LINKED
+
+
+async def _linked_profile(session: AsyncSession, user: User, email: str | None) -> None:
+    if email and email != user.email:
+        taken = await session.scalar(
+            select(User.id)
+            .where(func.lower(User.email) == email.lower(), User.id != user.id)
+            .limit(1)
+        )
+        if taken is not None:
+            email = None
+    if user.email != email:
+        # a legacy password must never authenticate a different address
+        user.password_hash = None
+        user.email = email
+    if not user.nickname:
+        base = (
+            email.partition("@")[0]
+            if email
+            else user.username or user.first_name or "user"
+        )
+        user.nickname = await get_unique_nickname(session, base)
 
 
 async def linked_identity(
@@ -289,6 +353,7 @@ async def unlink_telegram(
     if user.is_blocked:
         return UnlinkOutcome.BLOCKED
     await session.delete(identity)
+    user.has_identity = False
     user.numer_unlinked_at = datetime.now(UTC)
     # the role came with the numer token
     user.moderates_until = None

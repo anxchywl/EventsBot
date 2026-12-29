@@ -38,14 +38,3 @@ Raise the `?v=` value of the changed scripts, phones keep the old ones otherwise
 
 - A person who chose reminders from NUmer and sets a reminder in the Mini App gets both. Either hide the
   Mini App reminder for them or say so there.
-
-## Other words the Mini App still needs
-
-These come from the safer account linking, not from the renaming.
-
-| File | Change | Why |
-|------|--------|-----|
-| `js/i18n.js`, `errors` | translate the three messages of `_REFUSED_LOGIN` in `backend/app/web/routers/auth.py` | they show in English to everybody |
-| `js/i18n.js` and the page with the email code | "Already have an account? Log in or reset the password" beside the code field | a person whose email is taken gets no code, only an email that says so |
-| `js/i18n.js` and the logout | say that reminders keep coming after logging out | this is new |
-| the profile view | show whether NUmer is linked and name `/unlink` | nothing shows it now; the session answer needs a new field |

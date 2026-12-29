@@ -137,7 +137,8 @@ async def test_link_attaches_a_numer_user_without_events_row(db_session, redis):
         )
         assert text == t("link.linked", "en")
         assert await _identity_owner(session, "uid-fresh") == telegram_user.id
-        assert telegram_user.email is None
+        assert telegram_user.email == "fresh@nu.edu.kz"
+        assert telegram_user.nickname == "fresh"
         assert telegram_user.role == "user"
         assert (await _provision(session, "uid-fresh")).id == telegram_user.id
 
@@ -148,6 +149,7 @@ async def test_link_moves_identity_of_an_empty_provisioned_user(
 ):
     async with db_session() as session:
         telegram_user = await make_user(session, telegram_id=81002)
+        telegram_user_id = telegram_user.id
         provisioned = await _provision(session, "uid-move")
         provisioned_id = provisioned.id
         link = await create_telegram_link(user=provisioned)
@@ -160,7 +162,7 @@ async def test_link_moves_identity_of_an_empty_provisioned_user(
         assert await _identity_owner(session, "uid-move") == telegram_user.id
         session.expire_all()
         assert await session.get(User, provisioned_id) is None
-        assert (await _provision(session, "uid-move")).id == telegram_user.id
+        assert (await _provision(session, "uid-move")).id == telegram_user_id
 
 
 @pytest.mark.anyio

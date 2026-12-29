@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.redis import get_redis
 from app.localization import t, telegram_language
 from app.models.identity import UserIdentity
+from app.services.telegram.bot_profile import UNLINK_PREFIX, unlink_button
 from app.services.accounts.telegram_account_links import (
     LinkOutcome,
     LinkPayload,
@@ -36,7 +37,6 @@ router = Router(name="telegram_link")
 
 LINK_PREFIX = "link_"
 CALLBACK_PREFIX = "tglink:"
-UNLINK_PREFIX = "tgunlink:"
 
 Reply = tuple[str, InlineKeyboardMarkup | None]
 
@@ -123,9 +123,7 @@ async def _confirm_link(
     )
     if identity is None:
         return text, None
-    return text, _keyboard(
-        (t("unlink.button", language), f"{UNLINK_PREFIX}ask:{identity.id}")
-    )
+    return text, unlink_button(identity.id, language)
 
 
 async def _show(callback: CallbackQuery, reply: Reply) -> None:

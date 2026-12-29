@@ -123,6 +123,7 @@ def test_flutter_mutations_check_current_token_email_and_leave_reads_open():
         telegram_id=-7,
         first_name=None,
         is_verified=True,
+        has_identity=True,
         firebase_claims=SimpleNamespace(
             email_verified=False, email="student@example.edu"
         ),

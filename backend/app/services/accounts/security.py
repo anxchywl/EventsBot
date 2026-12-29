@@ -1,60 +1,43 @@
-import hashlib
-import hmac
 import re
 import secrets
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-# hash passwords before storage
-def hash_password(password: str) -> str:
-    """Hashes a password securely using PBKDF2-HMAC-SHA256."""
-    salt = secrets.token_bytes(16)
-    iterations = 600000  # owasp recommendation for pbkdf2-hmac-sha256
-    hash_bytes = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
-    # format: iterations$salt_hex$hash_hex
-    return f"{iterations}${salt.hex()}${hash_bytes.hex()}"
+from app.models.user import User
+from app.services.accounts.account_join import advisory_lock
 
 
-# compare stored password hashes without exposing timing details
-def verify_password(password: str, hashed: str) -> bool:
-    """Verifies a password against a PBKDF2-HMAC-SHA256 hash."""
-    if not hashed or "$" not in hashed:
-        return False
-    try:
-        parts = hashed.split("$")
-        if len(parts) != 3:
-            return False
-        iterations = int(parts[0])
-        salt = bytes.fromhex(parts[1])
-        expected_hash = bytes.fromhex(parts[2])
-        actual_hash = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
-        return hmac.compare_digest(actual_hash, expected_hash)
-    except Exception:
-        return False
+async def lock_nickname(session: AsyncSession, nickname: str) -> None:
+    # generated suffixes and manual edits can compete for the same name
+    await advisory_lock(session, f"nickname:{nickname[:3]}")
 
 
-# enforce password rules shared by auth flows
-def validate_password_format(password: str) -> str | None:
-    """
-    Validates password requirements.
-    Returns an error message if invalid, or None if valid.
-    """
-    if not password:
-        return "Password cannot be empty"
-    if password.strip() != password:
-        return "Password cannot contain leading or trailing spaces"
-    if len(password) < 8:
-        return "Password must be at least 8 characters long, silly"
-    if len(password) > 128:
-        return "Password must be at most 128 characters long"
-    return None
+async def get_unique_nickname(session: AsyncSession, base: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9_.]", "", base)[:20]
+    if len(clean) < 3:
+        clean = "user"
+
+    prefix = clean[:18]
+    await lock_nickname(session, clean)
+    taken = set(
+        await session.scalars(
+            select(User.nickname).where(
+                User.nickname.startswith(prefix, autoescape=True)
+            )
+        )
+    )
+
+    if clean not in taken:
+        return clean
+    for counter in range(1, 101):
+        candidate = f"{prefix}{counter}"
+        if candidate not in taken:
+            return candidate
+    return f"{clean[:12]}{secrets.token_hex(4)}"
 
 
-# enforce public nickname rules
 def validate_nickname_format(nickname: str) -> str | None:
-    """
-    Validates nickname requirements.
-    Returns an error message if invalid, or None if valid.
-    """
     if not nickname:
         return "Nickname cannot be empty"
     if nickname.strip() != nickname:
@@ -64,7 +47,6 @@ def validate_nickname_format(nickname: str) -> str | None:
     if len(nickname) > 24:
         return "Nickname must be at most 24 characters long"
 
-    # block dangerous tags/html/script chars
     if re.search(r"[<>&\"'/`]", nickname):
         return "Nickname contains invalid characters"
     return None

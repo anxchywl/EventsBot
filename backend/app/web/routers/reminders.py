@@ -13,7 +13,8 @@ from app.services.reminders import (
     get_user_scheduled_reminders,
     schedule_reminder_offset,
 )
-from app.web.auth import MiniAppUser, require_current_miniapp_user, upsert_miniapp_user
+from app.models.user import User
+from app.web.auth import require_verified_user
 from app.web.limiter import check_rate_limit
 from app.web.routers.events import event_cache, validate_public_token
 from app.web.schemas import ActionResponse, ReminderGroup, ReminderItem, ReminderRequest
@@ -28,10 +29,9 @@ router = APIRouter(tags=["miniapp-reminders"])
 async def list_reminders(
     limit: int = Query(100, ge=1, le=200),
     offset: int = Query(0, ge=0, le=5000),
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
+    user: User = Depends(require_verified_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[ReminderGroup]:
-    user = await upsert_miniapp_user(session, miniapp_user)
     reminders = await get_user_scheduled_reminders(session, user, limit, offset)
     groups: dict[str, list[ReminderItem]] = defaultdict(list)
     for reminder in reminders:
@@ -48,10 +48,9 @@ async def list_reminders(
 async def create_reminder(
     public_token: str,
     payload: ReminderRequest,
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
+    user: User = Depends(require_verified_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse:
-    user = await upsert_miniapp_user(session, miniapp_user)
     await check_rate_limit(
         f"rate:user:{user.id}:reminder",
         20,
@@ -77,10 +76,9 @@ async def create_reminder(
 @router.delete("/api/reminders/{reminder_id}", response_model=ActionResponse)
 async def delete_reminder(
     reminder_id: int,
-    miniapp_user: MiniAppUser = Depends(require_current_miniapp_user),
+    user: User = Depends(require_verified_user),
     session: AsyncSession = Depends(get_session),
 ) -> ActionResponse:
-    user = await upsert_miniapp_user(session, miniapp_user)
     await check_rate_limit(
         f"rate:user:{user.id}:reminder_delete",
         50,

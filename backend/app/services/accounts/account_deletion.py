@@ -110,6 +110,7 @@ async def _delete_account(
         )
         if user is None or user.telegram_id <= 0:
             return None
+        user.has_identity = False
         user.moderates_until = None
         return FormerLink(user.telegram_id, user.language_code)
     removed_id = await _removed_user_id(session)

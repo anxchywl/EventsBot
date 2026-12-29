@@ -6,54 +6,12 @@ from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 
 from app.services.accounts.security import (
-    hash_password,
-    verify_password,
-    validate_password_format,
     validate_nickname_format,
 )
 from app.web.schemas import ReviewSubmitRequest
 
 
 class AuthRatingsServiceTest(unittest.TestCase):
-    def test_password_hashing_and_verification(self):
-        password = "secureNUpassword123!"
-        hashed = hash_password(password)
-
-        self.assertIn("$", hashed)
-        self.assertEqual(len(hashed.split("$")), 3)
-
-        self.assertTrue(verify_password(password, hashed))
-
-        self.assertFalse(verify_password("wrongPassword", hashed))
-        self.assertFalse(verify_password(password, "randomString"))
-
-    def test_password_format_validation(self):
-        self.assertIsNone(validate_password_format("12345678"))
-        self.assertIsNone(
-            validate_password_format("veryLongAndSecurePasswordWithSpecialSymbols!")
-        )
-
-        self.assertEqual(validate_password_format(""), "Password cannot be empty")
-
-        self.assertEqual(
-            validate_password_format(" spacedPassword"),
-            "Password cannot contain leading or trailing spaces",
-        )
-        self.assertEqual(
-            validate_password_format("spacedPassword "),
-            "Password cannot contain leading or trailing spaces",
-        )
-
-        self.assertEqual(
-            validate_password_format("1237"),
-            "Password must be at least 8 characters long, silly",
-        )
-
-        self.assertEqual(
-            validate_password_format("a" * 129),
-            "Password must be at most 128 characters long",
-        )
-
     def test_nickname_format_validation(self):
         self.assertIsNone(validate_nickname_format("john_doe"))
         self.assertIsNone(validate_nickname_format("jane.doe"))

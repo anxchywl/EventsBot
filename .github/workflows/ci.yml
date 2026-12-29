@@ -285,7 +285,6 @@ jobs:
           SESSION_SECRET=test-session-secret
           POSTGRES_PASSWORD=test-postgres-password
           REDIS_PASSWORD=test-redis-password
-          EMAIL_HOST=smtp.example.com
           MINIAPP_BASE_URL=https://events.example.com
           ADMIN_IDS=[1]
           MODERATOR_CHAT_ID=1

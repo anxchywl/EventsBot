@@ -148,17 +148,6 @@ class Settings(BaseSettings):
         alias="TELEGRAM_DELIVERY_MAX_RETRIES",
     )
 
-    # email settings
-    email_host: str | None = Field(default=None, alias="EMAIL_HOST")
-    email_port: int = Field(default=587, alias="EMAIL_PORT")
-    email_username: str | None = Field(default=None, alias="EMAIL_USERNAME")
-    email_password: SecretStr | None = Field(default=None, alias="EMAIL_PASSWORD")
-    email_from: str | None = Field(default=None, alias="EMAIL_FROM")
-    email_code_ttl_minutes: int = Field(default=10, alias="EMAIL_CODE_TTL_MINUTES")
-    email_resend_cooldown_seconds: int = Field(
-        default=60, alias="EMAIL_RESEND_COOLDOWN_SECONDS"
-    )
-
     media_max_upload_bytes: int = Field(
         default=5_000_000, alias="MEDIA_MAX_UPLOAD_BYTES"
     )
@@ -194,8 +183,6 @@ class Settings(BaseSettings):
             or self.flutter_native_auth_enabled
         ):
             raise ValueError("Flutter development access requires APP_ENV=development.")
-        if self.email_host == "console":
-            raise ValueError("EMAIL_HOST=console requires APP_ENV=development.")
         return self
 
     model_config = SettingsConfigDict(

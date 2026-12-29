@@ -7,16 +7,18 @@ from sqlalchemy import (
     Boolean,
     Identity,
     Index,
+    select,
     String,
     UniqueConstraint,
     text,
     DateTime,
     ForeignKey,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from datetime import datetime
 
 from app.db.base import Base, TimestampMixin
+from app.models.identity import UserIdentity
 
 if TYPE_CHECKING:
     from app.models.analytics import EventAnalytics
@@ -43,8 +45,6 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("telegram_id", name="uq_users_telegram_id"),
         Index("ix_users_telegram_id", "telegram_id"),
-        # NULLs are distinct in SQL, so many pre-bridge users coexist; once set,
-        # a superapp subject maps to exactly one local account.
         Index("uq_users_superapp_user_id", "superapp_user_id", unique=True),
         Index(
             "uq_users_verified_email",
@@ -62,8 +62,14 @@ class User(TimestampMixin, Base):
         ),
     )
 
-    # core telegram identity fields
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    has_identity: Mapped[bool] = column_property(
+        select(UserIdentity.id)
+        .where(UserIdentity.user_id == id)
+        .correlate_except(UserIdentity)
+        .exists(),
+        expire_on_flush=False,
+    )
     telegram_id: Mapped[int] = mapped_column(BigInteger)
     username: Mapped[str | None] = mapped_column(String(255))
     first_name: Mapped[str | None] = mapped_column(String(255))
@@ -75,12 +81,8 @@ class User(TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
-    # authentication & nu profile fields
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    # stable subject id asserted by the university superapp (nullable until the
-    # superapp bridge is enabled). Maps a superapp identity to one local User so
-    # the same person's events/moderation stay unified across all surfaces.
     superapp_user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_verified: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
@@ -89,12 +91,10 @@ class User(TimestampMixin, Base):
     miniapp_logged_out_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    # without it the next numer request would link the account again by email
     numer_unlinked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 
-    # admin and moderation fields
     role: Mapped[str] = mapped_column(
         String(32), default="user", server_default="'user'"
     )
@@ -108,9 +108,7 @@ class User(TimestampMixin, Base):
     blocked_by_admin_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    # where reminders of events the person goes to come from, numer when unset
     reminders_from: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    # the bot takes decisions from this user until then, see app/services/catalog/review.py
     moderates_until: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -118,7 +116,6 @@ class User(TimestampMixin, Base):
         DateTime(timezone=True), nullable=True
     )
 
-    # links users to owned and created records
     owned_clubs: Mapped[list[Club]] = relationship(back_populates="owner")
     created_events: Mapped[list[Event]] = relationship(
         back_populates="creator",
@@ -162,10 +159,5 @@ class User(TimestampMixin, Base):
     )
 
     @property
-    def is_logged_out(self) -> bool:
-        return self.miniapp_logged_out_at is not None
-
-    @property
     def has_password(self) -> bool:
-        # a password set before the email is confirmed is not a way in yet
         return self.is_verified and self.password_hash is not None

@@ -113,20 +113,5 @@ def test_debug_logging_cannot_disable_production_account_event_guard(
         )
 
 
-def test_console_mail_requires_development():
-    password = "smtp-test-password"
-    with pytest.raises(ValueError, match="EMAIL_HOST") as exc:
-        _settings(
-            APP_ENV="production",
-            EMAIL_HOST="console",
-            LOG_LEVEL="DEBUG",
-            EMAIL_PASSWORD=password,
-        )
-    assert password not in str(exc.value)
-    assert (
-        _settings(APP_ENV="development", EMAIL_HOST="console").email_host == "console"
-    )
-
-
 if __name__ == "__main__":
     unittest.main()

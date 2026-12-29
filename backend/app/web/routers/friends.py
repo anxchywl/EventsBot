@@ -107,7 +107,7 @@ async def list_friends(
         return FriendsListResponse(total=0, friends=[])
     result = await session.execute(
         select(User)
-        .where(User.id.in_(ids), User.is_verified.is_(True))
+        .where(User.id.in_(ids))
         .order_by(func.lower(User.nickname), func.lower(User.email))
         .offset(offset)
         .limit(limit)
@@ -164,7 +164,7 @@ async def list_friend_requests(
             else request_row.recipient_id
         )
         other = users_by_id.get(other_id)
-        if other is None or not other.is_verified:
+        if other is None or not other.has_identity:
             continue
         item = FriendRequestItem(
             id=request_row.id,
@@ -200,7 +200,7 @@ async def send_friend_request(
         recipient = await session.get(User, invite.owner_id)
     elif payload.user_id:
         recipient = await session.get(User, payload.user_id)
-    if recipient is None or not recipient.is_verified:
+    if recipient is None or not recipient.has_identity:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found.")
 
     friend_request = await create_friend_request(
@@ -238,14 +238,14 @@ async def accept_request(
         or request_row.status != "pending"
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Friend request not found.")
-    await accept_friend_request(session, request_row, recipient=user)
     requester_id = request_row.requester_id
     requester = await session.get(User, requester_id)
+    if requester is None or not requester.has_identity:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Friend request not found.")
+    await accept_friend_request(session, request_row, recipient=user)
     await session.commit()
     accepter_name = display_name(user)
-    requester_name = (
-        display_name(requester) if requester is not None else "this NU student"
-    )
+    requester_name = display_name(requester)
     _notify_user(requester, f"You and {accepter_name} are now friends.")
     _notify_user(user, f"You and {requester_name} are now friends.")
     await publish_miniapp_event(
@@ -382,7 +382,7 @@ async def search_users(
         .outerjoin(PrivacySettings, PrivacySettings.user_id == User.id)
         .where(
             User.id != user.id,
-            User.is_verified.is_(True),
+            User.has_identity,
             or_(
                 PrivacySettings.id.is_(None),
                 PrivacySettings.allow_friend_requests.is_(True),
@@ -478,7 +478,7 @@ async def lookup_invite(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite expired or revoked.")
 
     owner = await session.get(User, invite.owner_id)
-    if owner is None or not owner.is_verified:
+    if owner is None or not owner.has_identity:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invite expired or revoked.")
 
     if miniapp_user is None:
@@ -488,7 +488,10 @@ async def lookup_invite(
 
     current_user = await upsert_miniapp_user(session, miniapp_user)
 
-    if not is_signed_in(current_user):
+    if (
+        not is_signed_in(current_user)
+        and effective_web_role(current_user, miniapp_user.id) != "admin"
+    ):
         inviter = await public_user_summary(session, owner, current_user=None)
         await session.commit()
         return FriendInviteLookupResponse(

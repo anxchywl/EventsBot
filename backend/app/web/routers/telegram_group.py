@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 
 from app.localization import t, telegram_language
+from app.services.accounts.telegram_account_links import CODE_PATTERN
 from app.services.accounts.telegram_links import build_add_to_group_link
 from app.web.auth import get_real_ip
 from app.web.limiter import check_rate_limit
@@ -104,3 +105,15 @@ async def add_to_group_page(request: Request, lang: str | None = None) -> HTMLRe
         render_add_to_group_page(language, await _add_to_group_link()),
         headers={"Cache-Control": "no-cache"},
     )
+
+
+@lru_cache(maxsize=1)
+def _numer_template() -> Template:
+    return Template(_TEMPLATE_PATH.with_name("numer.html").read_text(encoding="utf-8"))
+
+
+@router.get("/numer/{code}", response_class=HTMLResponse)
+async def numer_page(code: str) -> HTMLResponse:
+    if not CODE_PATTERN.fullmatch(code):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Invalid link")
+    return HTMLResponse(_numer_template().substitute(code=code))

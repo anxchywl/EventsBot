@@ -11,7 +11,6 @@ from sqlalchemy.pool import NullPool
 from app.models.identity import UserIdentity
 from app.models.user import User
 from app.services.accounts.account_join import join_accounts, lock_users
-from app.services.accounts.miniapp_accounts import sign_in
 from app.services.accounts.telegram_account_links import (
     LinkOutcome,
     LinkPayload,
@@ -59,11 +58,6 @@ async def _link(engine, uid, telegram_id):
         )
 
 
-async def _sign_in(engine, account_id, telegram_id):
-    async with AsyncSession(engine) as session, session.begin():
-        return await sign_in(session, account_id=account_id, telegram_id=telegram_id)
-
-
 async def _at_once(*work):
     return await asyncio.wait_for(asyncio.gather(*work), timeout=20)
 
@@ -109,29 +103,6 @@ async def test_the_same_link_pressed_twice(engine):
     assert outcomes.count(LinkOutcome.LINKED) == 1
     assert outcomes.count(LinkOutcome.ALREADY_LINKED) == 3
     assert list(await _users(engine)) == [FIRST]
-
-
-async def test_a_login_and_a_link_at_once(engine):
-    for telegram_id in range(86000010, 86000015):
-        uid = uuid4().hex
-        await _add(engine, uid=uid)
-        await _add(engine, telegram_id)
-        account_id = await _add(
-            engine, email=f"{uid}@nu.edu.kz", is_verified=True, password_hash="hash"
-        )
-
-        outcome, refusal = await _at_once(
-            _link(engine, uid, telegram_id), _sign_in(engine, account_id, telegram_id)
-        )
-
-        assert (outcome, refusal) == (LinkOutcome.LINKED, None)
-        users = await _users(engine)
-        assert users[telegram_id] == account_id
-        async with AsyncSession(engine) as session:
-            owner = await session.scalar(
-                select(UserIdentity.user_id).where(UserIdentity.provider_subject == uid)
-            )
-        assert owner == account_id
 
 
 # both ask for the same rows in opposite order

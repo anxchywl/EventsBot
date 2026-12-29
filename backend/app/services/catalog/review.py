@@ -48,7 +48,7 @@ def remember_moderator(user: User, is_moderator: bool) -> bool:
 
 def moderates() -> ColumnElement[bool]:
     return or_(
-        and_(User.role == "admin", User.miniapp_logged_out_at.is_(None)),
+        and_(User.role == "admin", User.has_identity),
         User.moderates_until > datetime.now(UTC),
         User.telegram_id.in_(get_settings().admin_ids),
     )

@@ -2,7 +2,7 @@ import logging
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import CommandObject, CommandStart, StateFilter
+from aiogram.filters import Command, CommandObject, CommandStart, StateFilter
 from aiogram.filters import Filter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
@@ -14,6 +14,8 @@ from aiogram.types import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.db.redis import get_redis
+from app.services.accounts.telegram_account_links import create_offer_url
 from app.handlers.message_cleanup import delete_messages_fast
 from app.localization import t, telegram_language
 from app.services.rate_limit import check_bot_rate_limit
@@ -78,16 +80,29 @@ async def handle_start(
     await send_main_menu(message, session, state)
 
 
-# tracks the last welcome message id for each user so it can be cleanly replaced
-# bounded to avoid unbounded memory growth under long-running deployments
+@router.message(Command("link"), F.chat.type == "private")
+async def handle_link_command(
+    message: Message, session: AsyncSession, state: FSMContext
+) -> None:
+    await state.clear()
+    await send_main_menu(message, session, state, link_command=True)
+
+
 last_welcome_messages: dict[int, int] = {}
 _MAX_WELCOME_CACHE = 5000
 
 
 def start_keyboard(
-    miniapp_url: str | None, bot_username: str | None, language: str
+    miniapp_url: str | None,
+    bot_username: str | None,
+    language: str,
+    offer_url: str | None = None,
 ) -> InlineKeyboardMarkup | None:
     rows = []
+    if offer_url:
+        rows.append(
+            [InlineKeyboardButton(text=t("start.button.link", language), url=offer_url)]
+        )
     if miniapp_url:
         rows.append(
             [
@@ -110,13 +125,25 @@ def start_keyboard(
 
 
 async def send_main_menu(
-    message: Message, session: AsyncSession, state: FSMContext | None = None
+    message: Message,
+    session: AsyncSession,
+    state: FSMContext | None = None,
+    *,
+    link_command: bool = False,
 ) -> None:
     if not await check_bot_rate_limit(message.from_user.id, "start", 20, 60):
         return
     user = await upsert_user_from_telegram(session, message.from_user)
     language = telegram_language(message.from_user.language_code)
+    if link_command and user.has_identity:
+        await message.answer(t("link.already_linked", language))
+        return
     miniapp_url = get_settings().miniapp_base_url
+    offer_url = (
+        None
+        if user.has_identity
+        else await create_offer_url(get_redis(), message.from_user)
+    )
 
     # an event page points the menu button of this chat at that event
     if miniapp_url:
@@ -130,8 +157,8 @@ async def send_main_menu(
 
     me = await message.bot.me()
     msg = await message.answer(
-        t("start.welcome", language),
-        reply_markup=start_keyboard(miniapp_url, me.username, language),
+        t("start.welcome" if user.has_identity else "start.link_required", language),
+        reply_markup=start_keyboard(miniapp_url, me.username, language, offer_url),
     )
     if len(last_welcome_messages) >= _MAX_WELCOME_CACHE:
         try:

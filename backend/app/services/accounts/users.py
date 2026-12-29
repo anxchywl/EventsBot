@@ -17,7 +17,7 @@ async def upsert_user_from_telegram(
     user = result.scalar_one_or_none()
 
     if user is None:
-        user = User(telegram_id=telegram_user.id)
+        user = User(telegram_id=telegram_user.id, has_identity=False)
         session.add(user)
 
     from app.config import get_settings

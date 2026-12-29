@@ -51,6 +51,15 @@ from app.web.schemas import AuthRequest, AuthResponse
 
 logger = logging.getLogger(__name__)
 
+
+def _safe_access_log(record: logging.LogRecord) -> bool:
+    return not any(
+        path in record.getMessage() for path in ("/numer/", "/telegram-offers/")
+    )
+
+
+logging.getLogger("uvicorn.access").addFilter(_safe_access_log)
+
 STATIC_DIR = Path(__file__).resolve().parents[3] / "frontend" / "static"
 
 
@@ -153,42 +162,10 @@ async def rate_limit(request: Request, call_next):
                 60,
                 "Too many session requests. Try again later.",
             )
-        elif path == "/api/auth/register":
-            await _rl(
-                r,
-                f"rate:ip:{key}:register",
-                5,
-                900,
-                "Too many registration attempts. Please try again in 15 minutes.",
-            )
-        elif path == "/api/auth/login":
-            await _rl(
-                r,
-                f"rate:ip:{key}:login",
-                5,
-                900,
-                "Too many login attempts. Please try again in 15 minutes.",
-            )
-        elif path == "/api/auth/resend":
-            await _rl(
-                r,
-                f"rate:ip:{key}:resend",
-                3,
-                300,
-                "Too many code resend requests. Please try again in 5 minutes.",
-            )
-        elif path == "/api/auth/verify":
-            await _rl(
-                r,
-                f"rate:ip:{key}:verify",
-                10,
-                300,
-                "Too many verification attempts. Please try again in 5 minutes.",
-            )
-        elif path.startswith("/api/auth/forgot-password/"):
-            await _rl(
-                r, f"rate:ip:{key}:fp", 10, 900, "Too many attempts. Try again later."
-            )
+        elif path == "/api/auth/numer-link" or path.startswith(
+            "/api/flutter/auth/telegram-offers/"
+        ):
+            await _rl(r, f"rate:ip:{key}:telegram-offer-{request.method}", 20, 60)
         elif path == "/api/flutter/auth/login":
             await _rl(
                 r,
@@ -318,6 +295,23 @@ async def security_headers(request: Request, call_next):
         "frame-ancestors https://*.telegram.org https://*.telegram.me;"
     )
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    if request.url.path.startswith(
+        (
+            "/numer/",
+            "/api/flutter/auth/telegram-offers/",
+            "/api/auth/numer-link",
+            "/api/flutter/auth/telegram-link",
+        )
+    ):
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+
+    if request.url.path.startswith("/numer/"):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        )
 
     # versioned asset urls can be cached for a year
     if (
