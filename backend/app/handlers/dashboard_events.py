@@ -4,7 +4,7 @@ import html
 import logging
 
 from aiogram import Bot, F, Router
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.types import (
     CallbackQuery,
     EphemeralMessageParameters,
@@ -32,15 +32,20 @@ OPEN_DESCRIPTION = 280
 
 # the card only the person who pressed the title sees, in their own language
 def render_event_card(
-    event: Event, *, bot_username: str | None, language: str
+    event: Event,
+    *,
+    bot_username: str | None,
+    language: str,
+    with_picture: bool = True,
 ) -> InputRichMessage:
+    picture = event.poster_file_id if with_picture else None
     start = event_start(event)
     fallback = start.strftime("%d.%m.%Y %H:%M")
     when = f'<tg-time unix="{int(start.timestamp())}" format="wDt">{fallback}</tg-time>'
     description = html.escape(event.description or "").strip().replace("\n", "<br>")
     folded = " expandable" if len(event.description or "") > OPEN_DESCRIPTION else ""
     parts = [
-        '<img src="tg://photo?id=cover"/>' if event.poster_file_id else "",
+        '<img src="tg://photo?id=cover"/>' if picture else "",
         f"<h4>{html.escape(event.title)}</h4>",
         f"<p>{when}<br>{html.escape(event.location)}<br>"
         f"{html.escape(event.organizer_name)}</p>",
@@ -54,8 +59,8 @@ def render_event_card(
             f"{html.escape(t('start.open_event', language))}</tg-button></tg-button-row>"
         )
     media = None
-    if event.poster_file_id:
-        cover = InputMediaPhoto(media=event.poster_file_id)
+    if picture:
+        cover = InputMediaPhoto(media=picture)
         media = [InputRichMessageMedia(id="cover", media=cover)]
     return InputRichMessage(html="".join(parts), media=media)
 
@@ -82,15 +87,7 @@ async def handle_dashboard_event(
 
     username = (await bot.me()).username
     try:
-        await bot.send_rich_message(
-            chat_id=callback.message.chat.id,
-            rich_message=render_event_card(
-                event, bot_username=username, language=language
-            ),
-            ephemeral_message_parameters=EphemeralMessageParameters(
-                callback_query_id=callback.id
-            ),
-        )
+        await _show_card(bot, callback, event, username, language)
     except TelegramAPIError as error:
         logger.warning("event card not shown, opening the bot: %s", error)
         await callback.answer(
@@ -100,3 +97,29 @@ async def handle_dashboard_event(
         )
         return
     await callback.answer()
+
+
+async def _show_card(
+    bot: Bot, callback: CallbackQuery, event: Event, username: str, language: str
+) -> None:
+    async def send(with_picture: bool) -> None:
+        await bot.send_rich_message(
+            chat_id=callback.message.chat.id,
+            rich_message=render_event_card(
+                event,
+                bot_username=username,
+                language=language,
+                with_picture=with_picture,
+            ),
+            ephemeral_message_parameters=EphemeralMessageParameters(
+                callback_query_id=callback.id
+            ),
+        )
+
+    try:
+        await send(with_picture=True)
+    except TelegramBadRequest as error:
+        if "PHOTO_INVALID" not in str(error).upper():
+            raise
+        # the picture was uploaded by another bot
+        await send(with_picture=False)

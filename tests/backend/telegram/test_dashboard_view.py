@@ -147,6 +147,21 @@ async def test_a_press_shows_the_card_to_that_person_only(found):
 
 
 @pytest.mark.anyio
+async def test_a_picture_of_an_earlier_bot_is_left_out(found):
+    found.return_value = event(poster_file_id="old")
+    callback, sender = press(), bot()
+    sender.send_rich_message.side_effect = [
+        TelegramBadRequest(method=None, message="RICH_MESSAGE_PHOTO_INVALID"),
+        None,
+    ]
+
+    await handle_dashboard_event(callback, sender, AsyncMock())
+
+    assert sender.send_rich_message.await_args.kwargs["rich_message"].media is None
+    callback.answer.assert_awaited_once_with()
+
+
+@pytest.mark.anyio
 async def test_an_app_without_such_cards_opens_the_bot(found):
     callback = press()
     sender = bot()
